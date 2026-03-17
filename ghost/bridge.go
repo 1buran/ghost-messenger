@@ -28,6 +28,8 @@ func startListening() {
 	mux.HandleFunc("/", handleRoot)
 	mux.HandleFunc("/ping", handlePing)
 	mux.HandleFunc("/peers", handlePeers)
+	mux.HandleFunc("/send", handleSend)
+	mux.HandleFunc("/events", handleEvents)
 
 	go http.Serve(ln, mux)
 }

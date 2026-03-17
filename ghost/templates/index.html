@@ -9,77 +9,107 @@
       integrity="sha384-/TgkGk7p307TH7EXJDuUlgG3Ce1UVolAOFopFekQkkXihi5u/6OCvVKyz1W+idaz"
       crossorigin="anonymous"
     ></script>
-
+    <script
+      src="https://cdn.jsdelivr.net/npm/htmx-ext-sse@2.2.4"
+      integrity="sha384-A986SAtodyH8eg8x8irJnYUk7i9inVQqYigD6qZ9evobksGNIXfeFvDwLSHcp31N"
+      crossorigin="anonymous"
+    ></script>
     <style>
+      @import url("https://fonts.googleapis.com");
+
       body {
         background-color: #0d0221;
         color: #bc13fe;
-        font-family: "Courier New", Courier, monospace;
+        font-family: "JetBrains Mono", monospace;
+        overflow-x: hidden;
       }
       .neon-border {
         box-shadow:
-          0 0 10px #bc13fe,
-          0 0 20px #240b36;
+          0 0 8px #bc13fe,
+          inset 0 0 4px #240b36;
         border: 1px solid #bc13fe;
       }
-      .neon-text {
-        text-shadow:
-          0 0 5px #bc13fe,
-          0 0 10px #bc13fe;
+      .peer-id-box {
+        font-size: 0.65rem;
+        color: #00ffcc;
+        background: #16062d;
+        border-left: 2px solid #00ffcc;
+        padding: 4px 8px;
+        word-break: break-all;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      .peer-id-box:active {
+        background: #00ffcc;
+        color: #0d0221;
       }
       .ghost-input {
         background: #1a0a2e;
         border: 1px solid #5a189a;
         color: #ff00ff;
+        font-size: 0.8rem;
       }
-      .ghost-input:focus {
-        outline: none;
-        box-shadow: 0 0 15px #ff00ff;
+      .btn-cyber {
+        background: linear-gradient(45deg, #5a189a, #bc13fe);
+        text-shadow: 0 0 5px #fff;
+        clip-path: polygon(10% 0, 100% 0, 90% 100%, 0 100%);
       }
     </style>
+    <script>
+      function copyToClipboard(text) {
+        const el = document.createElement("textarea");
+        el.value = text;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand("copy");
+        document.body.removeChild(el);
+
+        const status = document.getElementById("status");
+        status.innerText = "ID Copied to clipboard!";
+        setTimeout(() => (status.innerText = ""), 2000);
+      }
+    </script>
   </head>
   <body class="p-4">
     <div class="max-w-md mx-auto">
-      <header class="mb-8 text-center">
-        <h1 class="text-4xl font-bold neon-text mb-2">GHOST Messenger 👻</h1>
-        <div
-          class="text-xs opacity-70 break-all bg-black p-2 rounded border border-purple-900"
+      <header class="mb-6">
+        <h1
+          class="text-3xl font-bold text-center italic tracking-tighter mb-4"
+          style="text-shadow: 2px 2px #ff00ff"
         >
-          MY_ID: <span class="text-violet-400">{{.PeerID}}</span>
+          GHOST Messenger 👻
+        </h1>
+
+        <div class="p-3 bg-black rounded border border-purple-900">
+          <span class="text-[0.6rem] uppercase opacity-50 block mb-1"
+            >my ID</span
+          >
+          <div class="peer-id-box" onclick="copyToClipboard('{{.PeerID}}')">
+            {{.PeerID}}
+          </div>
         </div>
       </header>
 
-      <!-- Peers -->
-      <section
-        class="mb-8 card neon-border p-4 rounded-lg bg-opacity-20 bg-purple-900"
-      >
-        <h2 class="text-xl mb-4 font-semibold uppercase tracking-widest">
+      <section class="mb-6">
+        <h2 class="text-xs uppercase tracking-[0.3em] mb-2 opacity-80">
           Nearby
         </h2>
         <div
           id="peer-list"
           hx-get="/peers"
-          hx-trigger="every 5s"
+          hx-trigger="load, every 5s"
           class="space-y-2"
-        >
-          Peer discovering...
-        </div>
+        ></div>
       </section>
 
-      <!-- Send message form -->
-      <section
-        class="card neon-border p-4 rounded-lg bg-opacity-10 bg-purple-800"
-      >
-        <h2 class="text-xl mb-4 font-semibold uppercase tracking-widest">
-          Write a message
-        </h2>
+      <section class="neon-border p-4 rounded-sm bg-black bg-opacity-40">
         <div class="flex flex-col gap-3">
           <input
             type="text"
             id="targetID"
             name="targetID"
-            placeholder="Peer ID 123HnL..."
-            class="ghost-input p-2 rounded text-xs"
+            placeholder="Peer ID 123Hndf..."
+            class="ghost-input p-2 rounded-none"
           />
           <textarea
             id="msgText"
@@ -97,9 +127,22 @@
           </button>
           <div
             id="status"
-            class="text-center text-xs italic opacity-80 mt-2"
+            class="text-[0.6rem] text-center text-cyan-400 font-bold uppercase"
           ></div>
         </div>
+      </section>
+
+      <section
+        class="neon-border p-4 mt-6 rounded-sm bg-black bg-opacity-60 h-64 flex flex-col"
+      >
+        <h2 class="text-xs uppercase opacity-50 mb-2">Messages</h2>
+        <div
+          id="chat-log"
+          hx-ext="sse"
+          sse-connect="/events"
+          sse-swap="message"
+          class="overflow-y-auto flex-grow space-y-1"
+        ></div>
       </section>
     </div>
   </body>
