@@ -13,7 +13,7 @@ var (
 
 func startListening() {
 	// Init peer:
-	initPeer(SetupDiscovery)
+	initPeer()
 
 	// Listening on random port:
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
