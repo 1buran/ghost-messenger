@@ -19,3 +19,23 @@ Inside `ghost` dir (go part):
 ```sh
 gomobile bind -v -target=android -androidapi 30 -o ../android/app/libs/ghost.aar .
 ```
+
+## Tasks
+
+These are tasks of [xc](https://github.com/joerdav/xc) runner.
+
+### build
+
+Build Go-core (ghost.aar)
+
+```
+LIB_DEST="android/app/libs"
+mkdir -p "$LIB_DEST"
+cd ghost && gomobile bind -v -target=android -androidapi 30 -o "../$LIB_DEST/ghost.aar" .
+if [ $? -eq 0 ]; then
+    echo "✅ Done! Android lib has been added to $LIB_DEST"
+else
+    echo "❌ Build failed"
+    exit 1
+fi
+```
