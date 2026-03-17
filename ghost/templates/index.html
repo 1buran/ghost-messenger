@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.8/dist/htmx.min.js"
+      integrity="sha384-/TgkGk7p307TH7EXJDuUlgG3Ce1UVolAOFopFekQkkXihi5u/6OCvVKyz1W+idaz"
+      crossorigin="anonymous"
+    ></script>
+
+    <style>
+      body {
+        background-color: #0d0221;
+        color: #bc13fe;
+        font-family: "Courier New", Courier, monospace;
+      }
+      .neon-border {
+        box-shadow:
+          0 0 10px #bc13fe,
+          0 0 20px #240b36;
+        border: 1px solid #bc13fe;
+      }
+      .neon-text {
+        text-shadow:
+          0 0 5px #bc13fe,
+          0 0 10px #bc13fe;
+      }
+      .ghost-input {
+        background: #1a0a2e;
+        border: 1px solid #5a189a;
+        color: #ff00ff;
+      }
+      .ghost-input:focus {
+        outline: none;
+        box-shadow: 0 0 15px #ff00ff;
+      }
+    </style>
+  </head>
+  <body class="p-4">
+    <div class="max-w-md mx-auto">
+      <header class="mb-8 text-center">
+        <h1 class="text-4xl font-bold neon-text mb-2">GHOST Messenger 👻</h1>
+        <div
+          class="text-xs opacity-70 break-all bg-black p-2 rounded border border-purple-900"
+        >
+          MY_ID: <span class="text-violet-400">{{.PeerID}}</span>
+        </div>
+      </header>
+
+      <!-- Peers -->
+      <section
+        class="mb-8 card neon-border p-4 rounded-lg bg-opacity-20 bg-purple-900"
+      >
+        <h2 class="text-xl mb-4 font-semibold uppercase tracking-widest">
+          Nearby
+        </h2>
+        <div
+          id="peer-list"
+          hx-get="/peers"
+          hx-trigger="every 5s"
+          class="space-y-2"
+        >
+          Peer discovering...
+        </div>
+      </section>
+
+      <!-- Send message form -->
+      <section
+        class="card neon-border p-4 rounded-lg bg-opacity-10 bg-purple-800"
+      >
+        <h2 class="text-xl mb-4 font-semibold uppercase tracking-widest">
+          Write a message
+        </h2>
+        <div class="flex flex-col gap-3">
+          <input
+            type="text"
+            id="targetID"
+            name="targetID"
+            placeholder="Peer ID 123HnL..."
+            class="ghost-input p-2 rounded text-xs"
+          />
+          <textarea
+            id="msgText"
+            name="msgText"
+            placeholder="Hello!"
+            class="ghost-input p-2 rounded h-20"
+          ></textarea>
+          <button
+            hx-post="/send"
+            hx-include="#targetID, #msgText"
+            hx-target="#status"
+            class="bg-purple-700 hover:bg-purple-600 text-white font-bold py-2 rounded transition-all active:scale-95"
+          >
+            Send
+          </button>
+          <div
+            id="status"
+            class="text-center text-xs italic opacity-80 mt-2"
+          ></div>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>
