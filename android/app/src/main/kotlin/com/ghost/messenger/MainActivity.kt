@@ -1,5 +1,7 @@
 package com.ghost.messenger
 
+import android.content.Context
+import android.net.wifi.WifiManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +17,11 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Log.d("GHOST", "MainActivity onCreate started")
+
+        // mDNS required    :
+        val wifiManager = getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val lock = wifiManager.createMulticastLock("p2p_lock")
+        lock.acquire()
 
         // 1. Run core (Go)
         val intent = Intent(this, P2PService::class.java)

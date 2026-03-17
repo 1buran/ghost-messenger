@@ -1,31 +1,38 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <!-- mDNS required: -->
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
+                   android:usesPermissionFlags="neverForLocation" />
 
-    <application
-        android:label="GhostMessenger"
-        android:theme="@style/Theme.Ghost"
-        android:usesCleartextTraffic="true"
-        android:allowBackup="true"
-        android:supportsRtl="true">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
-        <!-- Main screen -->
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+  <application
+      android:label="GhostMessenger"
+      android:theme="@style/Theme.Ghost"
+      android:usesCleartextTraffic="true"
+      android:allowBackup="true"
+      android:supportsRtl="true">
 
-        <!-- Register our service -->
-        <service
-            android:name=".P2PService"
-            android:foregroundServiceType="dataSync"
-            android:exported="false" />
+    <!-- Main screen -->
+    <activity
+        android:name=".MainActivity"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
 
-    </application>
+    <!-- Register our service -->
+    <service
+        android:name=".P2PService"
+        android:foregroundServiceType="dataSync"
+        android:exported="false" />
+
+  </application>
 </manifest>

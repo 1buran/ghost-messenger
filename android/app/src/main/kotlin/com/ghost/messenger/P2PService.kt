@@ -2,6 +2,7 @@ package com.ghost.messenger
 
 import android.app.*
 import android.content.Context
+import android.net.nsd.NsdManager
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
@@ -35,7 +36,12 @@ class P2PService : Service() {
 
         // 4. Run Go-core in separate thread
         Thread {
-            Ghost.startNode()
+            val httpPort = Ghost.startNode()
+            val p2pPort = Ghost.getP2PPort()
+            val peerId = Ghost.getPeerID()
+
+            val nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
+            GhostDiscovery(nsdManager).start(p2pPort.toInt(), peerId)
         }.start()
 
         return START_STICKY
