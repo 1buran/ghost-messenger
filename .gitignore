@@ -28,5 +28,15 @@ go.work.sum
 .env
 
 # Editor/IDE
-# .idea/
-# .vscode/
+.idea/
+.vscode/
+
+# Android builds and other temp files:
+android/gradlew*
+android/build/
+android/app/libs/
+android/local.properties
+android/.gradle/
+android/app/build/
+android/gradle/
+ghost-messenger.iml
