@@ -31,7 +31,7 @@ Build Go-core (ghost.aar)
 ```
 LIB_DEST="android/app/libs"
 mkdir -p "$LIB_DEST"
-cd ghost && gomobile bind -v -target=android -androidapi 30 -o "../$LIB_DEST/ghost.aar" .
+cd ghost && gomobile bind -v -target=android -androidapi 30 -ldflags="-checklinkname=0" -o "../$LIB_DEST/ghost.aar" .
 if [ $? -eq 0 ]; then
     echo "✅ Done! Android lib has been added to $LIB_DEST"
 else
