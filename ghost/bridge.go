@@ -4,24 +4,24 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
-var savedPort int
+var (
+	servicePort int
+	once        sync.Once
+)
 
-// StartNode strt server and return port for WebView
-func StartNode() int {
-	if savedPort != 0 { // if server is already started, just return the port
-		return savedPort
-	}
-
+func startListening() {
 	// Listening on random port:
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return -1
+		servicePort = -1
+		return
 	}
 
-	savedPort = ln.Addr().(*net.TCPAddr).Port
+	servicePort = ln.Addr().(*net.TCPAddr).Port
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -56,5 +56,10 @@ func StartNode() int {
 	})
 
 	go http.Serve(ln, mux)
-	return savedPort
+}
+
+// StartNode strt server and return port for WebView
+func StartNode() int {
+	once.Do(startListening)
+	return servicePort
 }

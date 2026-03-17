@@ -1,5 +1,7 @@
 package com.ghost.messenger
 
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.webkit.WebView
@@ -8,37 +10,31 @@ import androidx.appcompat.app.AppCompatActivity
 import ghost.Ghost
 
 class MainActivity : AppCompatActivity() {
-    private var webView: WebView? = null
+    private var view: WebView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Log.d("GHOST", "MainActivity onCreate started")
 
-        try {
-            // 1. Run core (Go)
-            val port = Ghost.startNode()
-            Log.d("GHOST", "Go-core is listening on: $port")
+        // 1. Run core (Go)
+        val intent = Intent(this, P2PService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
 
-            // 2. Create WebView in main thread
-            webView = WebView(this)
-            webView?.let { view ->
-                view.settings.javaScriptEnabled = true
-                view.settings.domStorageEnabled = true // JS libs need it
-                view.webViewClient = WebViewClient()
+         // 2. WebView Init
+        view = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = WebViewClient()
+        }
+        setContentView(view!!)
 
-                setContentView(view)
-
-                if (port > 0) {
-                    val url = "http://127.0.0.1:$port"
-                    Log.d("GHOST", "Get URL: $url")
-                    view.loadUrl(url)
-                } else {
-                    view.loadData("<h1>Ошибка порта: $port</h1>", "text/html", "UTF-8")
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("GHOST", "Kotlin exception: ${e.message}")
-            e.printStackTrace()
+        val port = Ghost.startNode()
+        if (port > 0) {
+            view?.loadUrl("http://127.0.0.1:$port")
         }
     }
 }
