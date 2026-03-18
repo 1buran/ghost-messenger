@@ -1,0 +1,14 @@
+{{define "layout"}}
+<!doctype html>
+<html lang="ru">
+  <head>
+    {{template "head" .}}
+  </head>
+  <body class="p-4">
+    <div class="max-w-md mx-auto">
+      {{template "header" .}} {{template "roster" .}} {{template "input-message"
+      .}} {{template "chat" .}}
+    </div>
+  </body>
+</html>
+{{end}}

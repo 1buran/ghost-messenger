@@ -1,10 +1,13 @@
 package ghost
 
-import "net/http"
+import (
+	"fmt"
+	"net/http"
+)
 
 func handleSend(w http.ResponseWriter, r *http.Request) {
-	target := r.FormValue("targetID")
-	text := r.FormValue("msgText")
-	res := SendMessage(target, text)
+	msgText := r.FormValue("msgText")
+	NotifyAboutSend(fmt.Sprintf("[%s]: %s", MyAlias, msgText))
+	res := SendText(msgText, r.FormValue("targetID"))
 	w.Write([]byte(res))
 }

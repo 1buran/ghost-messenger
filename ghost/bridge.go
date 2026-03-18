@@ -13,7 +13,7 @@ var (
 
 func startListening() {
 	// Init peer:
-	initPeer()
+	initPeer(true)
 
 	// Listening on random port:
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -30,6 +30,7 @@ func startListening() {
 	mux.HandleFunc("/peers", handlePeers)
 	mux.HandleFunc("/send", handleSend)
 	mux.HandleFunc("/events", handleEvents)
+	mux.HandleFunc("/set-alias", handleAlias)
 
 	go http.Serve(ln, mux)
 }

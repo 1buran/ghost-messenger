@@ -12,7 +12,15 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func SendMessage(peerID string, text string) string {
+func SendText(text, peerID string) string {
+	return send(api.GhostMessage_CHAT, text, peerID)
+}
+
+func SendMeet(alias, peerID string) string {
+	return send(api.GhostMessage_MEET, alias, peerID)
+}
+
+func send(msgType api.GhostMessage_Type, msgText, peerID string) string {
 	id, err := peer.Decode(peerID)
 	if err != nil {
 		return "peer.Decode erorr: " + err.Error()
@@ -28,9 +36,9 @@ func SendMessage(peerID string, text string) string {
 	defer s.Close()
 
 	msg := &api.GhostMessage{
-		Type:      api.GhostMessage_CHAT,
+		Type:      msgType,
 		Id:        uuid.NewString(),
-		Content:   text,
+		Content:   msgText,
 		Timestamp: time.Now().Unix(),
 		SenderId:  peerID,
 	}

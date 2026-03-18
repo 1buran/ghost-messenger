@@ -1,0 +1,72 @@
+{{define "head"}}
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<script
+  src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.8/dist/htmx.min.js"
+  integrity="sha384-/TgkGk7p307TH7EXJDuUlgG3Ce1UVolAOFopFekQkkXihi5u/6OCvVKyz1W+idaz"
+  crossorigin="anonymous"
+></script>
+<script
+  src="https://cdn.jsdelivr.net/npm/htmx-ext-sse@2.2.4"
+  integrity="sha384-A986SAtodyH8eg8x8irJnYUk7i9inVQqYigD6qZ9evobksGNIXfeFvDwLSHcp31N"
+  crossorigin="anonymous"
+></script>
+<style>
+  body {
+    background-color: #0d0221;
+    color: #bc13fe;
+    font-family: "JetBrains Mono", monospace;
+  }
+  .neon-border {
+    box-shadow:
+      0 0 8px #bc13fe,
+      inset 0 0 4px #240b36;
+    border: 1px solid #bc13fe;
+  }
+  .peer-id-box {
+    font-size: 0.65rem;
+    color: #00ffcc;
+    background: #16062d;
+    border-left: 2px solid #00ffcc;
+    padding: 4px 8px;
+    word-break: break-all;
+    cursor: pointer;
+  }
+  .ghost-input {
+    background: #1a0a2e;
+    border: 1px solid #5a189a;
+    color: #ff00ff;
+    font-size: 0.8rem;
+  }
+  .msg-in {
+    color: oklch(86.5% 0.127 207.078);
+  }
+  .msg-out {
+    color: oklch(80.8% 0.114 19.571);
+  }
+  .msg-tech {
+    color: oklch(55.5% 0.163 48.998);
+  }
+  .msg-meet {
+    font-style: italic;
+    color: oklch(79.5% 0.184 86.047);
+  }
+</style>
+<script>
+  function copyToClipboard(text) {
+    const el = document.createElement("textarea");
+    el.value = text;
+    document.body.appendChild(el);
+    el.select();
+    document.execCommand("copy");
+    document.body.removeChild(el);
+    const status = document.getElementById("status");
+    status.innerText = "ID Copied to clipboard!";
+    setTimeout(() => (status.innerText = ""), 2000);
+  }
+  function selectPeer(id) {
+    document.getElementById("targetID").value = id;
+  }
+</script>
+{{end}}

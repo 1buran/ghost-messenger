@@ -1,0 +1,11 @@
+{{define "roster"}}
+<section class="mb-6">
+  <h2 class="text-xs uppercase tracking-[0.3em] mb-2 opacity-80">Nearby</h2>
+  <div
+    id="peer-list"
+    hx-get="/peers"
+    hx-trigger="load, every 5s"
+    class="space-y-2"
+  ></div>
+</section>
+{{end}}

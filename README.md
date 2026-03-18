@@ -47,3 +47,11 @@ Rebuild protobuf things
 ```
 cd ghost/api && protoc --go_out=. --go_opt=paths=source_relative message.proto
 ```
+
+### web client
+
+Run web client
+
+```
+cd ghost && go run cmd/web/main.go
+```

@@ -1,0 +1,21 @@
+{{define "chat"}}
+<section
+  class="neon-border p-4 mt-6 rounded-sm bg-black bg-opacity-60 h-64 flex flex-col"
+>
+  <h2 class="text-xs uppercase opacity-50 mb-2">Messages</h2>
+  <div
+    id="chat-log"
+    hx-ext="sse"
+    sse-swap="Tech,Error,In,Out,Meet"
+    hx-swap="beforeend"
+    sse-connect="/events"
+    class="overflow-y-auto flex-grow space-y-1 text-xs"
+  ></div>
+</section>
+<script>
+  document.body.addEventListener("htmx:sseMessage", function (e) {
+    const log = document.getElementById("chat-log");
+    log.scrollTop = log.scrollHeight;
+  });
+</script>
+{{end}}

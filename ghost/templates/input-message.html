@@ -1,0 +1,36 @@
+{{define "input-message"}}
+<section class="neon-border p-4 rounded-sm bg-black bg-opacity-40">
+  <form
+    hx-post="/send"
+    hx-include="#targetID, #msgText"
+    hx-target="#status"
+    hx-on::after-request="if(event.detail.successful) document.getElementById('msgText').value = ''"
+  >
+    <div class="flex flex-col gap-3">
+      <input
+        type="text"
+        id="targetID"
+        name="targetID"
+        placeholder="Peer ID..."
+        class="ghost-input p-2 rounded-none"
+      />
+      <textarea
+        id="msgText"
+        name="msgText"
+        placeholder="Hello!"
+        class="ghost-input p-2 rounded h-20"
+      ></textarea>
+      <button
+        type="submit"
+        class="bg-purple-700 hover:bg-purple-600 text-white font-bold py-2 rounded transition-all active:scale-95"
+      >
+        Send
+      </button>
+      <div
+        id="status"
+        class="text-[0.6rem] text-center text-cyan-400 font-bold uppercase"
+      ></div>
+    </div>
+  </form>
+</section>
+{{end}}

@@ -1,0 +1,30 @@
+{{define "header"}}
+<header class="mb-6">
+  <h1
+    class="text-3xl font-bold text-center italic tracking-tighter mb-4"
+    style="text-shadow: 2px 2px #ff00ff"
+  >
+    GHOST Messenger 👻
+  </h1>
+  <div
+    class="flex gap-2 items-center bg-black p-2 border border-purple-900 rounded"
+  >
+    <input
+      type="text"
+      id="myAlias"
+      name="myAlias"
+      value="{{.MyAlias}}"
+      class="bg-transparent text-cyan-400 text-xs outline-none flex-grow"
+      hx-post="/set-alias"
+      hx-trigger="keyup[keyCode==13]"
+    />
+    <span class="text-[0.5rem] opacity-50 uppercase">press Enter to MEET</span>
+  </div>
+  <div class="p-3 bg-black rounded border border-purple-900">
+    <span class="text-[0.6rem] uppercase opacity-50 block mb-1">my ID</span>
+    <div class="peer-id-box" onclick="copyToClipboard('{{.PeerID}}')">
+      {{.PeerID}}
+    </div>
+  </div>
+</header>
+{{end}}
