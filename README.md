@@ -39,3 +39,11 @@ else
     exit 1
 fi
 ```
+
+### protobuf
+
+Rebuild protobuf things
+
+```
+cd ghost/api && protoc --go_out=. --go_opt=paths=source_relative message.proto
+```

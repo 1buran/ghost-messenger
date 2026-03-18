@@ -1,14 +1,13 @@
 package ghost
 
 import (
-	"context"
 	"fmt"
-	"time"
+
+	"github.com/1buran/ghost-messenger/ghost/api"
 
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
-	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/multiformats/go-multiaddr"
 )
 
@@ -27,14 +26,14 @@ func initPeer() {
 		GlobalHost.SetStreamHandler(streamID, func(s network.Stream) {
 			defer s.Close()
 
-			buf := make([]byte, 1024)
-			n, err := s.Read(buf)
+			msg, err := ReceiveMessage(s)
 			if err != nil {
-				s.Reset()
 				return
 			}
-			messageChan <- fmt.Sprintf("[%s]: %s\n", s.Conn().RemotePeer().ShortString(),
-				string(buf[:n]))
+
+			if msg.Type == api.GhostMessage_CHAT {
+				messageChan <- fmt.Sprintf("[%s]: %s\n", msg.SenderId[:8], msg.Content)
+			}
 		})
 	}
 }
@@ -53,27 +52,4 @@ func GetP2PPort() int {
 		}
 	}
 	return 0
-}
-
-func SendMessage(peerIDStr string, msg string) string {
-	id, err := peer.Decode(peerIDStr)
-	if err != nil {
-		return "peer.Decode erorr: " + err.Error()
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	s, err := GlobalHost.NewStream(ctx, id, streamID)
-	if err != nil {
-		return "NewStream error: " + err.Error()
-	}
-	defer s.Close()
-
-	_, err = s.Write([]byte(msg))
-	if err != nil {
-		return "write error: " + err.Error()
-	}
-
-	return "OK"
 }

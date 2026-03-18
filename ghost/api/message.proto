@@ -1,0 +1,19 @@
+syntax = "proto3";
+package api;
+
+option go_package = "github.com/1buran/ghost-messenger/ghost/api";
+
+message GhostMessage {
+  enum Type {
+    CHAT = 0;
+    REACTION = 1;
+    FILE_METADATA = 2;
+  }
+
+  Type type = 1;
+  string id = 2;          // UUID (MessageID)
+  string sender_id = 3;   // PeerID
+  string content = 4;     // Текст or reactionID
+  int64 timestamp = 5;
+  string reply_to = 6;    // ReplyMessageID
+}
