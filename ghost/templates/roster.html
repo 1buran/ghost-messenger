@@ -3,9 +3,31 @@
   <h2 class="text-xs uppercase tracking-[0.3em] mb-2 opacity-80">Nearby</h2>
   <div
     sse-swap="CntUpd"
-    hx-swap="innerHTML"
+    hx-swap="beforeend"
     id="peer-list"
     class="space-y-2"
   ></div>
 </section>
+<script>
+  document.body.addEventListener("htmx:sseBeforeMessage", function (e) {
+    if (e.detail.type === "CntUpd") {
+      const data = e.detail.data;
+      const match = data.match(/id="([^"]+)"/);
+      if (match && match[1]) {
+        const existing = document.getElementById(match[1]);
+        if (existing) {
+          existing.remove();
+        }
+      }
+    }
+  });
+  document.getElementById("peer-list").addEventListener("click", function (e) {
+    const box = e.target.closest(".peer-id-box");
+    if (box) {
+      const id = box.getAttribute("data-id");
+      selectPeer(id);
+      copyToClipboard(id);
+    }
+  });
+</script>
 {{end}}

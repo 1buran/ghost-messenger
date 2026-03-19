@@ -31,7 +31,7 @@ type SSEMessage struct {
 func (m SSEMessage) String() (msg string) {
 	switch m.Type {
 	case ContactsUpdateMsg:
-		msg = fmt.Sprintf("event: %s\ndata: <div class='contacts'>%s</div>\n\n", m.Type, m.Text)
+		msg = fmt.Sprintf("event: %s\ndata: %s\n\n", m.Type, m.Text)
 	default:
 		msg = fmt.Sprintf(
 			"event: %s\ndata: <div class='msg-%s'><span class='msg-ts'>%s</span> %s</div>\n\n",

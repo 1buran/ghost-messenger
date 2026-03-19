@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/1buran/ghost-messenger/ghost/htmlpart"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/1buran/ghost-messenger/ghost/storage"
@@ -25,7 +26,7 @@ import (
 const streamID = "/ghost/chat/1.0.0"
 const globalRoom = "ghost-messenger-global-room"
 
-var peerID string
+var MyPeerID string
 var GlobalHost host.Host
 
 func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
@@ -61,14 +62,14 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 		)
 	}
 	if h, err := libp2p.New(ops...); err != nil {
-		peerID = "INIT Peer Failure: " + err.Error()
+		MyPeerID = "INIT Peer Failure: " + err.Error()
 		sse.NotifyAboutError("✕ Peer init error:" + err.Error())
 		return
 	} else {
 		sse.NotifyAboutTech("✓ Peer init")
 
 		GlobalHost = h
-		peerID = h.ID().String()
+		MyPeerID = h.ID().String()
 
 		GlobalHost.SetStreamHandler(streamID, func(s network.Stream) {
 			defer s.Close()
@@ -92,42 +93,49 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 
 	// start monitoring of contacts
 	go func() {
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
+		if err := LoadContacts(store); err != nil {
+			sse.NotifyAboutTech("✕ Load contacts failed: " + err.Error())
+		}
 
-		for range ticker.C {
-			if GlobalHost == nil {
-				continue
-			}
+		if me, ok := Contacts[MyPeerID]; ok {
+			MyAlias = me
+		}
 
-			peers := GlobalHost.Network().Peers()
-			if len(peers) == 0 {
-				sse.NotifyAboutContactsUpdate("<div class='text-[0.6rem] opacity-40 italic'>No peers found...</div>")
-				continue
-			}
-
-			var peersFound []string
-			for _, p := range peers {
-				protocols, err := GlobalHost.Peerstore().GetProtocols(p)
-				if err != nil {
-					fmt.Printf("GHOST: GetProtocols error: %s", err.Error())
+		var buf strings.Builder
+		for id, alias := range Contacts {
+			if id != MyPeerID { // filter out self from contact list
+				if _, err := fmt.Fprint(&buf, htmlpart.Contact(id, alias, false)); err != nil {
+					fmt.Printf("GHOST: write to buffer error: %s", err)
 				}
-				for _, proto := range protocols {
-					if proto == streamID {
-						peersFound = append(peersFound, p.String())
-						break
+			}
+		}
+		if buf.Len() > 0 {
+			sse.NotifyAboutContactsUpdate(buf.String())
+			buf.Reset()
+		}
+
+		for {
+			if GlobalHost != nil {
+				for _, peer := range GlobalHost.Network().Peers() {
+					protocols, err := GlobalHost.Peerstore().GetProtocols(peer)
+					if err != nil {
+						fmt.Printf("GHOST: GetProtocols error: %s", err.Error())
+					}
+					for _, proto := range protocols {
+						if proto == streamID {
+							peerAlias := GetContactAlias(peer.String())
+							fmt.Fprint(&buf, htmlpart.Contact(peer.String(), peerAlias, true))
+							break
+						}
 					}
 				}
-			}
-			var buf strings.Builder
-			if len(peersFound) > 0 {
-				for _, p := range peersFound {
-					fmt.Fprintf(&buf, `<div class="peer-id-box" onclick="selectPeer('%[1]s'); copyToClipboard('%[1]s')"> %[2]s </div>`, p, GetContactAlias(p))
+
+				if buf.Len() > 0 {
+					sse.NotifyAboutContactsUpdate(buf.String())
+					buf.Reset()
 				}
-				sse.NotifyAboutContactsUpdate(buf.String())
-			} else {
-				sse.NotifyAboutContactsUpdate("<div class='text-[0.6rem] opacity-40 italic'>Scanning for peers...</div>")
 			}
+			time.Sleep(5 * time.Second)
 		}
 	}()
 
@@ -190,7 +198,7 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 	}
 }
 
-func GetPeerID() string { return peerID }
+func GetPeerID() string { return MyPeerID }
 
 func GetP2PPort() int {
 	if GlobalHost == nil {

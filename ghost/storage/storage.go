@@ -7,7 +7,8 @@ import (
 )
 
 const (
-	storageDir = "badgerdb"
+	storageDir    = "badgerdb"
+	peerKeyPrefix = "peer:"
 )
 
 type Storage struct {
@@ -33,6 +34,32 @@ func (s Storage) LoadData(key string) ([]byte, error) {
 	return val, err
 }
 
+func (s Storage) LoadPeerAliases() (map[string]string, error) {
+	data := make(map[string]string)
+	prefixLen := len(peerKeyPrefix)
+	if err := s.db.View(func(txn *badger.Txn) error {
+		opts := badger.DefaultIteratorOptions
+		it := txn.NewIterator(opts)
+		defer it.Close()
+
+		prefix := []byte(peerKeyPrefix)
+		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+			item := it.Item()
+			id := string(item.Key())[prefixLen:]
+			val, err := item.ValueCopy(nil)
+			if err != nil {
+				return err
+			}
+			alias := string(val)
+			data[id] = alias
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
 func InitStore(basePath string) (*Storage, error) {
 	opts := badger.DefaultOptions(filepath.Join(basePath, storageDir)).
 		WithLogger(nil) // disable flood of log messages
@@ -44,4 +71,4 @@ func InitStore(basePath string) (*Storage, error) {
 	return &Storage{db: db}, nil
 }
 
-func StorageAliasKey(peerID string) string { return "peer:" + peerID }
+func StorageAliasKey(peerID string) string { return peerKeyPrefix + peerID }

@@ -1,7 +1,13 @@
 package ghost
 
-import "net/http"
+import (
+	"net/http"
 
-func handleAlias(w http.ResponseWriter, r *http.Request) {
-	BroadcastMeet(r.FormValue("myAlias"))
+	"github.com/1buran/ghost-messenger/ghost/storage"
+)
+
+func handleAlias(store *storage.Storage) func(w http.ResponseWriter, r *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
+		BroadcastMeet(store, r.FormValue("myAlias"))
+	}
 }

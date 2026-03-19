@@ -13,16 +13,16 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func SendText(text, peerID string) bool {
-	return send(protocol.GhostMessage_CHAT, text, peerID)
+func SendText(text, to string) bool {
+	return send(protocol.GhostMessage_CHAT, text, to)
 }
 
-func SendMeet(alias, peerID string) bool {
-	return send(protocol.GhostMessage_MEET, alias, peerID)
+func SendMeet(alias, to string) bool {
+	return send(protocol.GhostMessage_MEET, alias, to)
 }
 
-func send(msgType protocol.GhostMessage_Type, msgText, peerID string) bool {
-	id, err := peer.Decode(peerID)
+func send(msgType protocol.GhostMessage_Type, msgText, to string) bool {
+	id, err := peer.Decode(to)
 	if err != nil {
 		sse.NotifyAboutError("[sendMsg] peer decode error: " + err.Error())
 		return false
@@ -43,7 +43,7 @@ func send(msgType protocol.GhostMessage_Type, msgText, peerID string) bool {
 		Id:        uuid.NewString(),
 		Content:   msgText,
 		Timestamp: time.Now().Unix(),
-		SenderId:  peerID,
+		SenderId:  MyPeerID,
 	}
 
 	// note: write message prefix - length of message

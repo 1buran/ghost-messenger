@@ -33,3 +33,14 @@ func GetContactAlias(id string) string {
 	}
 	return id[:8] // If there is no alias, return part of PeerID
 }
+
+func LoadContacts(store *storage.Storage) (err error) {
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+
+	Contacts, err = store.LoadPeerAliases()
+	if err != nil {
+		return err
+	}
+	return
+}

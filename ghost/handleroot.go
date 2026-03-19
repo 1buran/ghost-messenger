@@ -20,7 +20,7 @@ func handleRoot(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := ui.ExecuteTemplate(w, "layout", struct {
 		PeerID, MyAlias string
-	}{PeerID: peerID, MyAlias: MyAlias}); err != nil {
+	}{PeerID: MyPeerID, MyAlias: MyAlias}); err != nil {
 		w.Write([]byte("template error: " + err.Error()))
 	}
 }
