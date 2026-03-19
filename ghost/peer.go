@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/protocol"
+	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/1buran/ghost-messenger/ghost/storage"
 
 	"github.com/libp2p/go-libp2p"
@@ -35,7 +36,7 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 		connmgr.WithGracePeriod(time.Minute),
 	)
 	if err != nil {
-		NotifyAboutError("connmgr.NewConnManager error: " + err.Error())
+		sse.NotifyAboutError("connmgr.NewConnManager error: " + err.Error())
 		return
 	}
 
@@ -51,7 +52,7 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 
 	// configure p2p node to able works through interner - use DHT, Hole Punching etc
 	if enableDHT {
-		NotifyAboutTech("✓ DHT enabled")
+		sse.NotifyAboutTech("✓ DHT enabled")
 
 		ops = append(ops,
 			libp2p.EnableRelay(),
@@ -61,10 +62,10 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 	}
 	if h, err := libp2p.New(ops...); err != nil {
 		peerID = "INIT Peer Failure: " + err.Error()
-		NotifyAboutError("✕ Peer init error:" + err.Error())
+		sse.NotifyAboutError("✕ Peer init error:" + err.Error())
 		return
 	} else {
-		NotifyAboutTech("✓ Peer init")
+		sse.NotifyAboutTech("✓ Peer init")
 
 		GlobalHost = h
 		peerID = h.ID().String()
@@ -74,7 +75,7 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 
 			msg, err := ReceiveMessage(s)
 			if err != nil {
-				NotifyAboutError("recv message error: " + err.Error())
+				sse.NotifyAboutError("recv message error: " + err.Error())
 				return
 			}
 
@@ -82,9 +83,9 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 			switch msg.Type {
 			case protocol.GhostMessage_MEET:
 				SetContactAlias(store, msg.SenderId, msg.Content)
-				NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, msg.Content))
+				sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, msg.Content))
 			case protocol.GhostMessage_CHAT:
-				NotifyAboutRecv(fmt.Sprintf("[%s]: %s", sender, msg.Content))
+				sse.NotifyAboutRecv(fmt.Sprintf("[%s]: %s", sender, msg.Content))
 			}
 		})
 	}
@@ -101,7 +102,7 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 
 			peers := GlobalHost.Network().Peers()
 			if len(peers) == 0 {
-				NotifyAboutContactsUpdate("<div class='text-[0.6rem] opacity-40 italic'>No peers found...</div>")
+				sse.NotifyAboutContactsUpdate("<div class='text-[0.6rem] opacity-40 italic'>No peers found...</div>")
 				continue
 			}
 
@@ -123,9 +124,9 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 				for _, p := range peersFound {
 					fmt.Fprintf(&buf, `<div class="peer-id-box" onclick="selectPeer('%[1]s'); copyToClipboard('%[1]s')"> %[2]s </div>`, p, GetContactAlias(p))
 				}
-				NotifyAboutContactsUpdate(buf.String())
+				sse.NotifyAboutContactsUpdate(buf.String())
 			} else {
-				NotifyAboutContactsUpdate("<div class='text-[0.6rem] opacity-40 italic'>Scanning for peers...</div>")
+				sse.NotifyAboutContactsUpdate("<div class='text-[0.6rem] opacity-40 italic'>Scanning for peers...</div>")
 			}
 		}
 	}()
@@ -135,14 +136,14 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 		ctx := context.Background()
 		kademliaDHT, err := dht.New(ctx, GlobalHost)
 		if err != nil {
-			NotifyAboutError("✕ Create DHT instance error: " + err.Error())
+			sse.NotifyAboutError("✕ Create DHT instance error: " + err.Error())
 		} else {
-			NotifyAboutTech("✓ Create DHT instance")
+			sse.NotifyAboutTech("✓ Create DHT instance")
 		}
 		if err := kademliaDHT.Bootstrap(ctx); err != nil {
-			NotifyAboutError("✕ Connect to public DHT relay error: " + err.Error())
+			sse.NotifyAboutError("✕ Connect to public DHT relay error: " + err.Error())
 		} else {
-			NotifyAboutTech(
+			sse.NotifyAboutTech(
 				fmt.Sprintf("✓ Connect to public DHT relay: %q", kademliaDHT.Host().Addrs()))
 		}
 
@@ -150,12 +151,12 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 		for _, addr := range dht.DefaultBootstrapPeers {
 			pi, err := peer.AddrInfoFromP2pAddr(addr)
 			if err != nil {
-				NotifyAboutError("✕ peer.AddrInfoFromP2pAddr error: " + err.Error())
+				sse.NotifyAboutError("✕ peer.AddrInfoFromP2pAddr error: " + err.Error())
 			}
 			if err := GlobalHost.Connect(ctx, *pi); err != nil {
-				NotifyAboutError("✕ Connect to public DHT relay failed: " + err.Error())
+				sse.NotifyAboutError("✕ Connect to public DHT relay failed: " + err.Error())
 			} else {
-				NotifyAboutTech(
+				sse.NotifyAboutTech(
 					fmt.Sprintf("✓ Connect to public DHT relay: %q", pi.ID))
 			}
 		}
@@ -169,7 +170,7 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 				peerChan, err := routingDiscovery.FindPeers(ctx, globalRoom)
 				if err != nil {
 					time.Sleep(time.Minute)
-					NotifyAboutError("✕ routingDiscovery.FindPeers error: " + err.Error())
+					sse.NotifyAboutError("✕ routingDiscovery.FindPeers error: " + err.Error())
 					continue
 				}
 
@@ -178,9 +179,9 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 						continue
 					}
 					if err := GlobalHost.Connect(ctx, p); err != nil {
-						NotifyAboutError(fmt.Sprintf("✕ Connect to peer %s %q", p.ID, p.Addrs))
+						sse.NotifyAboutError(fmt.Sprintf("✕ Connect to peer %s %q", p.ID, p.Addrs))
 					} else {
-						NotifyAboutTech(fmt.Sprintf("✓ Connect to peer %s %q", p.ID, p.Addrs))
+						sse.NotifyAboutTech(fmt.Sprintf("✓ Connect to peer %s %q", p.ID, p.Addrs))
 					}
 				}
 				time.Sleep(time.Minute)

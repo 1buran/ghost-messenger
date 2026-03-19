@@ -1,4 +1,4 @@
-package ghost
+package sse
 
 import (
 	"fmt"

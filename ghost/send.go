@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/protocol"
+	"github.com/1buran/ghost-messenger/ghost/sse"
 
 	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -23,7 +24,7 @@ func SendMeet(alias, peerID string) bool {
 func send(msgType protocol.GhostMessage_Type, msgText, peerID string) bool {
 	id, err := peer.Decode(peerID)
 	if err != nil {
-		NotifyAboutError("[sendMsg] peer decode error: " + err.Error())
+		sse.NotifyAboutError("[sendMsg] peer decode error: " + err.Error())
 		return false
 	}
 
@@ -32,7 +33,7 @@ func send(msgType protocol.GhostMessage_Type, msgText, peerID string) bool {
 
 	s, err := GlobalHost.NewStream(ctx, id, streamID)
 	if err != nil {
-		NotifyAboutError("[sendMsg] open strem error: " + err.Error())
+		sse.NotifyAboutError("[sendMsg] open strem error: " + err.Error())
 		return false
 	}
 	defer s.Close()
@@ -50,14 +51,14 @@ func send(msgType protocol.GhostMessage_Type, msgText, peerID string) bool {
 	lengthBuf := make([]byte, 4)
 	binary.BigEndian.PutUint32(lengthBuf, uint32(len(data)))
 	if _, err := s.Write(lengthBuf); err != nil {
-		NotifyAboutError("[sendMsg] write error: " + err.Error())
+		sse.NotifyAboutError("[sendMsg] write error: " + err.Error())
 		return false
 	}
 
 	// note: write the message
 	_, err = s.Write(data)
 	if err != nil {
-		NotifyAboutError("[sendMsg] write error: " + err.Error())
+		sse.NotifyAboutError("[sendMsg] write error: " + err.Error())
 		return false
 	}
 

@@ -3,6 +3,8 @@ package ghost
 import (
 	"fmt"
 	"net/http"
+
+	"github.com/1buran/ghost-messenger/ghost/sse"
 )
 
 func handleEvents(w http.ResponseWriter, r *http.Request) {
@@ -17,11 +19,11 @@ func handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	NotifyAboutTech("⟨online⟩") // todo: fix deadlock of SSE
+	sse.NotifyAboutTech("⟨online⟩") // todo: fix deadlock of SSE
 
 	for {
 		select {
-		case msg := <-SSEMEssageBus:
+		case msg := <-sse.SSEMEssageBus:
 			// HTMX expects format "data: ..."
 			fmt.Fprint(w, msg.String())
 			flusher.Flush()
