@@ -1,6 +1,9 @@
 package ghost
 
-import "sync"
+import (
+	"fmt"
+	"sync"
+)
 
 var (
 	MyAlias  = "Anonymous Ghost"
@@ -10,9 +13,13 @@ var (
 
 func SetContactAlias(id string, alias string) {
 	stateMu.Lock()
-	defer stateMu.Unlock()
-
 	Contacts[id] = alias
+	stateMu.Unlock()
+
+	key := StorageAliasKey(id)
+	if err := SaveData(key, []byte(alias)); err != nil {
+		fmt.Printf("GHOST: save alias to storage error: %s", err)
+	}
 }
 
 func GetContactAlias(id string) string {

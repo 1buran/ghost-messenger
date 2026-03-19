@@ -4,7 +4,7 @@
   <head>
     {{template "head" .}}
   </head>
-  <body class="p-4">
+  <body hx-ext="sse" sse-connect="/events" class="p-4">
     <div class="max-w-md mx-auto">
       {{template "header" .}} {{template "roster" .}} {{template "input-message"
       .}} {{template "chat" .}}

@@ -3,6 +3,7 @@ package ghost
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/api"
@@ -86,6 +87,47 @@ func initPeer(priv crypto.PrivKey, enableDHT bool) {
 			}
 		})
 	}
+
+	// start monitoring of contacts
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+
+		for range ticker.C {
+			if GlobalHost == nil {
+				continue
+			}
+
+			peers := GlobalHost.Network().Peers()
+			if len(peers) == 0 {
+				NotifyAboutContactsUpdate("<div class='text-[0.6rem] opacity-40 italic'>No peers found...</div>")
+				continue
+			}
+
+			var peersFound []string
+			for _, p := range peers {
+				protocols, err := GlobalHost.Peerstore().GetProtocols(p)
+				if err != nil {
+					fmt.Printf("GHOST: GetProtocols error: %s", err.Error())
+				}
+				for _, proto := range protocols {
+					if proto == streamID {
+						peersFound = append(peersFound, p.String())
+						break
+					}
+				}
+			}
+			var buf strings.Builder
+			if len(peersFound) > 0 {
+				for _, p := range peersFound {
+					fmt.Fprintf(&buf, `<div class="peer-id-box" onclick="selectPeer('%[1]s'); copyToClipboard('%[1]s')"> %[2]s </div>`, p, GetContactAlias(p))
+				}
+				NotifyAboutContactsUpdate(buf.String())
+			} else {
+				NotifyAboutContactsUpdate("<div class='text-[0.6rem] opacity-40 italic'>Scanning for peers...</div>")
+			}
+		}
+	}()
 
 	// start peer announcement to public relays:
 	if enableDHT {

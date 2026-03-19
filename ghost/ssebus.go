@@ -18,6 +18,8 @@ const (
 	ErroMsg SSEMessageType = "Error"
 	TechMsg SSEMessageType = "Tech"
 	MeetMsg SSEMessageType = "Meet"
+
+	ContactsUpdateMsg SSEMessageType = "CntUpd"
 )
 
 type SSEMessage struct {
@@ -26,10 +28,16 @@ type SSEMessage struct {
 	Time time.Time
 }
 
-func (m SSEMessage) String() string {
-	return fmt.Sprintf(
-		"event: %s\ndata: <div class='msg-%s'><span class='msg-ts'>%s</span> %s</div>\n\n",
-		m.Type, strings.ToLower(string(m.Type)), m.Time.Format(time.TimeOnly), m.Text)
+func (m SSEMessage) String() (msg string) {
+	switch m.Type {
+	case ContactsUpdateMsg:
+		msg = fmt.Sprintf("event: %s\ndata: <div class='contacts'>%s</div>\n\n", m.Type, m.Text)
+	default:
+		msg = fmt.Sprintf(
+			"event: %s\ndata: <div class='msg-%s'><span class='msg-ts'>%s</span> %s</div>\n\n",
+			m.Type, strings.ToLower(string(m.Type)), m.Time.Format(time.TimeOnly), m.Text)
+	}
+	return
 }
 
 func NotifyAboutError(text string) {
@@ -50,4 +58,8 @@ func NotifyAboutSend(text string) {
 
 func NotifyAboutMeet(text string) {
 	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: text, Time: time.Now()}
+}
+
+func NotifyAboutContactsUpdate(text string) {
+	SSEMEssageBus <- SSEMessage{Type: ContactsUpdateMsg, Text: text, Time: time.Now()}
 }

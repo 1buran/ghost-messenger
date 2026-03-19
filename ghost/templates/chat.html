@@ -4,11 +4,9 @@
 >
   <h2 class="text-xs uppercase opacity-50 mb-2">Messages</h2>
   <div
-    id="chat-log"
-    hx-ext="sse"
     sse-swap="Tech,Error,In,Out,Meet"
     hx-swap="beforeend"
-    sse-connect="/events"
+    id="chat-log"
     class="overflow-y-auto flex-grow space-y-1 text-xs"
   ></div>
 </section>

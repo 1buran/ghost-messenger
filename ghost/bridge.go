@@ -37,7 +37,6 @@ func startListening(storagePath string) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleRoot)
 	mux.HandleFunc("/ping", handlePing)
-	mux.HandleFunc("/peers", handlePeers)
 	mux.HandleFunc("/send", handleSend)
 	mux.HandleFunc("/events", handleEvents)
 	mux.HandleFunc("/set-alias", handleAlias)
