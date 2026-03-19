@@ -1,6 +1,7 @@
 package ghost
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -11,9 +12,18 @@ var (
 	once        sync.Once
 )
 
-func startListening() {
+func startListening(storagePath string) {
+	if err := InitStore(storagePath); err != nil {
+		fmt.Printf("GHOST: Store error: %v\n", err)
+	}
+
+	priv, err := LoadOrCreateKey()
+	if err != nil {
+		fmt.Printf("GHOST: LoadOrCreateKey error: %v\n", err)
+	}
+
 	// Init peer:
-	initPeer(true)
+	initPeer(priv, true)
 
 	// Listening on random port:
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -36,7 +46,7 @@ func startListening() {
 }
 
 // StartNode strt server and return port for WebView
-func StartNode() int {
-	once.Do(startListening)
+func StartNode(storagePath string) int {
+	once.Do(func() { startListening(storagePath) })
 	return servicePort
 }

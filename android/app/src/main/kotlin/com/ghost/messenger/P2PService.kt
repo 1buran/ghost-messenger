@@ -36,7 +36,7 @@ class P2PService : Service() {
 
         // 4. Run Go-core in separate thread
         Thread {
-            val httpPort = Ghost.startNode()
+            val httpPort = Ghost.startNode(filesDir.absolutePath)
             val p2pPort = Ghost.getP2PPort()
             val peerId = Ghost.getPeerID()
 

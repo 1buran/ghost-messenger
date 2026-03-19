@@ -9,6 +9,7 @@ import (
 
 	"github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
+	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -24,7 +25,7 @@ const globalRoom = "ghost-messenger-global-room"
 var peerID string
 var GlobalHost host.Host
 
-func initPeer(enableDHT bool) {
+func initPeer(priv crypto.PrivKey, enableDHT bool) {
 	// save batery, use max 20 connections
 	cm, err := connmgr.NewConnManager(
 		10, // Low water mark
@@ -40,6 +41,10 @@ func initPeer(enableDHT bool) {
 	ops := []libp2p.Option{
 		libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/0", "/ip4/0.0.0.0/udp/0/quic-v1"),
 		libp2p.ConnectionManager(cm),
+	}
+
+	if priv != nil {
+		ops = append(ops, libp2p.Identity(priv))
 	}
 
 	// configure p2p node to able works through interner - use DHT, Hole Punching etc

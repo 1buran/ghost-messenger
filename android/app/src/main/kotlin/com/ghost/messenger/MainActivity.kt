@@ -39,7 +39,7 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(view!!)
 
-        val port = Ghost.startNode()
+        val port = Ghost.startNode(filesDir.absolutePath)
         if (port > 0) {
             view?.loadUrl("http://127.0.0.1:$port")
         }
