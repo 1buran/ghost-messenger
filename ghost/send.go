@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"time"
 
-	"github.com/1buran/ghost-messenger/ghost/api"
+	"github.com/1buran/ghost-messenger/ghost/protocol"
 
 	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -13,14 +13,14 @@ import (
 )
 
 func SendText(text, peerID string) bool {
-	return send(api.GhostMessage_CHAT, text, peerID)
+	return send(protocol.GhostMessage_CHAT, text, peerID)
 }
 
 func SendMeet(alias, peerID string) bool {
-	return send(api.GhostMessage_MEET, alias, peerID)
+	return send(protocol.GhostMessage_MEET, alias, peerID)
 }
 
-func send(msgType api.GhostMessage_Type, msgText, peerID string) bool {
+func send(msgType protocol.GhostMessage_Type, msgText, peerID string) bool {
 	id, err := peer.Decode(peerID)
 	if err != nil {
 		NotifyAboutError("[sendMsg] peer decode error: " + err.Error())
@@ -37,7 +37,7 @@ func send(msgType api.GhostMessage_Type, msgText, peerID string) bool {
 	}
 	defer s.Close()
 
-	msg := &api.GhostMessage{
+	msg := &protocol.GhostMessage{
 		Type:      msgType,
 		Id:        uuid.NewString(),
 		Content:   msgText,

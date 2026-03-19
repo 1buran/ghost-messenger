@@ -4,7 +4,7 @@
 // 	protoc        v6.33.1
 // source: message.proto
 
-package api
+package protocol
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -75,7 +75,7 @@ func (GhostMessage_Type) EnumDescriptor() ([]byte, []int) {
 
 type GhostMessage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Type          GhostMessage_Type      `protobuf:"varint,1,opt,name=type,proto3,enum=api.GhostMessage_Type" json:"type,omitempty"`
+	Type          GhostMessage_Type      `protobuf:"varint,1,opt,name=type,proto3,enum=protocol.GhostMessage_Type" json:"type,omitempty"`
 	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`                             // UUID (MessageID)
 	SenderId      string                 `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"` // PeerID
 	Content       string                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`                   // Text or reactionID
@@ -161,9 +161,9 @@ var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\x03api\"\xf7\x01\n" +
-	"\fGhostMessage\x12*\n" +
-	"\x04type\x18\x01 \x01(\x0e2\x16.api.GhostMessage.TypeR\x04type\x12\x0e\n" +
+	"\rmessage.proto\x12\bprotocol\"\xfc\x01\n" +
+	"\fGhostMessage\x12/\n" +
+	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x18\n" +
 	"\acontent\x18\x04 \x01(\tR\acontent\x12\x1c\n" +
@@ -173,7 +173,7 @@ const file_message_proto_rawDesc = "" +
 	"\x04CHAT\x10\x00\x12\b\n" +
 	"\x04MEET\x10\x01\x12\f\n" +
 	"\bREACTION\x10\x02\x12\x11\n" +
-	"\rFILE_METADATA\x10\x03B-Z+github.com/1buran/ghost-messenger/ghost/apib\x06proto3"
+	"\rFILE_METADATA\x10\x03B2Z0github.com/1buran/ghost-messenger/ghost/protocolb\x06proto3"
 
 var (
 	file_message_proto_rawDescOnce sync.Once
@@ -190,11 +190,11 @@ func file_message_proto_rawDescGZIP() []byte {
 var file_message_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_message_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_message_proto_goTypes = []any{
-	(GhostMessage_Type)(0), // 0: api.GhostMessage.Type
-	(*GhostMessage)(nil),   // 1: api.GhostMessage
+	(GhostMessage_Type)(0), // 0: protocol.GhostMessage.Type
+	(*GhostMessage)(nil),   // 1: protocol.GhostMessage
 }
 var file_message_proto_depIdxs = []int32{
-	0, // 0: api.GhostMessage.type:type_name -> api.GhostMessage.Type
+	0, // 0: protocol.GhostMessage.type:type_name -> protocol.GhostMessage.Type
 	1, // [1:1] is the sub-list for method output_type
 	1, // [1:1] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name

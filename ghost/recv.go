@@ -4,13 +4,13 @@ import (
 	"encoding/binary"
 	"io"
 
-	"github.com/1buran/ghost-messenger/ghost/api"
+	"github.com/1buran/ghost-messenger/ghost/protocol"
 
 	"github.com/libp2p/go-libp2p/core/network"
 	"google.golang.org/protobuf/proto"
 )
 
-func ReceiveMessage(s network.Stream) (*api.GhostMessage, error) {
+func ReceiveMessage(s network.Stream) (*protocol.GhostMessage, error) {
 	// note: read message prefix - length of message
 	lengthBuf := make([]byte, 4)
 	if _, err := io.ReadFull(s, lengthBuf); err != nil {
@@ -25,7 +25,7 @@ func ReceiveMessage(s network.Stream) (*api.GhostMessage, error) {
 	}
 
 	// note: deserialize message
-	msg := &api.GhostMessage{}
+	msg := &protocol.GhostMessage{}
 	if err := proto.Unmarshal(data, msg); err != nil {
 		return nil, err
 	}

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1buran/ghost-messenger/ghost/api"
+	"github.com/1buran/ghost-messenger/ghost/protocol"
 
 	"github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
@@ -79,10 +79,10 @@ func initPeer(priv crypto.PrivKey, enableDHT bool) {
 
 			sender := GetContactAlias(msg.SenderId)
 			switch msg.Type {
-			case api.GhostMessage_MEET:
+			case protocol.GhostMessage_MEET:
 				SetContactAlias(msg.SenderId, msg.Content)
 				NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, msg.Content))
-			case api.GhostMessage_CHAT:
+			case protocol.GhostMessage_CHAT:
 				NotifyAboutRecv(fmt.Sprintf("[%s]: %s", sender, msg.Content))
 			}
 		})
