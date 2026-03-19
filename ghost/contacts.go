@@ -3,6 +3,8 @@ package ghost
 import (
 	"fmt"
 	"sync"
+
+	"github.com/1buran/ghost-messenger/ghost/storage"
 )
 
 var (
@@ -11,13 +13,13 @@ var (
 	stateMu  sync.RWMutex
 )
 
-func SetContactAlias(id string, alias string) {
+func SetContactAlias(store *storage.Storage, id string, alias string) {
 	stateMu.Lock()
 	Contacts[id] = alias
 	stateMu.Unlock()
 
-	key := StorageAliasKey(id)
-	if err := SaveData(key, []byte(alias)); err != nil {
+	key := storage.StorageAliasKey(id)
+	if err := store.SaveData(key, []byte(alias)); err != nil {
 		fmt.Printf("GHOST: save alias to storage error: %s", err)
 	}
 }

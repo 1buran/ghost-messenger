@@ -3,13 +3,14 @@ package ghost
 import (
 	"crypto/rand"
 
+	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/libp2p/go-libp2p/core/crypto"
 )
 
 const keyName = "ghost.key"
 
-func LoadOrCreateKey() (priv crypto.PrivKey, err error) {
-	if data, err := LoadData(keyName); err == nil { // key already generated and saved
+func LoadOrCreateKey(store *storage.Storage) (priv crypto.PrivKey, err error) {
+	if data, err := store.LoadData(keyName); err == nil { // key already generated and saved
 		return crypto.UnmarshalPrivateKey(data)
 	}
 
@@ -25,7 +26,7 @@ func LoadOrCreateKey() (priv crypto.PrivKey, err error) {
 		return
 	}
 
-	err = SaveData(keyName, data)
+	err = store.SaveData(keyName, data)
 
 	return
 }

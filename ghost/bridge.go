@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/http"
 	"sync"
+
+	"github.com/1buran/ghost-messenger/ghost/storage"
 )
 
 var (
@@ -13,17 +15,18 @@ var (
 )
 
 func startListening(storagePath string) {
-	if err := InitStore(storagePath); err != nil {
+	store, err := storage.InitStore(storagePath)
+	if err != nil {
 		fmt.Printf("GHOST: Store error: %v\n", err)
 	}
 
-	priv, err := LoadOrCreateKey()
+	priv, err := LoadOrCreateKey(store)
 	if err != nil {
 		fmt.Printf("GHOST: LoadOrCreateKey error: %v\n", err)
 	}
 
 	// Init peer:
-	initPeer(priv, true)
+	initPeer(store, priv, true)
 
 	// Listening on random port:
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

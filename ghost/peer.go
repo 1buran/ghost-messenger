@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/protocol"
+	"github.com/1buran/ghost-messenger/ghost/storage"
 
 	"github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
@@ -26,7 +27,7 @@ const globalRoom = "ghost-messenger-global-room"
 var peerID string
 var GlobalHost host.Host
 
-func initPeer(priv crypto.PrivKey, enableDHT bool) {
+func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 	// save batery, use max 20 connections
 	cm, err := connmgr.NewConnManager(
 		10, // Low water mark
@@ -80,7 +81,7 @@ func initPeer(priv crypto.PrivKey, enableDHT bool) {
 			sender := GetContactAlias(msg.SenderId)
 			switch msg.Type {
 			case protocol.GhostMessage_MEET:
-				SetContactAlias(msg.SenderId, msg.Content)
+				SetContactAlias(store, msg.SenderId, msg.Content)
 				NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, msg.Content))
 			case protocol.GhostMessage_CHAT:
 				NotifyAboutRecv(fmt.Sprintf("[%s]: %s", sender, msg.Content))
