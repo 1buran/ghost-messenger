@@ -12,18 +12,19 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func SendText(text, peerID string) string {
+func SendText(text, peerID string) bool {
 	return send(api.GhostMessage_CHAT, text, peerID)
 }
 
-func SendMeet(alias, peerID string) string {
+func SendMeet(alias, peerID string) bool {
 	return send(api.GhostMessage_MEET, alias, peerID)
 }
 
-func send(msgType api.GhostMessage_Type, msgText, peerID string) string {
+func send(msgType api.GhostMessage_Type, msgText, peerID string) bool {
 	id, err := peer.Decode(peerID)
 	if err != nil {
-		return "peer.Decode erorr: " + err.Error()
+		NotifyAboutError("[sendMsg] peer decode error: " + err.Error())
+		return false
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -31,7 +32,8 @@ func send(msgType api.GhostMessage_Type, msgText, peerID string) string {
 
 	s, err := GlobalHost.NewStream(ctx, id, streamID)
 	if err != nil {
-		return "NewStream error: " + err.Error()
+		NotifyAboutError("[sendMsg] open strem error: " + err.Error())
+		return false
 	}
 	defer s.Close()
 
@@ -48,14 +50,16 @@ func send(msgType api.GhostMessage_Type, msgText, peerID string) string {
 	lengthBuf := make([]byte, 4)
 	binary.BigEndian.PutUint32(lengthBuf, uint32(len(data)))
 	if _, err := s.Write(lengthBuf); err != nil {
-		return "write error: " + err.Error()
+		NotifyAboutError("[sendMsg] write error: " + err.Error())
+		return false
 	}
 
 	// note: write the message
 	_, err = s.Write(data)
 	if err != nil {
-		return "write error: " + err.Error()
+		NotifyAboutError("[sendMsg] write error: " + err.Error())
+		return false
 	}
 
-	return "OK"
+	return true
 }

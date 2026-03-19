@@ -130,7 +130,7 @@ func initPeer(enableDHT bool) {
 						continue
 					}
 					if err := GlobalHost.Connect(ctx, p); err != nil {
-						NotifyAboutError(fmt.Sprintf("✕ Connect to peer %s %q failed", p.ID, p.Addrs))
+						NotifyAboutError(fmt.Sprintf("✕ Connect to peer %s %q", p.ID, p.Addrs))
 					} else {
 						NotifyAboutTech(fmt.Sprintf("✓ Connect to peer %s %q", p.ID, p.Addrs))
 					}
