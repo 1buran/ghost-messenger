@@ -3,10 +3,11 @@ package ghost
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 var (
-	SSEMEssageBus = make(chan SSEMessage, 10)
+	SSEMEssageBus = make(chan SSEMessage, 100)
 )
 
 type SSEMessageType string
@@ -22,29 +23,31 @@ const (
 type SSEMessage struct {
 	Type SSEMessageType
 	Text string
+	Time time.Time
 }
 
 func (m SSEMessage) String() string {
-	return fmt.Sprintf("event: %s\ndata: <div class='msg-%s'>%s</div>\n\n",
-		m.Type, strings.ToLower(string(m.Type)), m.Text)
+	return fmt.Sprintf(
+		"event: %s\ndata: <div class='msg-%s'><span class='msg-ts'>%s</span> %s</div>\n\n",
+		m.Type, strings.ToLower(string(m.Type)), m.Time.Format(time.TimeOnly), m.Text)
 }
 
 func NotifyAboutError(text string) {
-	SSEMEssageBus <- SSEMessage{Type: ErroMsg, Text: text}
+	SSEMEssageBus <- SSEMessage{Type: ErroMsg, Text: text, Time: time.Now()}
 }
 
 func NotifyAboutTech(text string) {
-	SSEMEssageBus <- SSEMessage{Type: TechMsg, Text: text}
+	SSEMEssageBus <- SSEMessage{Type: TechMsg, Text: text, Time: time.Now()}
 }
 
 func NotifyAboutRecv(text string) {
-	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: text}
+	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: text, Time: time.Now()}
 }
 
 func NotifyAboutSend(text string) {
-	SSEMEssageBus <- SSEMessage{Type: SendMsg, Text: text}
+	SSEMEssageBus <- SSEMessage{Type: SendMsg, Text: text, Time: time.Now()}
 }
 
 func NotifyAboutMeet(text string) {
-	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: text}
+	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: text, Time: time.Now()}
 }
