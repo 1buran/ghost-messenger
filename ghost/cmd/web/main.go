@@ -8,9 +8,19 @@ import (
 	"github.com/1buran/ghost-messenger/ghost"
 )
 
+const (
+	defaultStorage = ".ghost-messenger"
+	envVarName     = "GHOST_MESSENGER_STORAGE_PATH"
+)
+
 func main() {
+	var storagePath string
 	home, _ := os.UserHomeDir()
-	storagePath := filepath.Join(home, ".ghost-messenger")
+	if sp, ok := os.LookupEnv(envVarName); ok {
+		storagePath = filepath.Join(home, sp)
+	} else {
+		storagePath = filepath.Join(home, defaultStorage)
+	}
 
 	port := ghost.StartNode(storagePath)
 	fmt.Printf("🚀 GHOST Web UI: http://127.0.0.1:%d\n", port)

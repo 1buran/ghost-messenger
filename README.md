@@ -55,3 +55,11 @@ Run web client
 ```
 cd ghost && go run cmd/web/main.go
 ```
+
+### web client 2
+
+Run second web client
+
+```
+cd ghost && GHOST_MESSENGER_STORAGE_PATH=.ghost-messenger2 go run cmd/web/main.go
+```
