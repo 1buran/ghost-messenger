@@ -1,19 +1,75 @@
 {{define "chat"}}
 <section
-  class="neon-border p-4 mt-6 rounded-sm bg-black bg-opacity-60 h-64 flex flex-col"
+  class="neon-border mt-6 rounded-sm bg-black bg-opacity-60 h-80 flex flex-col overflow-hidden"
 >
-  <h2 class="text-xs uppercase opacity-50 mb-2">Messages</h2>
+  <!-- Tabs -->
   <div
-    sse-swap="Tech,Error,In,Out,Meet"
+    class="flex border-b border-purple-900 text-[0.6rem] uppercase tracking-widest"
+  >
+    <button
+      onclick="showTab('messages')"
+      id="btn-messages"
+      class="flex-1 py-2 bg-purple-900/30 border-r border-purple-900 text-cyan-400 font-bold"
+    >
+      Messages
+    </button>
+    <button
+      onclick="showTab('logs')"
+      id="btn-logs"
+      class="flex-1 py-2 opacity-50 hover:bg-purple-900/20 transition-all"
+    >
+      Logs
+    </button>
+  </div>
+
+  <!-- Messages -->
+  <div
+    id="tab-messages"
+    sse-swap="Tech,In,Out,Meet"
     hx-swap="beforeend"
-    id="chat-log"
-    class="overflow-y-auto flex-grow space-y-1 text-xs"
+    class="overflow-y-auto flex-grow p-4 space-y-1 text-xs scroll-smooth"
+  ></div>
+
+  <!-- Logs -->
+  <div
+    id="tab-logs"
+    sse-swap="Error"
+    hx-swap="beforeend"
+    class="hidden overflow-y-auto flex-grow p-4 space-y-1 font-mono text-[0.6rem] text-red-500 bg-red-950/10"
   ></div>
 </section>
+
 <script>
+  // Tab switch
+  function showTab(tab) {
+    const msgTab = document.getElementById("tab-messages");
+    const logTab = document.getElementById("tab-logs");
+    const msgBtn = document.getElementById("btn-messages");
+    const logBtn = document.getElementById("btn-logs");
+
+    if (tab === "messages") {
+      msgTab.classList.remove("hidden");
+      logTab.classList.add("hidden");
+      msgBtn.classList.add("bg-purple-900/30", "text-cyan-400", "font-bold");
+      logBtn.classList.remove("bg-purple-900/30", "text-cyan-400", "font-bold");
+      logBtn.classList.add("opacity-50");
+    } else {
+      logTab.classList.remove("hidden");
+      msgTab.classList.add("hidden");
+      logBtn.classList.add("bg-purple-900/30", "text-cyan-400", "font-bold");
+      logBtn.classList.remove("opacity-50");
+      msgBtn.classList.remove("bg-purple-900/30", "text-cyan-400", "font-bold");
+      msgBtn.classList.add("opacity-50");
+    }
+  }
+
+  // Universal auto scroll for all tabs
   document.body.addEventListener("htmx:sseMessage", function (e) {
-    const log = document.getElementById("chat-log");
-    log.scrollTop = log.scrollHeight;
+    const targetId = e.target.id;
+    const log = document.getElementById(targetId);
+    if (log) {
+      log.scrollTop = log.scrollHeight;
+    }
   });
 </script>
 {{end}}
