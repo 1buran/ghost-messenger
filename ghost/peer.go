@@ -31,6 +31,10 @@ func initPeer(enableDHT bool) {
 		20, // High water mark
 		connmgr.WithGracePeriod(time.Minute),
 	)
+	if err != nil {
+		NotifyAboutError("connmgr.NewConnManager error: " + err.Error())
+		return
+	}
 
 	// base options: listen addresses, connection manager settings
 	ops := []libp2p.Option{
@@ -40,20 +44,21 @@ func initPeer(enableDHT bool) {
 
 	// configure p2p node to able works through interner - use DHT, Hole Punching etc
 	if enableDHT {
+		NotifyAboutTech("✓ DHT enabled")
+
 		ops = append(ops,
 			libp2p.EnableRelay(),
 			libp2p.EnableHolePunching(), // NAT (STUN)
 			libp2p.ForceReachabilityPrivate(),
 		)
 	}
-	if err != nil {
-		panic(err) // todo: move to normal error handling
-	}
-
 	if h, err := libp2p.New(ops...); err != nil {
 		peerID = "INIT Peer Failure: " + err.Error()
+		NotifyAboutError("✕ Peer init error:" + err.Error())
 		return
 	} else {
+		NotifyAboutTech("✓ Peer init")
+
 		GlobalHost = h
 		peerID = h.ID().String()
 
@@ -62,6 +67,7 @@ func initPeer(enableDHT bool) {
 
 			msg, err := ReceiveMessage(s)
 			if err != nil {
+				NotifyAboutError("recv message error: " + err.Error())
 				return
 			}
 
@@ -79,13 +85,31 @@ func initPeer(enableDHT bool) {
 	// start peer announcement to public relays:
 	if enableDHT {
 		ctx := context.Background()
-		kademliaDHT, _ := dht.New(ctx, GlobalHost)
-		kademliaDHT.Bootstrap(ctx)
+		kademliaDHT, err := dht.New(ctx, GlobalHost)
+		if err != nil {
+			NotifyAboutError("✕ Create DHT instance error: " + err.Error())
+		} else {
+			NotifyAboutTech("✓ Create DHT instance")
+		}
+		if err := kademliaDHT.Bootstrap(ctx); err != nil {
+			NotifyAboutError("✕ Connect to public DHT relay error: " + err.Error())
+		} else {
+			NotifyAboutTech(
+				fmt.Sprintf("✓ Connect to public DHT relay: %q", kademliaDHT.Host().Addrs()))
+		}
 
 		// connect to public relays
 		for _, addr := range dht.DefaultBootstrapPeers {
-			pi, _ := peer.AddrInfoFromP2pAddr(addr)
-			GlobalHost.Connect(ctx, *pi)
+			pi, err := peer.AddrInfoFromP2pAddr(addr)
+			if err != nil {
+				NotifyAboutError("✕ peer.AddrInfoFromP2pAddr error: " + err.Error())
+			}
+			if err := GlobalHost.Connect(ctx, *pi); err != nil {
+				NotifyAboutError("✕ Connect to public DHT relay failed: " + err.Error())
+			} else {
+				NotifyAboutTech(
+					fmt.Sprintf("✓ Connect to public DHT relay: %q", pi.ID))
+			}
 		}
 
 		// our node begins announce self in global table
@@ -97,6 +121,7 @@ func initPeer(enableDHT bool) {
 				peerChan, err := routingDiscovery.FindPeers(ctx, globalRoom)
 				if err != nil {
 					time.Sleep(time.Minute)
+					NotifyAboutError("✕ routingDiscovery.FindPeers error: " + err.Error())
 					continue
 				}
 
@@ -104,7 +129,11 @@ func initPeer(enableDHT bool) {
 					if p.ID == GlobalHost.ID() {
 						continue
 					}
-					GlobalHost.Connect(ctx, p)
+					if err := GlobalHost.Connect(ctx, p); err != nil {
+						NotifyAboutError(fmt.Sprintf("✕ Connect to peer %s %q failed", p.ID, p.Addrs))
+					} else {
+						NotifyAboutTech(fmt.Sprintf("✓ Connect to peer %s %q", p.ID, p.Addrs))
+					}
 				}
 				time.Sleep(time.Minute)
 			}
