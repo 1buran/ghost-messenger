@@ -3,6 +3,7 @@ package ghost
 import (
 	"context"
 	"fmt"
+	"html"
 	"strings"
 	"time"
 
@@ -86,7 +87,8 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 				SetContactAlias(store, msg.SenderId, msg.Content)
 				sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, msg.Content))
 			case protocol.GhostMessage_CHAT:
-				sse.NotifyAboutRecv(fmt.Sprintf("[%s]: %s", sender, msg.Content))
+				safeText := strings.ReplaceAll(html.EscapeString(msg.Content), "\n", "<br>")
+				sse.NotifyAboutRecv(fmt.Sprintf("[%s]: %s", sender, safeText))
 			}
 		})
 	}
