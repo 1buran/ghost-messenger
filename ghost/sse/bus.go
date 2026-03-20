@@ -34,7 +34,7 @@ func (m SSEMessage) String() (msg string) {
 		msg = fmt.Sprintf("event: %s\ndata: %s\n\n", m.Type, m.Text)
 	default:
 		msg = fmt.Sprintf(
-			"event: %s\ndata: <div class='msg-%s'><span class='msg-ts'>%s</span> %s</div>\n\n",
+			"event: %s\ndata: <div class='msg-%s'><span class='msg-ts mr-2'>%s</span>%s</div>\n\n",
 			m.Type, strings.ToLower(string(m.Type)), m.Time.Format(time.TimeOnly), m.Text)
 	}
 	return

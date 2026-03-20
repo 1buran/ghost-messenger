@@ -101,23 +101,21 @@
       lucide.createIcons();
 
       document.body.addEventListener("htmx:sseMessage", function (e) {
-        // 1. Base message channel (In, Out, Meet, Tech)
-        const chatTypes = ["In", "Out", "Meet", "Tech"];
-        if (chatTypes.includes(e.detail.type)) {
+        if (["In", "Out", "Meet", "Tech"].includes(e.detail.type)) {
           const chatContainer = document.getElementById("tab-messages");
           if (chatContainer) {
-            // Используем requestAnimationFrame для плавности и точности
             requestAnimationFrame(() => {
               chatContainer.scrollTop = chatContainer.scrollHeight;
             });
           }
         }
 
-        // 2. Log message channel
         if (e.detail.type === "Error") {
-          const logContainer = document.getElementById("global-logs");
-          if (logContainer) {
-            logContainer.scrollTop = logContainer.scrollHeight;
+          const container = document.getElementById("section-logs");
+          if (container) {
+            requestAnimationFrame(() => {
+              container.scrollTop = container.scrollHeight;
+            });
           }
         }
       });
@@ -128,12 +126,15 @@
         document.getElementById("section-logs").classList.add("hidden");
 
         document.getElementById("section-" + name).classList.remove("hidden");
-        if (name === "chat") {
-          const chatContainer = document.getElementById("tab-messages");
-          // Scroll down after the element became visible
-          setTimeout(() => {
-            chatContainer.scrollTop = chatContainer.scrollHeight;
-          }, 50);
+        if (name === "chat" || name === "logs") {
+          const scrollTarget =
+            name === "chat" ? "tab-messages" : "section-logs";
+          const container = document.getElementById(scrollTarget);
+          if (container) {
+            setTimeout(() => {
+              container.scrollTop = container.scrollHeight;
+            }, 30);
+          }
           document.getElementById("section-chat").classList.add("flex");
         }
         lucide.createIcons();
