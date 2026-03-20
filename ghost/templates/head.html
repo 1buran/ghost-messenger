@@ -140,6 +140,23 @@
       animation: none;
     }
   }
+  /* Styling for the active navigation button */
+  .nav-btn.active {
+    color: #00ffcc; /* cyan-400 */
+    opacity: 1;
+    transform: scale(1.1);
+    filter: drop-shadow(0 0 5px rgba(0, 255, 204, 0.5));
+  }
+
+  #nav-roster.active {
+    color: oklch(68.5% 0.169 237.323);
+  }
+  #nav-logs.active {
+    color: oklch(64.5% 0.246 16.439);
+  }
+  #nav-settings.active {
+    color: oklch(76.9% 0.188 70.08);
+  }
 </style>
 <script>
   function selectPeer(id) {

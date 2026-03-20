@@ -9,31 +9,41 @@
     sse-connect="/events"
     class="bg-[#0d0221] text-[#bc13fe] h-screen overflow-hidden flex"
   >
-    <!-- SIDEBAR -->
+    <!-- SIDEBAR: flex-none prevents shrinking, sticky/h-screen keeps it solid -->
     <aside
-      class="w-16 border-r border-purple-900 flex flex-col items-center py-6 gap-8 bg-black/20"
+      class="w-16 flex-none h-screen border-r border-purple-900 flex flex-col items-center py-6 gap-8 bg-black/20 z-50 shadow-[4px_0_15px_rgba(0,0,0,0.5)]"
     >
       <div class="text-cyan-400 animate-pulse"><i data-lucide="ghost"></i></div>
-
-      <nav class="flex flex-col gap-6">
+      <nav id="sidebar-nav" class="flex flex-col gap-8">
         <button
-          onclick="showSection('roster')"
-          class="hover:text-cyan-400 transition-colors cursor-pointer"
-          title="Contacts"
+          id="nav-roster"
+          onclick="
+            setActive(this);
+            showSection('roster');
+          "
+          class="nav-btn active opacity-40 hover:opacity-100 transition-all cursor-pointer"
         >
           <i data-lucide="message-square"></i>
         </button>
+
         <button
-          onclick="showSection('logs')"
-          class="hover:text-red-500 transition-colors cursor-pointer"
-          title="System Logs"
+          id="nav-logs"
+          onclick="
+            setActive(this);
+            showSection('logs');
+          "
+          class="nav-btn opacity-40 hover:opacity-100 transition-all cursor-pointer"
         >
           <i data-lucide="terminal"></i>
         </button>
+
         <button
-          onclick="showSection('settings')"
-          class="hover:text-white transition-colors cursor-pointer"
-          title="Settings"
+          id="nav-settings"
+          onclick="
+            setActive(this);
+            showSection('settings');
+          "
+          class="nav-btn opacity-40 hover:opacity-100 transition-all cursor-pointer"
         >
           <i data-lucide="settings"></i>
         </button>
@@ -162,6 +172,14 @@
 
         lucide.createIcons(); // Redraw icons
         showSection("chat");
+      }
+      function setActive(el) {
+        // Remove .active from all buttons in the nav
+        document
+          .querySelectorAll(".nav-btn")
+          .forEach((btn) => btn.classList.remove("active"));
+        // Add .active to the clicked one
+        el.classList.add("active");
       }
     </script>
   </body>
