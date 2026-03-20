@@ -4,11 +4,170 @@
   <head>
     {{template "head" .}}
   </head>
-  <body hx-ext="sse" sse-connect="/events" class="p-4">
-    <div class="max-w-md mx-auto">
-      {{template "header" .}} {{template "roster" .}} {{template "input-message"
-      .}} {{template "chat" .}}
-    </div>
+  <body
+    hx-ext="sse"
+    sse-connect="/events"
+    class="bg-[#0d0221] text-[#bc13fe] h-screen overflow-hidden flex"
+  >
+    <!-- SIDEBAR -->
+    <aside
+      class="w-16 border-r border-purple-900 flex flex-col items-center py-6 gap-8 bg-black/20"
+    >
+      <div class="text-cyan-400 animate-pulse"><i data-lucide="ghost"></i></div>
+
+      <nav class="flex flex-col gap-6">
+        <button
+          onclick="showSection('roster')"
+          class="hover:text-cyan-400 transition-colors cursor-pointer"
+          title="Contacts"
+        >
+          <i data-lucide="message-square"></i>
+        </button>
+        <button
+          onclick="showSection('logs')"
+          class="hover:text-red-500 transition-colors cursor-pointer"
+          title="System Logs"
+        >
+          <i data-lucide="terminal"></i>
+        </button>
+        <button
+          onclick="showSection('settings')"
+          class="hover:text-white transition-colors cursor-pointer"
+          title="Settings"
+        >
+          <i data-lucide="settings"></i>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main id="main-content" class="flex-grow flex flex-col relative h-full">
+      <!-- Roster Section (default) -->
+      <div id="section-roster" class="flex flex-col h-full p-4 overflow-y-auto">
+        {{template "header" .}} {{template "roster" .}}
+      </div>
+
+      <!-- Chat Section (hidden until peer chosen) -->
+      <div id="section-chat" class="hidden flex-col h-full overflow-hidden">
+        <div
+          class="p-4 border-b border-purple-900 flex justify-between items-center bg-black/20"
+        >
+          <button
+            onclick="showSection('roster')"
+            class="text-xs uppercase opacity-50 flex items-center gap-2 hover:text-cyan-400 transition-colors"
+          >
+            <i data-lucide="chevron-left" class="w-4"></i> Back
+          </button>
+
+          <div class="flex items-center gap-3">
+            <!-- Online/Offline indicator -->
+            <div id="chat-status-icon" class="text-red-600">
+              <i data-lucide="link-2-off" class="w-4 h-4"></i>
+            </div>
+            <div
+              id="active-chat-name"
+              class="text-cyan-400 font-bold uppercase tracking-widest text-sm"
+            >
+              Select Signal
+            </div>
+          </div>
+          <div class="w-8"></div>
+          <!-- Placeholder for symmetry  -->
+        </div>
+        {{template "chat" .}} {{template "input-message" .}}
+      </div>
+
+      <!-- Log Section (hidden) -->
+      <div
+        id="section-logs"
+        class="hidden flex-col h-full p-4 overflow-y-auto bg-black/40 font-mono text-[0.7rem]"
+      >
+        <h2
+          class="text-red-500 uppercase mb-4 tracking-widest flex items-center gap-2"
+        >
+          <i data-lucide="terminal" class="w-4"></i> System_Console
+        </h2>
+        <div
+          sse-swap="Error"
+          hx-swap="beforeend"
+          id="global-logs"
+          class="space-y-1 text-red-400"
+        ></div>
+      </div>
+    </main>
+
+    <script>
+      // Init icons
+      lucide.createIcons();
+
+      document.body.addEventListener("htmx:sseMessage", function (e) {
+        // 1. Base message channel (In, Out, Meet, Tech)
+        const chatTypes = ["In", "Out", "Meet", "Tech"];
+        if (chatTypes.includes(e.detail.type)) {
+          const chatContainer = document.getElementById("tab-messages");
+          if (chatContainer) {
+            // Используем requestAnimationFrame для плавности и точности
+            requestAnimationFrame(() => {
+              chatContainer.scrollTop = chatContainer.scrollHeight;
+            });
+          }
+        }
+
+        // 2. Log message channel
+        if (e.detail.type === "Error") {
+          const logContainer = document.getElementById("global-logs");
+          if (logContainer) {
+            logContainer.scrollTop = logContainer.scrollHeight;
+          }
+        }
+      });
+
+      function showSection(name) {
+        document.getElementById("section-roster").classList.add("hidden");
+        document.getElementById("section-chat").classList.add("hidden");
+        document.getElementById("section-logs").classList.add("hidden");
+
+        document.getElementById("section-" + name).classList.remove("hidden");
+        if (name === "chat") {
+          const chatContainer = document.getElementById("tab-messages");
+          // Scroll down after the element became visible
+          setTimeout(() => {
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+          }, 50);
+          document.getElementById("section-chat").classList.add("flex");
+        }
+        lucide.createIcons();
+      }
+
+      // Go to chat with peer on click
+      function selectPeer(id, alias) {
+        document.getElementById("targetID").value = id;
+        document.getElementById("active-chat-name").innerText =
+          alias || id.substring(0, 8);
+
+        // Check peer status in roster
+        const peerEl = document.getElementById("peer-" + id);
+        const statusIconWrap = document.getElementById("chat-status-icon");
+
+        if (peerEl && peerEl.classList.contains("online")) {
+          statusIconWrap.innerHTML =
+            '<i data-lucide="link" class="w-4 h-4"></i>';
+          statusIconWrap.className = "text-green-500 animate-pulse";
+        } else {
+          statusIconWrap.innerHTML =
+            '<i data-lucide="link-2-off" class="w-4 h-4"></i>';
+          statusIconWrap.className = "text-red-600";
+        }
+
+        lucide.createIcons(); // Redraw icons
+        showSection("chat");
+      }
+    </script>
   </body>
+  <script>
+    document.body.addEventListener("htmx:afterOnLoad", function () {
+      lucide.createIcons();
+    });
+  </script>
 </html>
 {{end}}
