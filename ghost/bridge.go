@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/storage"
 )
 
@@ -25,8 +26,10 @@ func startListening(storagePath string) {
 		fmt.Printf("GHOST: LoadOrCreateKey error: %v\n", err)
 	}
 
+	roster := contacts.NewService(store)
+
 	// Init peer:
-	initPeer(store, priv, true)
+	initPeer(store, roster, priv, true)
 
 	// Listening on random port:
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -40,9 +43,9 @@ func startListening(storagePath string) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleRoot)
 	mux.HandleFunc("/ping", handlePing)
-	mux.HandleFunc("/send", handleSend)
+	mux.HandleFunc("/send", handleSend(roster))
 	mux.HandleFunc("/events", handleEvents)
-	mux.HandleFunc("/set-alias", handleAlias(store))
+	mux.HandleFunc("/set-alias", handleAlias(roster, contacts.ValidateAlias))
 
 	go http.Serve(ln, mux)
 }

@@ -3,11 +3,20 @@ package ghost
 import (
 	"net/http"
 
-	"github.com/1buran/ghost-messenger/ghost/storage"
+	"github.com/1buran/ghost-messenger/ghost/contacts"
 )
 
-func handleAlias(store *storage.Storage) func(w http.ResponseWriter, r *http.Request) {
+func handleAlias(roster *contacts.Service, validate func(string) error) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		BroadcastMeet(store, r.FormValue("myAlias"))
+		alias := r.FormValue("myAlias")
+		if err := validate(alias); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		BroadcastMeet(roster, alias)
+
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("Name is changed, contacts notified"))
 	}
 }

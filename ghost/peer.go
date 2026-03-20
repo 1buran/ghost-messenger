@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/htmlpart"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
@@ -29,8 +30,14 @@ const globalRoom = "ghost-messenger-global-room"
 
 var MyPeerID string
 var GlobalHost host.Host
+var MyAlias = "Ghost-"
 
-func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
+func initPeer(
+	store *storage.Storage,
+	roster *contacts.Service,
+	priv crypto.PrivKey,
+	enableDHT bool,
+) {
 	// save batery, use max 20 connections
 	cm, err := connmgr.NewConnManager(
 		10, // Low water mark
@@ -71,6 +78,7 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 
 		GlobalHost = h
 		MyPeerID = h.ID().String()
+		MyAlias += contacts.PeerIDSuffix(MyPeerID) // default, may changed after load contacts
 
 		GlobalHost.SetStreamHandler(streamID, func(s network.Stream) {
 			defer s.Close()
@@ -81,10 +89,23 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 				return
 			}
 
-			sender := GetContactAlias(msg.SenderId)
+			// Get name of sender:
+			sender := roster.Alias(msg.SenderId)
+			if sender == "" { // indicator of first message from stranger
+				short := contacts.PeerIDSuffix(msg.SenderId)
+				roster.SetShort(msg.SenderId, short)
+
+				sender = contacts.DefaultAlias(short)
+				// save the default alias for a while...until the user change it
+				roster.SetAlias(msg.SenderId, sender)
+			}
+
+			// Process messages depending on their type:
 			switch msg.Type {
 			case protocol.GhostMessage_MEET:
-				SetContactAlias(store, msg.SenderId, msg.Content)
+				// no validation needed cos this is internal channel,
+				// the MEET message has sent ONLY after passed validation
+				roster.SetAlias(msg.SenderId, msg.Content)
 				sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, msg.Content))
 			case protocol.GhostMessage_CHAT:
 				safeText := strings.ReplaceAll(html.EscapeString(msg.Content), "\n", "<br>")
@@ -95,18 +116,18 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 
 	// start monitoring of contacts
 	go func() {
-		if err := LoadContacts(store); err != nil {
+		if err := roster.Load(); err != nil {
 			sse.NotifyAboutTech("✕ Load contacts failed: " + err.Error())
 		}
 
-		if me, ok := Contacts[MyPeerID]; ok {
-			MyAlias = me
-		}
+		// Update my alias (displayed in UI)
+		MyAlias = roster.Alias(MyPeerID)
 
 		var buf strings.Builder
-		for id, alias := range Contacts {
+		for id, alias := range roster.All() {
 			if id != MyPeerID { // filter out self from contact list
-				if _, err := fmt.Fprint(&buf, htmlpart.Contact(id, alias, false)); err != nil {
+				if _, err := fmt.Fprint(&buf,
+					htmlpart.Contact(contacts.PeerIDSuffix(id), alias, false)); err != nil {
 					fmt.Printf("GHOST: write to buffer error: %s", err)
 				}
 			}
@@ -125,8 +146,10 @@ func initPeer(store *storage.Storage, priv crypto.PrivKey, enableDHT bool) {
 					}
 					for _, proto := range protocols {
 						if proto == streamID {
-							peerAlias := GetContactAlias(peer.String())
-							fmt.Fprint(&buf, htmlpart.Contact(peer.String(), peerAlias, true))
+							alias := roster.Alias(peer.String())
+							fmt.Fprint(&buf,
+								htmlpart.Contact(
+									contacts.PeerIDSuffix(peer.String()), alias, true))
 							break
 						}
 					}

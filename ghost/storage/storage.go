@@ -60,6 +60,8 @@ func (s Storage) LoadPeerAliases() (map[string]string, error) {
 	return data, nil
 }
 
+func (s Storage) GenerateAliasKey(peerID string) string { return peerKeyPrefix + peerID }
+
 func InitStore(basePath string) (*Storage, error) {
 	opts := badger.DefaultOptions(filepath.Join(basePath, storageDir)).
 		WithLogger(nil) // disable flood of log messages
@@ -70,5 +72,3 @@ func InitStore(basePath string) (*Storage, error) {
 	}
 	return &Storage{db: db}, nil
 }
-
-func StorageAliasKey(peerID string) string { return peerKeyPrefix + peerID }

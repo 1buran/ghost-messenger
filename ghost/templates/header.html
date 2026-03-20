@@ -16,15 +16,44 @@
       value="{{.MyAlias}}"
       class="bg-transparent text-cyan-400 text-xs outline-none flex-grow"
       hx-post="/set-alias"
+      hx-swap="innerHTML"
       hx-trigger="keyup[keyCode==13]"
+      hx-target="#alias-ok"
+      hx-target-error="#alias-error"
+      hx-on::after-request="timeoutStatus()"
+      hx-on::before-request="clearStatus()"
     />
     <span class="text-[0.5rem] opacity-50 uppercase">press Enter to MEET</span>
   </div>
-  <div class="p-3 bg-black rounded border border-purple-900">
-    <span class="text-[0.6rem] uppercase opacity-50 block mb-1">my ID</span>
-    <div class="peer-id-box" onclick="copyToClipboard('{{.PeerID}}')">
-      {{.PeerID}}
-    </div>
+
+  <!-- Status container with fixed height to prevent layout shift -->
+  <div class="relative h-5 mt-1 overflow-hidden">
+    <!-- Absolute positioning ensures messages don't push the roster down -->
+    <div
+      id="alias-ok"
+      class="absolute inset-0 text-green-500 text-[0.6rem] leading-5"
+    ></div>
+    <div
+      id="alias-error"
+      class="absolute inset-0 text-red-500 text-[0.6rem] leading-5"
+    ></div>
   </div>
+
+  <script>
+    var clearStatusTimer;
+    // Clears status text and resets timer
+    function clearStatus() {
+      clearTimeout(clearStatusTimer);
+      document.getElementById("alias-ok").innerText = "";
+      document.getElementById("alias-error").innerText = "";
+    }
+    // Sets a 3s timeout to hide status messages
+    function timeoutStatus() {
+      clearStatusTimer = setTimeout(() => {
+        document.getElementById("alias-ok").innerText = "";
+        document.getElementById("alias-error").innerText = "";
+      }, 3000);
+    }
+  </script>
 </header>
 {{end}}

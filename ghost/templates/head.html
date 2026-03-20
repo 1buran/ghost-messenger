@@ -13,6 +13,11 @@
   integrity="sha384-A986SAtodyH8eg8x8irJnYUk7i9inVQqYigD6qZ9evobksGNIXfeFvDwLSHcp31N"
   crossorigin="anonymous"
 ></script>
+<script
+  src="https://cdn.jsdelivr.net/npm/htmx-ext-response-targets@2.0.4"
+  integrity="sha384-T41oglUPvXLGBVyRdZsVRxNWnOOqCynaPubjUVjxhsjFTKrFJGEMm3/0KGmNQ+Pg"
+  crossorigin="anonymous"
+></script>
 <style>
   body {
     background-color: #0d0221;
@@ -137,17 +142,6 @@
   }
 </style>
 <script>
-  function copyToClipboard(text) {
-    const el = document.createElement("textarea");
-    el.value = text;
-    document.body.appendChild(el);
-    el.select();
-    document.execCommand("copy");
-    document.body.removeChild(el);
-    const status = document.getElementById("status");
-    status.innerText = "ID Copied to clipboard!";
-    setTimeout(() => (status.innerText = ""), 2000);
-  }
   function selectPeer(id) {
     document.getElementById("targetID").value = id;
   }
