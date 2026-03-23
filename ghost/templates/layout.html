@@ -183,6 +183,12 @@
         document.getElementById("section-logs").classList.add("hidden");
 
         document.getElementById("section-" + name).classList.remove("hidden");
+        const navBtn = document.getElementById(
+          "nav-" + (name === "chat" ? "roster" : name),
+        );
+        if (navBtn) {
+          setActive(navBtn);
+        }
         if (name === "chat" || name === "logs") {
           const scrollTarget =
             name === "chat" ? "tab-messages" : "section-logs";
