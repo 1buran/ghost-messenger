@@ -60,13 +60,16 @@
       <!-- Roster Section (default) -->
       <div
         id="section-roster"
-        class="hidden flex flex-col h-full p-2 overflow-y-auto"
+        class="hidden flex flex-grow flex-col h-full w-full p-2 overflow-y-auto"
       >
         {{template "header" .}} {{template "roster" .}}
       </div>
 
       <!-- Chat Section (hidden until peer chosen) -->
-      <div id="section-chat" class="hidden flex-col h-full overflow-hidden">
+      <div
+        id="section-chat"
+        class="hidden flex-col flex-grow h-full w-full overflow-hidden"
+      >
         <div
           class="p-4 border-b border-purple-900 flex justify-between items-center bg-black/20"
         >
@@ -98,7 +101,7 @@
       <!-- Log Section (hidden) -->
       <div
         id="section-logs"
-        class="flex flex-col h-full p-2 overflow-y-auto bg-black/40 font-mono text-[0.7rem]"
+        class="flex flex-col flex-grow h-full w-full p-2 overflow-y-auto bg-black/40 font-mono text-[0.7rem]"
       >
         <h2
           class="text-red-500 uppercase mb-4 tracking-widest flex items-center gap-2"
