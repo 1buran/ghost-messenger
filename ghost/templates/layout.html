@@ -160,6 +160,21 @@
             });
           }
         }
+
+        if (e.detail.type === "Ack") {
+          const msgId = e.detail.data;
+          const msgEl = document.getElementById("msg-" + msgId);
+
+          if (msgEl) {
+            const ackBox = msgEl.querySelector(".ack-status");
+            if (ackBox) {
+              ackBox.innerHTML =
+                '<i data-lucide="check-check" class="w-3 h-3 text-cyan-400"></i>';
+              if (window.lucide) lucide.createIcons();
+            }
+          }
+          return;
+        }
       });
 
       function showSection(name) {

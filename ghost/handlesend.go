@@ -1,7 +1,6 @@
 package ghost
 
 import (
-	"fmt"
 	"html"
 	"net/http"
 	"strings"
@@ -13,8 +12,9 @@ import (
 func handleSend(roster *contacts.Service) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		safeText := strings.ReplaceAll(html.EscapeString(r.FormValue("msgText")), "\n", "<br>")
-		if ok := SendText(r.FormValue("msgText"), roster.PeerID(r.FormValue("targetID"))); ok {
-			sse.NotifyAboutSend(fmt.Sprintf("[%s]: %s", MyAlias, safeText))
+		if msgID := SendText(
+			r.FormValue("msgText"), roster.PeerID(r.FormValue("targetID"))); msgID != "" {
+			sse.NotifyAboutSend(msgID, MyAlias, safeText)
 		}
 	}
 }

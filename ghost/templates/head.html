@@ -63,12 +63,18 @@
     font-size: 0.8rem;
   }
   .msg-ts {
+    font-family: "JetBrains Mono", monospace;
     color: oklch(70.4% 0.04 256.788);
   }
   .msg-in {
+    margin-right: auto;
+    width: 100%;
     color: oklch(86.5% 0.127 207.078);
   }
   .msg-out {
+    margin-left: auto;
+    border-left: 2px;
+    width: 100%;
     color: oklch(80.8% 0.114 19.571);
   }
   .msg-tech {
@@ -103,7 +109,9 @@
       transparent
     );
   }
-
+  .ack-status i {
+    transition: all 0.3s ease;
+  }
   /* Chrome/Edge/Safari (Webkit) */
   #tab-messages::-webkit-scrollbar,
   #section-logs::-webkit-scrollbar,

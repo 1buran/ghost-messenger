@@ -110,7 +110,7 @@ func initPeer(
 				sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, msg.Content))
 			case protocol.GhostMessage_CHAT:
 				safeText := strings.ReplaceAll(html.EscapeString(msg.Content), "\n", "<br>")
-				sse.NotifyAboutRecv(fmt.Sprintf("[%s]: %s", sender, safeText))
+				sse.NotifyAboutRecv(sender, safeText)
 			}
 		})
 	}

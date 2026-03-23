@@ -13,31 +13,20 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func SendText(text, to string) bool {
+func SendText(text, to string) (msgID string) {
 	return send(protocol.GhostMessage_CHAT, text, to)
 }
 
-func SendMeet(alias, to string) bool {
+func SendMeet(alias, to string) (msgID string) {
 	return send(protocol.GhostMessage_MEET, alias, to)
 }
 
-func send(msgType protocol.GhostMessage_Type, msgText, to string) bool {
+func send(msgType protocol.GhostMessage_Type, msgText, to string) (msgID string) {
 	id, err := peer.Decode(to)
 	if err != nil {
 		sse.NotifyAboutError("[sendMsg] peer decode error: " + err.Error())
-		return false
+		return ""
 	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	s, err := GlobalHost.NewStream(ctx, id, streamID)
-	if err != nil {
-		sse.NotifyAboutError("[sendMsg] open strem error: " + err.Error())
-		sse.NotifyAboutAlert("open stream to user failed, it seems user is offline, please try again later...")
-		return false
-	}
-	defer s.Close()
 
 	msg := &protocol.GhostMessage{
 		Type:      msgType,
@@ -47,24 +36,37 @@ func send(msgType protocol.GhostMessage_Type, msgText, to string) bool {
 		SenderId:  MyPeerID,
 	}
 
-	// note: write message prefix - length of message
-	data, _ := proto.Marshal(msg)
-	lengthBuf := make([]byte, 4)
-	binary.BigEndian.PutUint32(lengthBuf, uint32(len(data)))
-	if _, err := s.Write(lengthBuf); err != nil {
-		sse.NotifyAboutError("[sendMsg] write error: " + err.Error())
-		sse.NotifyAboutAlert("send message failed")
-		return false
-	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
 
-	// note: write the message
-	_, err = s.Write(data)
-	if err != nil {
-		sse.NotifyAboutError("[sendMsg] write error: " + err.Error())
-		sse.NotifyAboutAlert("send message failed")
-		return false
-	}
+		s, err := GlobalHost.NewStream(ctx, id, streamID)
+		if err != nil {
+			sse.NotifyAboutError("[sendMsg] open strem error: " + err.Error())
+			sse.NotifyAboutAlert("open stream to user failed, it seems user is offline, please try again later...")
+			return
+		}
+		defer s.Close()
 
-	// todo: add message confirmation checkmark (message send successfull)
-	return true
+		// note: write message prefix - length of message
+		data, _ := proto.Marshal(msg)
+		lengthBuf := make([]byte, 4)
+		binary.BigEndian.PutUint32(lengthBuf, uint32(len(data)))
+		if _, err := s.Write(lengthBuf); err != nil {
+			sse.NotifyAboutError("[sendMsg] write error: " + err.Error())
+			sse.NotifyAboutAlert("send message failed")
+			return
+		}
+
+		// note: write the message
+		_, err = s.Write(data)
+		if err != nil {
+			sse.NotifyAboutError("[sendMsg] write error: " + err.Error())
+			sse.NotifyAboutAlert("send message failed")
+			return
+		}
+		sse.NotifyAboutAck(msg.Id)
+	}()
+
+	return msg.Id
 }

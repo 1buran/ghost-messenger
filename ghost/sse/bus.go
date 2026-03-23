@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/1buran/ghost-messenger/ghost/htmlpart"
 )
 
 var (
@@ -20,6 +22,7 @@ const (
 	TechMsg SSEMessageType = "Tech"
 	MeetMsg SSEMessageType = "Meet"
 	UserMsg SSEMessageType = "User"
+	AcknMsg SSEMessageType = "Ack" // Acknowledge, message sending confirmation indicator
 
 	ContactsUpdateMsg SSEMessageType = "CntUpd"
 )
@@ -32,7 +35,7 @@ type SSEMessage struct {
 
 func (m SSEMessage) String() (msg string) {
 	switch m.Type {
-	case ContactsUpdateMsg:
+	case ContactsUpdateMsg, SendMsg, RecvMsg, AcknMsg:
 		msg = fmt.Sprintf("event: %s\ndata: %s\n\n", m.Type, m.Text)
 	default:
 		msg = fmt.Sprintf(
@@ -50,12 +53,16 @@ func NotifyAboutTech(text string) {
 	SSEMEssageBus <- SSEMessage{Type: TechMsg, Text: text, Time: time.Now()}
 }
 
-func NotifyAboutRecv(text string) {
+func NotifyAboutRecv(from, text string) {
+	ts := time.Now()
+	text = htmlpart.MessageFrom(ts.Format(time.TimeOnly), from, text)
 	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: text, Time: time.Now()}
 }
 
-func NotifyAboutSend(text string) {
-	SSEMEssageBus <- SSEMessage{Type: SendMsg, Text: text, Time: time.Now()}
+func NotifyAboutSend(msgID, from, text string) {
+	ts := time.Now()
+	text = htmlpart.MessageTo(msgID, ts.Format(time.TimeOnly), from, text)
+	SSEMEssageBus <- SSEMessage{Type: SendMsg, Text: text, Time: ts}
 }
 
 func NotifyAboutMeet(text string) {
@@ -72,4 +79,8 @@ func NotifyAboutAlert(text string) {
 
 func NotifyUser(text string) {
 	SSEMEssageBus <- SSEMessage{Type: UserMsg, Text: text, Time: time.Now()}
+}
+
+func NotifyAboutAck(messageID string) {
+	SSEMEssageBus <- SSEMessage{Type: AcknMsg, Text: messageID, Time: time.Now()}
 }
