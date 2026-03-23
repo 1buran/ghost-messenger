@@ -24,7 +24,7 @@
   document.getElementById("peer-list").addEventListener("click", function (e) {
     const box = e.target.closest(".peer-id-box");
     if (box) {
-      const id = box.getAttribute("data-id");
+      const id = box.id.replace("peer-", "");
       // Get the alias from text of box
       const alias = box.querySelector(".peer-alias")?.innerText || id;
       selectPeer(id, alias);
