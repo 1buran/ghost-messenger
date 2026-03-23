@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/contacts"
@@ -199,6 +200,8 @@ func initPeer(
 		util.Advertise(ctx, routingDiscovery, globalRoom)
 
 		go func() {
+			sse.NotifyAboutTech("⟨SYSTEM⟩ SEARCHING_FOR_PEERS...")
+			var bootstrap sync.Once
 			for {
 				peerChan, err := routingDiscovery.FindPeers(ctx, globalRoom)
 				if err != nil {
@@ -208,6 +211,9 @@ func initPeer(
 				}
 
 				for p := range peerChan {
+					bootstrap.Do(func() {
+						sse.NotifyAboutTech("[READY] NETWORK_ESTABLISHED")
+					})
 					if p.ID == GlobalHost.ID() {
 						continue
 					}

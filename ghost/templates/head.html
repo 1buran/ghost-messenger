@@ -1,6 +1,9 @@
 {{define "head"}}
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+/>
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <script
@@ -19,6 +22,20 @@
   crossorigin="anonymous"
 ></script>
 <style>
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden; /* Prevents ghost scrolls */
+    position: fixed; /* Extra safety for some Android WebViews */
+    width: 100%;
+  }
+  .success-glow {
+    transition: all 1.2s ease-in-out;
+    filter: brightness(1.4); /* +40% brightness */
+    text-shadow: 0 0 8px currentColor;
+  }
   body {
     background-color: #0d0221;
     color: #bc13fe;
@@ -140,7 +157,6 @@
       animation: none;
     }
   }
-  /* Styling for the active navigation button */
   .nav-btn.active {
     color: #00ffcc; /* cyan-400 */
     opacity: 1;
@@ -156,6 +172,26 @@
   }
   #nav-settings.active {
     color: oklch(76.9% 0.188 70.08);
+  }
+  .success-flash {
+    transition: all 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+    background-color: rgba(0, 255, 153, 0.15) !important;
+    color: #00ff99 !important;
+    text-shadow: 0 0 10px rgba(0, 255, 153, 0.6);
+  }
+  #tab-messages,
+  #global-logs,
+  #section-logs {
+    word-break: break-word; /* Breaks long strings like PeerIDs */
+    overflow-x: hidden; /* Guaranteed no horizontal scroll */
+  }
+  aside {
+    user-select: none;
+    border-right: none !important; /* Remove the heavy border */
+  }
+  main {
+    /* Ensure content doesn't touch the sidebar too closely */
+    padding-left: 0.5rem;
   }
 </style>
 <script>

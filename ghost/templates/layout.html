@@ -7,13 +7,15 @@
   <body
     hx-ext="sse, response-targets"
     sse-connect="/events"
-    class="bg-[#0d0221] text-[#bc13fe] h-screen overflow-hidden flex"
+    class="bg-[#0d0221] text-[#bc13fe] flex w-full h-full overflow-hidden"
   >
-    <!-- SIDEBAR: flex-none prevents shrinking, sticky/h-screen keeps it solid -->
+    <!-- SIDEBAR: flex-none is correct, but let's ensure height -->
     <aside
-      class="w-16 flex-none h-screen border-r border-purple-900 flex flex-col items-center py-6 gap-8 bg-black/20 z-50 shadow-[4px_0_15px_rgba(0,0,0,0.5)]"
+      class="w-14 flex-none h-full flex flex-col items-center py-6 gap-6 bg-black/10 z-50 shadow-[4px_0_15px_rgba(0,0,0,0.5)]"
     >
-      <div class="text-cyan-400 animate-pulse"><i data-lucide="ghost"></i></div>
+      <div class="text-cyan-400/50 animate-pulse">
+        <i data-lucide="ghost" class="w-5"></i>
+      </div>
       <nav id="sidebar-nav" class="flex flex-col gap-8">
         <button
           id="nav-roster"
@@ -21,7 +23,7 @@
             setActive(this);
             showSection('roster');
           "
-          class="nav-btn active opacity-40 hover:opacity-100 transition-all cursor-pointer"
+          class="nav-btn opacity-40 hover:opacity-100 transition-all cursor-pointer"
         >
           <i data-lucide="message-square"></i>
         </button>
@@ -32,7 +34,7 @@
             setActive(this);
             showSection('logs');
           "
-          class="nav-btn opacity-40 hover:opacity-100 transition-all cursor-pointer"
+          class="nav-btn active opacity-40 hover:opacity-100 transition-all cursor-pointer"
         >
           <i data-lucide="terminal"></i>
         </button>
@@ -51,9 +53,15 @@
     </aside>
 
     <!-- MAIN CONTENT -->
-    <main id="main-content" class="flex-grow flex flex-col relative h-full">
+    <main
+      id="main-content"
+      class="flex flex-grow min-w-0 h-full relative bg-black/5"
+    >
       <!-- Roster Section (default) -->
-      <div id="section-roster" class="flex flex-col h-full p-4 overflow-y-auto">
+      <div
+        id="section-roster"
+        class="hidden flex flex-col h-full p-4 overflow-y-auto"
+      >
         {{template "header" .}} {{template "roster" .}}
       </div>
 
@@ -90,7 +98,7 @@
       <!-- Log Section (hidden) -->
       <div
         id="section-logs"
-        class="hidden flex-col h-full p-4 overflow-y-auto bg-black/40 font-mono text-[0.7rem]"
+        class="flex flex-col h-full p-4 overflow-y-auto bg-black/40 font-mono text-[0.7rem]"
       >
         <h2
           class="text-red-500 uppercase mb-4 tracking-widest flex items-center gap-2"
@@ -98,7 +106,7 @@
           <i data-lucide="terminal" class="w-4"></i> System_Console
         </h2>
         <div
-          sse-swap="Error"
+          sse-swap="Error,Tech"
           hx-swap="beforeend"
           id="global-logs"
           class="space-y-1 text-red-400"
@@ -111,6 +119,27 @@
       lucide.createIcons();
 
       document.body.addEventListener("htmx:sseMessage", function (e) {
+        if (e.detail.data.includes("[READY]")) {
+          const logsContainer = document.getElementById("global-logs");
+          const logsSection = document.getElementById("section-logs");
+
+          if (logsSection && !logsSection.classList.contains("hidden")) {
+            setTimeout(() => {
+              // Glow all text in the logs
+              logsContainer.classList.add("success-glow");
+
+              setTimeout(() => {
+                showSection("roster");
+                // Remove glow after switch so it's fresh for next boot
+                setTimeout(
+                  () => logsContainer.classList.remove("success-glow"),
+                  1000,
+                );
+              }, 2000); // 2 seconds of glorious neon green text
+            }, 500);
+          }
+        }
+
         if (["In", "Out", "Meet", "Tech"].includes(e.detail.type)) {
           const chatContainer = document.getElementById("tab-messages");
           if (chatContainer) {
