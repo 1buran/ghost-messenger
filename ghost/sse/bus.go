@@ -16,8 +16,10 @@ const (
 	RecvMsg SSEMessageType = "In"
 	SendMsg SSEMessageType = "Out"
 	ErroMsg SSEMessageType = "Error"
+	AlrtMsg SSEMessageType = "Alert"
 	TechMsg SSEMessageType = "Tech"
 	MeetMsg SSEMessageType = "Meet"
+	UserMsg SSEMessageType = "User"
 
 	ContactsUpdateMsg SSEMessageType = "CntUpd"
 )
@@ -62,4 +64,12 @@ func NotifyAboutMeet(text string) {
 
 func NotifyAboutContactsUpdate(text string) {
 	SSEMEssageBus <- SSEMessage{Type: ContactsUpdateMsg, Text: text, Time: time.Now()}
+}
+
+func NotifyAboutAlert(text string) {
+	SSEMEssageBus <- SSEMessage{Type: AlrtMsg, Text: text, Time: time.Now()}
+}
+
+func NotifyUser(text string) {
+	SSEMEssageBus <- SSEMessage{Type: UserMsg, Text: text, Time: time.Now()}
 }

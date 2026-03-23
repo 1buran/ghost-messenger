@@ -34,6 +34,7 @@ func send(msgType protocol.GhostMessage_Type, msgText, to string) bool {
 	s, err := GlobalHost.NewStream(ctx, id, streamID)
 	if err != nil {
 		sse.NotifyAboutError("[sendMsg] open strem error: " + err.Error())
+		sse.NotifyAboutAlert("open stream to user failed, it seems user is offline, please try again later...")
 		return false
 	}
 	defer s.Close()
@@ -52,6 +53,7 @@ func send(msgType protocol.GhostMessage_Type, msgText, to string) bool {
 	binary.BigEndian.PutUint32(lengthBuf, uint32(len(data)))
 	if _, err := s.Write(lengthBuf); err != nil {
 		sse.NotifyAboutError("[sendMsg] write error: " + err.Error())
+		sse.NotifyAboutAlert("send message failed")
 		return false
 	}
 
@@ -59,8 +61,10 @@ func send(msgType protocol.GhostMessage_Type, msgText, to string) bool {
 	_, err = s.Write(data)
 	if err != nil {
 		sse.NotifyAboutError("[sendMsg] write error: " + err.Error())
+		sse.NotifyAboutAlert("send message failed")
 		return false
 	}
 
+	// todo: add message confirmation checkmark (message send successfull)
 	return true
 }

@@ -81,6 +81,28 @@
   .msg-error {
     color: oklch(80.8% 0.114 19.571);
   }
+  .msg-alert {
+    color: oklch(62.8% 0.25 29.23); /* Neon Red */
+    font-style: italic;
+    font-weight: bold;
+    border-left: 2px solid currentColor;
+    padding-left: 4px;
+  }
+  .msg-user {
+    color: oklch(72.3% 0.15 150); /* Soft emerald green */
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.65rem;
+    opacity: 0.9;
+    border-left: 2px solid currentColor;
+    padding-left: 6px;
+    margin-top: 4px;
+    margin-bottom: 4px;
+    background: linear-gradient(
+      to right,
+      rgba(16, 185, 129, 0.05),
+      transparent
+    );
+  }
 
   /* Chrome/Edge/Safari (Webkit) */
   #tab-messages::-webkit-scrollbar,

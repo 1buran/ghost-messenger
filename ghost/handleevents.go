@@ -19,7 +19,7 @@ func handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sse.NotifyAboutTech("⟨online⟩") // todo: fix deadlock of SSE
+	sse.NotifyUser("⟨online⟩") // todo: fix deadlock of SSE
 
 	for {
 		select {
