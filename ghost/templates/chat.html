@@ -1,13 +1,16 @@
 {{define "chat"}}
-<div class="flex-grow flex flex-col h-full overflow-hidden bg-black/10">
+<div class="flex-grow flex flex-col h-full overflow-hidden">
   <div
     id="tab-messages"
     sse-swap="In,Out,Meet,Tech"
     hx-swap="beforeend"
-    class="flex-grow overflow-y-auto p-4 space-y-1 text-[0.7rem] scroll-smooth leading-relaxed"
+    class="flex-grow overflow-y-auto p-2 space-y-2 text-[0.7rem] scroll-smooth leading-relaxed"
   >
-    <div class="text-[0.5rem] opacity-20 italic tracking-[0.2em] mb-4">
-      --- BEGINNING OF ENCRYPTED CHANNEL ---
+    <!-- Initial boot sequence indicator -->
+    <div
+      class="text-[0.5rem] opacity-20 italic tracking-[0.4em] mb-6 border-b border-purple-900/20 pb-2"
+    >
+      --- SECURE_SESSION_ESTABLISHED ---
     </div>
   </div>
 </div>

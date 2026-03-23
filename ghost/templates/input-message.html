@@ -1,42 +1,65 @@
 {{define "input-message"}}
-<section class="border-t border-purple-900 bg-black/40 p-4">
+<section class="bg-black/40">
   <form
+    id="chat-form"
     hx-post="/send"
-    hx-target="#status"
-    hx-on::after-request="if(event.detail.successful) document.getElementById('msgText').value = ''"
+    hx-on::after-request="if(event.detail.successful) { document.getElementById('msgText').value = ''; resetHeight(); }"
+    hx-swap="none"
+    class="relative flex items-center"
   >
-    <!-- hidden PeerID -->
     <input type="hidden" id="targetID" name="targetID" />
 
-    <div class="flex gap-3 items-end">
+    <div class="relative w-full">
       <textarea
         id="msgText"
         name="msgText"
-        placeholder="Введите сообщение..."
-        class="ghost-input flex-grow p-3 bg-black/60 border border-purple-900/50 outline-none h-12 focus:border-cyan-400 transition-colors resize-none"
+        placeholder="Type a message..."
+        class="w-full pr-14 p-2 bg-white/5 border-none outline-none min-h-[3.8rem] max-h-[120px] text-[0.9rem] text-cyan-400 placeholder:opacity-20 transition-all resize-none overflow-y-auto scrollbar-thin"
         onkeydown="
-          if (event.keyCode === 13 && !event.shiftKey) {
+          if (
+            event.keyCode === 13 &&
+            !event.shiftKey &&
+            !/Android|iPhone/i.test(navigator.userAgent)
+          ) {
             event.preventDefault();
-            this.form.dispatchEvent(
-              new Event('submit', { bubbles: true, cancelable: true }),
-            );
+            this.form.requestSubmit();
           }
         "
       ></textarea>
 
+      <!-- Centered/Floating Send Button -->
       <button
         type="submit"
-        class="bg-purple-800 hover:bg-cyan-600 text-white p-3 rounded-sm transition-all active:scale-90"
+        class="absolute right-3 bottom-[0.7rem] p-2.5 text-purple-500 hover:text-cyan-400 active:scale-90 transition-all duration-200 cursor-pointer rounded-full hover:bg-cyan-400/10"
+        title="Send Signal"
       >
-        <i data-lucide="send" class="w-5 h-5"></i>
+        <i data-lucide="send" class="w-6 h-6"></i>
       </button>
     </div>
-
-    <!-- Status of send message operation (todo: move that to chat) -->
-    <div
-      id="status"
-      class="text-[0.5rem] mt-1 text-cyan-400 uppercase tracking-widest h-2"
-    ></div>
   </form>
 </section>
+
+<script>
+  const tx = document.getElementById("msgText");
+
+  // Auto-resize logic for dynamic height
+  tx.addEventListener("input", function () {
+    this.style.height = "auto";
+    this.style.height = Math.min(this.scrollHeight, 120) + "px";
+  });
+
+  function resetHeight() {
+    tx.style.height = "3.8rem";
+  }
+
+  tx.addEventListener("focus", () => {
+    // Wait for the keyboard to start appearing
+    setTimeout(() => {
+      const messages = document.getElementById("tab-messages");
+      if (messages) {
+        messages.scrollTop = messages.scrollHeight;
+      }
+    }, 300); // 300ms is usually enough for the keyboard slide animation
+  });
+</script>
 {{end}}

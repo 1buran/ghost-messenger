@@ -60,7 +60,7 @@
       <!-- Roster Section (default) -->
       <div
         id="section-roster"
-        class="hidden flex flex-col h-full p-4 overflow-y-auto"
+        class="hidden flex flex-col h-full p-2 overflow-y-auto"
       >
         {{template "header" .}} {{template "roster" .}}
       </div>
@@ -98,7 +98,7 @@
       <!-- Log Section (hidden) -->
       <div
         id="section-logs"
-        class="flex flex-col h-full p-4 overflow-y-auto bg-black/40 font-mono text-[0.7rem]"
+        class="flex flex-col h-full p-2 overflow-y-auto bg-black/40 font-mono text-[0.7rem]"
       >
         <h2
           class="text-red-500 uppercase mb-4 tracking-widest flex items-center gap-2"
@@ -209,6 +209,20 @@
           .forEach((btn) => btn.classList.remove("active"));
         // Add .active to the clicked one
         el.classList.add("active");
+      }
+      // Fix for Android keyboard: scroll to bottom when viewport changes
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", () => {
+          const chatSection = document.getElementById("section-chat");
+          const messages = document.getElementById("tab-messages");
+
+          // Прокручиваем только если открыт чат и он не скрыт
+          if (chatSection && !chatSection.classList.contains("hidden")) {
+            requestAnimationFrame(() => {
+              messages.scrollTop = messages.scrollHeight;
+            });
+          }
+        });
       }
     </script>
   </body>

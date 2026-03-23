@@ -193,6 +193,14 @@
     /* Ensure content doesn't touch the sidebar too closely */
     padding-left: 0.5rem;
   }
+  #msgText::-webkit-scrollbar {
+    width: 3px;
+  }
+  #msgText::-webkit-scrollbar-thumb {
+    background: #bc13fe;
+    border-radius: 10px;
+    box-shadow: 0 0 5px #bc13fe;
+  }
 </style>
 <script>
   function selectPeer(id) {
