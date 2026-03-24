@@ -31,9 +31,21 @@ class GhostDiscovery(private val nsdManager: NsdManager) {
 
                 nsdManager.resolveService(info, object : NsdManager.ResolveListener {
                     override fun onServiceResolved(res: NsdServiceInfo) {
-                        val addr = "/ip4/${res.host.hostAddress}/tcp/${res.port}/p2p/${res.serviceName}"
-                        Log.d(TAG, "Found peer: $addr")
-                        Ghost.connectToPeer(addr)
+                        // val addr = "/ip4/${res.host.hostAddress}/tcp/${res.port}/p2p/${res.serviceName}"
+
+                         val host = res.host
+                         val address = host.hostAddress
+
+                         val ipProto = if (host is java.net.Inet6Address) {
+                             val cleanAddr = address.split("%")[0]
+                             "/ip6/$cleanAddr"
+                         } else {
+                             "/ip4/$address"
+                         }
+
+                         val addr = "$ipProto/tcp/${res.port}/p2p/${res.serviceName}"
+                         Log.d(TAG, "Found peer: $addr")
+                         Ghost.connectToPeer(addr)
                     }
                     override fun onResolveFailed(p0: NsdServiceInfo?, p1: Int) {}
                 })
