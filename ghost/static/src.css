@@ -98,7 +98,7 @@
 }
 
 .is-in {
-  --chat-color: var(--color-teal-300);
+  --chat-color: var(--color-rose-300);
 }
 
 .is-out {
@@ -142,7 +142,7 @@
 
 /* Message Acknowledge (Ack) */
 .ack-status {
-  @apply flex-none ml-auto pl-2 transition-all duration-300 opacity-20;
+  @apply flex-none ml-auto pl-2 transition-all duration-300 opacity-40;
 
   & i,
   & svg {
