@@ -40,3 +40,6 @@ android/.gradle/
 android/app/build/
 android/gradle/
 ghost-messenger.iml
+
+# dist static files (regenerated with tailwindcss cli):
+ghost/static/dist.css

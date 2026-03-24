@@ -99,21 +99,13 @@
       </div>
 
       <!-- Log Section (hidden) -->
-      <div
-        id="section-logs"
-        class="flex flex-col flex-grow h-full w-full p-2 overflow-y-auto bg-black/40 font-mono text-[0.7rem]"
-      >
+      <div id="section-logs">
         <h2
           class="text-red-500 uppercase mb-4 tracking-widest flex items-center gap-2"
         >
           <i data-lucide="terminal" class="w-4"></i> System_Console
         </h2>
-        <div
-          sse-swap="Error,Tech"
-          hx-swap="beforeend"
-          id="global-logs"
-          class="space-y-1 text-red-400"
-        ></div>
+        <div sse-swap="Error,Tech" hx-swap="beforeend" id="global-logs"></div>
       </div>
     </main>
 

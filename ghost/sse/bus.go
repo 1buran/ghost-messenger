@@ -21,7 +21,7 @@ const (
 	AlrtMsg SSEMessageType = "Alert"
 	TechMsg SSEMessageType = "Tech"
 	MeetMsg SSEMessageType = "Meet"
-	UserMsg SSEMessageType = "User"
+	InfoMsg SSEMessageType = "Info"
 	AcknMsg SSEMessageType = "Ack" // Acknowledge, message sending confirmation indicator
 
 	ContactsUpdateMsg SSEMessageType = "CntUpd"
@@ -35,11 +35,11 @@ type SSEMessage struct {
 
 func (m SSEMessage) String() (msg string) {
 	switch m.Type {
-	case ContactsUpdateMsg, SendMsg, RecvMsg, AcknMsg:
+	case ContactsUpdateMsg, SendMsg, RecvMsg, AcknMsg, AlrtMsg, InfoMsg, MeetMsg:
 		msg = fmt.Sprintf("event: %s\ndata: %s\n\n", m.Type, m.Text)
 	default:
 		msg = fmt.Sprintf(
-			"event: %s\ndata: <div class='msg-%s'><span class='msg-ts mr-2'>%s</span>%s</div>\n\n",
+			"event: %s\ndata: <div class='msg-%s px-2'><span class='msg-ts mr-2'>%s</span>%s</div>\n\n",
 			m.Type, strings.ToLower(string(m.Type)), m.Time.Format(time.TimeOnly), m.Text)
 	}
 	return
@@ -66,6 +66,8 @@ func NotifyAboutSend(msgID, from, text string) {
 }
 
 func NotifyAboutMeet(text string) {
+	ts := time.Now()
+	text = htmlpart.MessageMeet(ts.Format(time.TimeOnly), text)
 	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: text, Time: time.Now()}
 }
 
@@ -74,11 +76,15 @@ func NotifyAboutContactsUpdate(text string) {
 }
 
 func NotifyAboutAlert(text string) {
+	ts := time.Now()
+	text = htmlpart.MessageAlert(ts.Format(time.TimeOnly), text)
 	SSEMEssageBus <- SSEMessage{Type: AlrtMsg, Text: text, Time: time.Now()}
 }
 
-func NotifyUser(text string) {
-	SSEMEssageBus <- SSEMessage{Type: UserMsg, Text: text, Time: time.Now()}
+func NotifyAboutInfo(text string) {
+	ts := time.Now()
+	text = htmlpart.MessageInfo(ts.Format(time.TimeOnly), text)
+	SSEMEssageBus <- SSEMessage{Type: InfoMsg, Text: text, Time: time.Now()}
 }
 
 func NotifyAboutAck(messageID string) {

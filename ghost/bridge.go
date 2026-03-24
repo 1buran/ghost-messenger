@@ -1,6 +1,7 @@
 package ghost
 
 import (
+	"embed"
 	"fmt"
 	"net"
 	"net/http"
@@ -14,6 +15,9 @@ var (
 	servicePort int
 	once        sync.Once
 )
+
+//go:embed static/*
+var staticFiles embed.FS
 
 func startListening(storagePath string) {
 	store, err := storage.InitStore(storagePath)
@@ -46,6 +50,8 @@ func startListening(storagePath string) {
 	mux.HandleFunc("/send", handleSend(roster))
 	mux.HandleFunc("/events", handleEvents)
 	mux.HandleFunc("/set-alias", handleAlias(roster, contacts.ValidateAlias))
+
+	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))
 
 	go http.Serve(ln, mux)
 }

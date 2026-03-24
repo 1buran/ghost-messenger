@@ -5,6 +5,7 @@ Requirements:
 - Android SDK 11 (api version 30)
 - Android NDK
 - Java OpenJDK 17 (jdk17-openjdk)
+- Tailwind CSS cli
 
 Export env settings:
 
@@ -25,6 +26,7 @@ gomobile bind -v -target=android -androidapi 30 -o ../android/app/libs/ghost.aar
 These are tasks of [xc](https://github.com/joerdav/xc) runner.
 
 ### build
+req:  build-css
 
 Build Go-core (ghost.aar)
 
@@ -40,6 +42,14 @@ else
 fi
 ```
 
+### build-css
+
+Build css
+```
+tailwindcss -i ./ghost/static/src.css -o ./ghost/static/dist.css
+```
+
+
 ### protobuf
 
 Rebuild protobuf things
@@ -49,6 +59,7 @@ cd ghost/protocol && protoc --go_out=. --go_opt=paths=source_relative message.pr
 ```
 
 ### web client
+req:  build-css
 
 Run web client
 
@@ -57,6 +68,7 @@ cd ghost && go run cmd/web/main.go
 ```
 
 ### web client 2
+req:  build-css
 
 Run second web client
 
