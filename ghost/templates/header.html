@@ -38,22 +38,5 @@
       class="absolute inset-0 text-red-500 text-[0.6rem] leading-5"
     ></div>
   </div>
-
-  <script>
-    var clearStatusTimer;
-    // Clears status text and resets timer
-    function clearStatus() {
-      clearTimeout(clearStatusTimer);
-      document.getElementById("alias-ok").innerText = "";
-      document.getElementById("alias-error").innerText = "";
-    }
-    // Sets a 3s timeout to hide status messages
-    function timeoutStatus() {
-      clearStatusTimer = setTimeout(() => {
-        document.getElementById("alias-ok").innerText = "";
-        document.getElementById("alias-error").innerText = "";
-      }, 3000);
-    }
-  </script>
 </header>
 {{end}}

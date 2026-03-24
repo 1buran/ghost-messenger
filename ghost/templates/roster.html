@@ -8,27 +8,4 @@
     class="space-y-2"
   ></div>
 </section>
-<script>
-  document.body.addEventListener("htmx:sseBeforeMessage", function (e) {
-    if (e.detail.type === "CntUpd") {
-      const data = e.detail.data;
-      const match = data.match(/id="([^"]+)"/);
-      if (match && match[1]) {
-        const existing = document.getElementById(match[1]);
-        if (existing) {
-          existing.remove();
-        }
-      }
-    }
-  });
-  document.getElementById("peer-list").addEventListener("click", function (e) {
-    const box = e.target.closest(".peer-id-box");
-    if (box) {
-      const id = box.id.replace("peer-", "");
-      // Get the alias from text of box
-      const alias = box.querySelector(".peer-alias")?.innerText || id;
-      selectPeer(id, alias);
-    }
-  });
-</script>
 {{end}}

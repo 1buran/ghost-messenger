@@ -38,28 +38,4 @@
     </div>
   </form>
 </section>
-
-<script>
-  const tx = document.getElementById("msgText");
-
-  // Auto-resize logic for dynamic height
-  tx.addEventListener("input", function () {
-    this.style.height = "auto";
-    this.style.height = Math.min(this.scrollHeight, 120) + "px";
-  });
-
-  function resetHeight() {
-    tx.style.height = "3.8rem";
-  }
-
-  tx.addEventListener("focus", () => {
-    // Wait for the keyboard to start appearing
-    setTimeout(() => {
-      const messages = document.getElementById("tab-messages");
-      if (messages) {
-        messages.scrollTop = messages.scrollHeight;
-      }
-    }, 300); // 300ms is usually enough for the keyboard slide animation
-  });
-</script>
 {{end}}
