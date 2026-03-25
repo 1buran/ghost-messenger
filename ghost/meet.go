@@ -5,8 +5,8 @@ import (
 )
 
 func BroadcastMeet(roster *contacts.Service, alias string) {
-	MyAlias = alias // todo: make update is in more clean way
-	roster.SetAlias(MyPeerID, MyAlias)
+	roster.SetMeet(alias)
+	roster.SetAlias(MyPeerID, alias)
 	peers := GlobalHost.Network().Peers()
 	for _, p := range peers {
 		go SendMeet(alias, p.String())

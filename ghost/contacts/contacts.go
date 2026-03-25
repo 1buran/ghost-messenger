@@ -20,6 +20,8 @@ type Service struct {
 	aliases map[string]string // peer ID -> Alias
 	shorts  map[string]string // peer short ID -> full ID
 
+	me string // my alias
+
 	mu sync.RWMutex
 }
 
@@ -48,11 +50,12 @@ func (s *Service) SetAlias(id string, alias string) {
 	}
 }
 
-func (s *Service) Alias(id string) string {
+func (s *Service) Alias(id string) (name string, ok bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	return s.aliases[id]
+	name, ok = s.aliases[id]
+	return
 }
 
 func (s *Service) All() iter.Seq2[string, string] {
@@ -83,6 +86,20 @@ func (s *Service) Load() (err error) {
 	return
 }
 
+func (s *Service) SetMeet(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.me = name
+}
+
+func (s *Service) Meet() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.me
+}
+
 func NewService(repo Repository) *Service {
 	return &Service{
 		repo: repo, aliases: make(map[string]string), shorts: make(map[string]string),
@@ -90,6 +107,10 @@ func NewService(repo Repository) *Service {
 }
 
 func ValidateAlias(name string) error {
+	if len(name) < 5 {
+		return fmt.Errorf("alias must contains at least 5 characters")
+	}
+
 	if strings.HasPrefix(name, internal) {
 		return fmt.Errorf("alias started from %q is not allowed", internal)
 	}

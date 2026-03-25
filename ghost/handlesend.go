@@ -14,7 +14,7 @@ func handleSend(roster *contacts.Service) func(http.ResponseWriter, *http.Reques
 		safeText := strings.ReplaceAll(html.EscapeString(r.FormValue("msgText")), "\n", "<br>")
 		if msgID := SendText(
 			r.FormValue("msgText"), roster.PeerID(r.FormValue("targetID"))); msgID != "" {
-			sse.NotifyAboutSend(msgID, MyAlias, safeText)
+			sse.NotifyAboutSend(msgID, roster.Meet(), safeText)
 		}
 	}
 }

@@ -33,7 +33,9 @@ func startListening(storagePath string) {
 	roster := contacts.NewService(store)
 
 	// Init peer:
-	initPeer(store, roster, priv, true)
+	go func() {
+		initPeer(roster, priv, true)
+	}()
 
 	// Listening on random port:
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -45,7 +47,7 @@ func startListening(storagePath string) {
 	servicePort = ln.Addr().(*net.TCPAddr).Port
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handleRoot)
+	mux.HandleFunc("/", handleRoot(roster))
 	mux.HandleFunc("/ping", handlePing)
 	mux.HandleFunc("/send", handleSend(roster))
 	mux.HandleFunc("/events", handleEvents)

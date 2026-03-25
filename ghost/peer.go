@@ -12,12 +12,12 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/htmlpart"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
-	"github.com/1buran/ghost-messenger/ghost/storage"
 
 	"github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
+
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
@@ -31,10 +31,8 @@ const globalRoom = "ghost-messenger-global-room"
 
 var MyPeerID string
 var GlobalHost host.Host
-var MyAlias = "Ghost-"
 
 func initPeer(
-	store *storage.Storage,
 	roster *contacts.Service,
 	priv crypto.PrivKey,
 	enableDHT bool,
@@ -84,7 +82,6 @@ func initPeer(
 
 		GlobalHost = h
 		MyPeerID = h.ID().String()
-		MyAlias += contacts.PeerIDSuffix(MyPeerID) // default, may changed after load contacts
 
 		GlobalHost.SetStreamHandler(streamID, func(s network.Stream) {
 			defer s.Close()
@@ -96,8 +93,8 @@ func initPeer(
 			}
 
 			// Get name of sender:
-			sender := roster.Alias(msg.SenderId)
-			if sender == "" { // indicator of first message from stranger
+			sender, ok := roster.Alias(msg.SenderId)
+			if !ok { // indicator of first message from stranger
 				short := contacts.PeerIDSuffix(msg.SenderId)
 				roster.SetShort(msg.SenderId, short)
 
@@ -126,8 +123,20 @@ func initPeer(
 			sse.NotifyAboutTech("✕ Load contacts failed: " + err.Error())
 		}
 
-		// Update my alias (displayed in UI)
-		MyAlias = roster.Alias(MyPeerID)
+		for {
+			if MyPeerID != "" {
+				break
+			}
+			time.Sleep(5 * time.Second)
+		}
+
+		alias, ok := roster.Alias(MyPeerID)
+		if !ok {
+			short := contacts.PeerIDSuffix(MyPeerID)
+			alias = contacts.DefaultAlias(short)
+			roster.SetAlias(MyPeerID, alias)
+		}
+		roster.SetMeet(alias)
 
 		var buf strings.Builder
 		for id, alias := range roster.All() {
@@ -152,10 +161,14 @@ func initPeer(
 					}
 					for _, proto := range protocols {
 						if proto == streamID {
-							alias := roster.Alias(peer.String())
-							fmt.Fprint(&buf,
-								htmlpart.Contact(
-									contacts.PeerIDSuffix(peer.String()), alias, true))
+							short := contacts.PeerIDSuffix(peer.String())
+							alias, ok := roster.Alias(peer.String())
+							if !ok {
+								alias = contacts.DefaultAlias(short)
+								roster.SetAlias(peer.String(), alias)
+								roster.SetShort(peer.String(), short)
+							}
+							fmt.Fprint(&buf, htmlpart.Contact(short, alias, true))
 							break
 						}
 					}

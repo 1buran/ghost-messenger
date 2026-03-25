@@ -5,6 +5,8 @@ import (
 	_ "embed"
 	"html/template"
 	"net/http"
+
+	"github.com/1buran/ghost-messenger/ghost/contacts"
 )
 
 //go:embed templates/*.html
@@ -16,11 +18,13 @@ func init() {
 	ui = template.Must(template.ParseFS(templateFS, "templates/*.html"))
 }
 
-func handleRoot(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := ui.ExecuteTemplate(w, "layout", struct {
-		PeerID, MyAlias string
-	}{PeerID: MyPeerID, MyAlias: MyAlias}); err != nil {
-		w.Write([]byte("template error: " + err.Error()))
+func handleRoot(roster *contacts.Service) func(http.ResponseWriter, *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := ui.ExecuteTemplate(w, "layout", struct {
+			PeerID, Meet string
+		}{PeerID: MyPeerID, Meet: roster.Meet()}); err != nil {
+			w.Write([]byte("template error: " + err.Error()))
+		}
 	}
 }

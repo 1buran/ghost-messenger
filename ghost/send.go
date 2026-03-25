@@ -25,6 +25,7 @@ func send(msgType protocol.GhostMessage_Type, msgText, to string) (msgID string)
 	id, err := peer.Decode(to)
 	if err != nil {
 		sse.NotifyAboutError("[sendMsg] peer decode error: " + err.Error())
+		sse.NotifyAboutAlert("send message error: malformed peer address")
 		return ""
 	}
 
@@ -37,7 +38,7 @@ func send(msgType protocol.GhostMessage_Type, msgText, to string) (msgID string)
 	}
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 
 		s, err := GlobalHost.NewStream(ctx, id, streamID)
