@@ -24,7 +24,7 @@ const (
 	InfoMsg SSEMessageType = "Info"
 	AcknMsg SSEMessageType = "Ack" // Acknowledge, message sending confirmation indicator
 
-	ContactsUpdateMsg SSEMessageType = "CntUpd"
+	RosterMsg SSEMessageType = "Roster"
 )
 
 type SSEMessage struct {
@@ -35,7 +35,7 @@ type SSEMessage struct {
 
 func (m SSEMessage) String() (msg string) {
 	switch m.Type {
-	case ContactsUpdateMsg, SendMsg, RecvMsg, AcknMsg, AlrtMsg, InfoMsg, MeetMsg:
+	case RosterMsg, SendMsg, RecvMsg, AcknMsg, AlrtMsg, InfoMsg, MeetMsg:
 		msg = fmt.Sprintf("event: %s\ndata: %s\n\n", m.Type, m.Text)
 	default:
 		msg = fmt.Sprintf(
@@ -72,7 +72,7 @@ func NotifyAboutMeet(text string) {
 }
 
 func NotifyAboutContactsUpdate(text string) {
-	SSEMEssageBus <- SSEMessage{Type: ContactsUpdateMsg, Text: text, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: RosterMsg, Text: text, Time: time.Now()}
 }
 
 func NotifyAboutAlert(text string) {
