@@ -1,17 +1,20 @@
-package ghost
+package node
 
 import (
 	"context"
 	"fmt"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/multiformats/go-multiaddr"
 )
 
-// ConnectToPeer connects to given multiaddr
-func ConnectToPeer(addr string) string {
-	if GlobalHost == nil {
+// ConnectToPeer connects to given multiaddr.
+// This is direct connect used for connection of androids that found each other
+// with Android NSD Service.
+func ConnectToPeer(h host.Host, addr string) string {
+	if h == nil {
 		return "Node not initialized"
 	}
 
@@ -29,7 +32,7 @@ func ConnectToPeer(addr string) string {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := GlobalHost.Connect(ctx, *info); err != nil {
+		if err := h.Connect(ctx, *info); err != nil {
 			fmt.Printf("GHOST: connect to %s failed: %s\n", info.ID, err)
 		} else {
 			fmt.Printf("GHOST: connect to %s succeeded\n", info.ID)

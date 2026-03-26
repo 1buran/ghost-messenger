@@ -3,6 +3,8 @@ package contacts
 import (
 	"fmt"
 	"iter"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -19,8 +21,6 @@ type Service struct {
 	repo    Repository
 	aliases map[string]string // peer ID -> Alias
 	shorts  map[string]string // peer short ID -> full ID
-
-	me string // my alias
 
 	mu sync.RWMutex
 }
@@ -63,8 +63,9 @@ func (s *Service) All() iter.Seq2[string, string] {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
 
-		for id, alias := range s.aliases {
-			if !yield(id, alias) {
+		ids := slices.Sorted(maps.Keys(s.aliases))
+		for _, id := range ids {
+			if !yield(id, s.aliases[id]) {
 				return
 			}
 		}
@@ -86,24 +87,19 @@ func (s *Service) Load() (err error) {
 	return
 }
 
-func (s *Service) SetMeet(name string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.me = name
-}
-
-func (s *Service) Meet() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	return s.me
-}
-
 func NewService(repo Repository) *Service {
 	return &Service{
 		repo: repo, aliases: make(map[string]string), shorts: make(map[string]string),
 	}
+}
+
+func DefaultAlias(suffix string) string { return internal + suffix }
+
+func PeerIDSuffix(id string) string {
+	if len(id) > 8 {
+		return id[len(id)-8:]
+	}
+	return id
 }
 
 func ValidateAlias(name string) error {
@@ -115,13 +111,4 @@ func ValidateAlias(name string) error {
 		return fmt.Errorf("alias started from %q is not allowed", internal)
 	}
 	return nil
-}
-
-func DefaultAlias(suffix string) string { return internal + suffix }
-
-func PeerIDSuffix(id string) string {
-	if len(id) > 8 {
-		return id[len(id)-8:]
-	}
-	return id
 }

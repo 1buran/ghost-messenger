@@ -6,9 +6,20 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"time"
 
+	"github.com/1buran/ghost-messenger/ghost/ui"
+
+	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
+	"github.com/1buran/ghost-messenger/ghost/handlers"
+	"github.com/1buran/ghost-messenger/ghost/identity"
+	"github.com/1buran/ghost-messenger/ghost/node"
+	"github.com/1buran/ghost-messenger/ghost/protocol"
+	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/1buran/ghost-messenger/ghost/storage"
+
+	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 var (
@@ -19,23 +30,80 @@ var (
 //go:embed static/*
 var staticFiles embed.FS
 
+var (
+	// Kotlin (android) use it:
+	getP2PPort    = func() int { return 0 }
+	getPeerID     = func() string { return "" }
+	connectToPeer = func(addr string) string { return "Node not ready" }
+)
+
+// Kotlin (android) use it, it should be exportable real functions, not vars:
+func GetP2PPort() int                  { return getP2PPort() }
+func GetPeerID() string                { return getPeerID() }
+func ConnectToPeer(addr string) string { return connectToPeer(addr) }
+
+func logError(prefix string, err error) {
+	fmt.Printf("GHOST: %s: %v\n", prefix, err)
+	sse.NotifyAboutError(fmt.Sprintf("✕ %s: %v", prefix, err))
+}
+
 func startListening(storagePath string) {
+	sse.NotifyAboutTech("⡫ ⟨SYSTEM⟩ Boot...")
+
 	store, err := storage.InitStore(storagePath)
 	if err != nil {
-		fmt.Printf("GHOST: Store error: %v\n", err)
+		logError("init store failed", err)
 	}
 
-	priv, err := LoadOrCreateKey(store)
+	priv, err := node.LoadOrCreateKey(store)
 	if err != nil {
-		fmt.Printf("GHOST: LoadOrCreateKey error: %v\n", err)
+		logError("load or create key failed", err)
+	} else {
+		sse.NotifyAboutTech("⡷ Key loaded")
 	}
+
+	rid, err := peer.IDFromPrivateKey(priv)
+	if err != nil {
+		logError("get id from priv key failed", err)
+	}
+
+	id := rid.String()
+	getPeerID = func() string { return id }
 
 	roster := contacts.NewService(store)
+	if err = roster.Load(); err != nil {
+		logError("load contacts failed", err)
+	}
 
-	// Init peer:
-	go func() {
-		initPeer(roster, priv, true)
-	}()
+	sse.NotifyAboutTech("✓ DHT enabled")
+
+	h, err := node.NewHost(priv, true)
+	if err != nil {
+		logError("create new host failed", err)
+		return
+	} else {
+		sse.NotifyAboutTech("⣟ Node started")
+	}
+
+	getP2PPort = func() int { return node.ExtractPort(h) }
+	connectToPeer = func(addr string) string { return node.ConnectToPeer(h, addr) }
+
+	h.SetStreamHandler(protocol.StreamID, node.GhostMessageStreamHandler(roster))
+
+	// check my alias in db:
+	alias, ok := roster.Alias(id)
+	if !ok {
+		alias = contacts.DefaultAlias(contacts.PeerIDSuffix(id))
+	}
+
+	dis := node.NewDiscoveryService(h)
+	dis.Start()
+
+	messenger := chat.NewService(id, alias, node.NewP2PChannel(h), time.Minute)
+	ident := identity.NewService(roster, dis, messenger, id, alias)
+
+	mon := ui.NewRosterMonitor(dis, roster)
+	mon.Start(id)
 
 	// Listening on random port:
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -47,11 +115,11 @@ func startListening(storagePath string) {
 	servicePort = ln.Addr().(*net.TCPAddr).Port
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handleRoot(roster))
-	mux.HandleFunc("/ping", handlePing)
-	mux.HandleFunc("/send", handleSend(roster))
-	mux.HandleFunc("/events", handleEvents)
-	mux.HandleFunc("/set-alias", handleAlias(roster, contacts.ValidateAlias))
+	mux.HandleFunc("/", handlers.Root(id, alias))
+	mux.HandleFunc("/ping", handlers.Ping)
+	mux.HandleFunc("/send", handlers.Send(roster, &messenger))
+	mux.HandleFunc("/events", handlers.Events)
+	mux.HandleFunc("/set-alias", handlers.Alias(ident, contacts.ValidateAlias))
 
 	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))
 

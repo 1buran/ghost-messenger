@@ -1,4 +1,4 @@
-package ghost
+package node
 
 import (
 	"crypto/rand"

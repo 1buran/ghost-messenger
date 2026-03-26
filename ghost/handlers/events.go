@@ -1,4 +1,4 @@
-package ghost
+package handlers
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/sse"
 )
 
-func handleEvents(w http.ResponseWriter, r *http.Request) {
+func Events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
