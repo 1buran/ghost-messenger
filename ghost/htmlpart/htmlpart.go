@@ -62,3 +62,32 @@ func MessageMeet(ts, text string) string {
 			`<span class="txt">%s</span>`+
 			`</div>`, ts, text)
 }
+
+func MessageImageFrom(ts, from, bs64, title string) string {
+	var caption string
+	if title != "" {
+		caption = fmt.Sprintf(`<p class="p-2 text-[0.65rem] opacity-70 border-t border-white/5">%s</p>`, title)
+	}
+	return fmt.Sprintf(
+		`<div class="msg-chat is-in">`+
+			`<span class="ts">%s</span>`+
+			`<span class="name">%s:</span>`+
+			`<div class="txt">`+
+			`<div class="mt-2 rounded-lg border border-white/5 overflow-hidden bg-black/20 max-w-[280px]">`+
+			`<img src="data:image/jpeg;base64,%s" class="w-full h-auto block" />%s</div>`+
+			`</div></div>`, ts, from, bs64, caption)
+
+}
+
+func MessageImageTo(id, ts, from, bs64, title string) string {
+	return fmt.Sprintf(
+		`<div id="msg-%s" class="msg-chat is-out">`+
+			`<span class="ts">%s</span>`+
+			`<span class="name">[%s]</span>`+
+			`<div class="txt">`+
+			`<div class="mt-2 rounded-lg border border-white/5 overflow-hidden bg-black/20 max-w-[280px]">`+
+			`<img src="data:image/jpeg;base64,%s" class="w-full h-auto block" />%s</div>`+
+
+			`<div class="ack-status"><i data-lucide="check"></i></div>`+
+			`</div>`, id, ts, from, bs64, title)
+}

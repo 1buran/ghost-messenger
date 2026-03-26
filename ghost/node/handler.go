@@ -1,6 +1,7 @@
 package node
 
 import (
+	"encoding/base64"
 	"fmt"
 	"html"
 	"strings"
@@ -37,11 +38,15 @@ func GhostMessageStreamHandler(roster *contacts.Service) func(s network.Stream) 
 		case protocol.GhostMessage_MEET:
 			// no validation needed cos this is internal channel,
 			// the MEET message has sent ONLY after passed validation
-			roster.SetAlias(msg.SenderId, msg.Content)
-			sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, msg.Content))
+			roster.SetAlias(msg.SenderId, msg.Text)
+			sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, msg.Text))
 		case protocol.GhostMessage_CHAT:
-			safeText := strings.ReplaceAll(html.EscapeString(msg.Content), "\n", "<br>")
+			safeText := strings.ReplaceAll(html.EscapeString(msg.Text), "\n", "<br>")
 			sse.NotifyAboutRecv(sender, safeText)
+		case protocol.GhostMessage_IMAGE:
+			bs64 := base64.StdEncoding.EncodeToString(msg.Blob)
+			// msg.Text contains image caption/title
+			sse.NotifyAboutImage(sender, bs64, msg.Text)
 		}
 	}
 }

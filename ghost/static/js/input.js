@@ -1,21 +1,35 @@
-// Textarea Auto-resize
 document.addEventListener("DOMContentLoaded", () => {
   const tx = document.getElementById("msgText");
   if (tx) {
-    tx.addEventListener("input", function () {
-      this.style.height = "auto";
-      this.style.height = Math.min(this.scrollHeight, 120) + "px";
-    });
-
     tx.addEventListener("focus", () => {
       setTimeout(() => scrollToBottom("tab-messages"), 300);
     });
   }
 });
 
-function resetHeight() {
+function toggleAttach(show) {
+  const container = document.getElementById("attach-container");
+  if (show) {
+    container.style.width = "44px";
+    container.style.opacity = "1";
+    container.classList.remove("pointer-events-none");
+    document.getElementById("pc-divider").classList.add("hidden");
+  } else {
+    container.style.width = "0px";
+    container.style.opacity = "0";
+    container.classList.add("pointer-events-none");
+    document.getElementById("pc-divider").classList.remove("hidden");
+  }
+}
+
+function resetHeight(needed) {
+  if (!needed) return;
   const tx = document.getElementById("msgText");
-  if (tx) tx.style.height = "3.8rem";
+  if (tx) {
+    tx.value = "";
+    tx.style.height = "44px";
+    toggleAttach(true);
+  }
 }
 
 // Roster SSE Logic
@@ -38,3 +52,37 @@ document.getElementById("peer-list").addEventListener("click", function (e) {
     selectPeer(id, alias);
   }
 });
+
+async function handleFileSelect(input) {
+  const file = input.files[0];
+  if (!file) return;
+
+  if (file.size > 5 * 1024 * 1024) {
+    alert("File too large (max 5MB)");
+    return;
+  }
+
+  const targetID = document.getElementById("targetID").value;
+  if (!targetID) {
+    alert("Select peer first");
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("targetID", targetID);
+  formData.append("caption", "");
+
+  try {
+    const response = await fetch("/send-image", {
+      method: "POST",
+      body: formData,
+    });
+
+    if (response.ok) {
+      input.value = "";
+    }
+  } catch (err) {
+    console.error("Upload failed", err);
+  }
+}

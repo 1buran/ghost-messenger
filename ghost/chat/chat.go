@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"html"
 	"strings"
@@ -25,7 +26,7 @@ type Service struct {
 
 func (s Service) SendText(text, to string) {
 	safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
-	msg := protocol.NewMessage(s.fromID, protocol.GhostMessage_CHAT, text)
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_CHAT, text)
 	sse.NotifyAboutSend(msg.Id, s.from, safeText)
 	if ok := s.send(msg, to); ok {
 		sse.NotifyAboutAck(msg.Id)
@@ -33,8 +34,17 @@ func (s Service) SendText(text, to string) {
 }
 
 func (s Service) SendMeet(to, alias string) {
-	msg := protocol.NewMessage(s.fromID, protocol.GhostMessage_MEET, alias)
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_MEET, alias)
 	s.send(msg, to)
+}
+
+func (s Service) SendImage(data []byte, to, title string) {
+	msg := protocol.NewBlobMessage(s.fromID, protocol.GhostMessage_IMAGE, data, title)
+	bs64 := base64.StdEncoding.EncodeToString(data)
+	sse.NotifyAboutSendImage(msg.Id, s.from, bs64, title)
+	if ok := s.send(msg, to); ok {
+		sse.NotifyAboutAck(msg.Id)
+	}
 }
 
 func (s Service) send(msg *protocol.GhostMessage, to string) bool {

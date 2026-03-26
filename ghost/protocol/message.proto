@@ -7,14 +7,14 @@ message GhostMessage {
   enum Type {
     CHAT = 0;
     MEET = 1;
-    REACTION = 2;
-    FILE_METADATA = 3;
+    IMAGE = 2;
   }
 
   Type type = 1;
   string id = 2;          // UUID (MessageID)
   string sender_id = 3;   // PeerID
-  string content = 4;     // Text or reactionID
+  string text = 4;     // Text or reactionID
   int64 timestamp = 5;
-  string reply_to = 6;    // ReplyMessageID
+
+  bytes blob = 6;
 }

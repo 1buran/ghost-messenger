@@ -87,7 +87,7 @@ func (d Discovery) findPeersForever() {
 		for p := range peers {
 			if !botstrap {
 				botstrap = true
-				sse.NotifyAboutTech("␩ [READY] NETWORK_ESTABLISHED")
+				sse.NotifyAboutTech("⢿ [READY] NETWORK_ESTABLISHED")
 			}
 
 			// ignore self:

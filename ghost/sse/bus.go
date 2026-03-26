@@ -59,6 +59,18 @@ func NotifyAboutRecv(from, text string) {
 	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: text, Time: time.Now()}
 }
 
+func NotifyAboutImage(from, bs64, title string) {
+	ts := time.Now()
+	text := htmlpart.MessageImageFrom(ts.Format(time.TimeOnly), from, bs64, title)
+	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: text, Time: time.Now()}
+}
+
+func NotifyAboutSendImage(msgID, from, bs64, title string) {
+	ts := time.Now()
+	text := htmlpart.MessageImageTo(msgID, ts.Format(time.TimeOnly), from, bs64, title)
+	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: text, Time: time.Now()}
+}
+
 func NotifyAboutSend(msgID, from, text string) {
 	ts := time.Now()
 	text = htmlpart.MessageTo(msgID, ts.Format(time.TimeOnly), from, text)

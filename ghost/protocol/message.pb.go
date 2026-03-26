@@ -24,10 +24,9 @@ const (
 type GhostMessage_Type int32
 
 const (
-	GhostMessage_CHAT          GhostMessage_Type = 0
-	GhostMessage_MEET          GhostMessage_Type = 1
-	GhostMessage_REACTION      GhostMessage_Type = 2
-	GhostMessage_FILE_METADATA GhostMessage_Type = 3
+	GhostMessage_CHAT  GhostMessage_Type = 0
+	GhostMessage_MEET  GhostMessage_Type = 1
+	GhostMessage_IMAGE GhostMessage_Type = 2
 )
 
 // Enum value maps for GhostMessage_Type.
@@ -35,14 +34,12 @@ var (
 	GhostMessage_Type_name = map[int32]string{
 		0: "CHAT",
 		1: "MEET",
-		2: "REACTION",
-		3: "FILE_METADATA",
+		2: "IMAGE",
 	}
 	GhostMessage_Type_value = map[string]int32{
-		"CHAT":          0,
-		"MEET":          1,
-		"REACTION":      2,
-		"FILE_METADATA": 3,
+		"CHAT":  0,
+		"MEET":  1,
+		"IMAGE": 2,
 	}
 )
 
@@ -78,9 +75,9 @@ type GhostMessage struct {
 	Type          GhostMessage_Type      `protobuf:"varint,1,opt,name=type,proto3,enum=protocol.GhostMessage_Type" json:"type,omitempty"`
 	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`                             // UUID (MessageID)
 	SenderId      string                 `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"` // PeerID
-	Content       string                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`                   // Text or reactionID
+	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`                         // Text or reactionID
 	Timestamp     int64                  `protobuf:"varint,5,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
-	ReplyTo       string                 `protobuf:"bytes,6,opt,name=reply_to,json=replyTo,proto3" json:"reply_to,omitempty"` // ReplyMessageID
+	Blob          []byte                 `protobuf:"bytes,6,opt,name=blob,proto3" json:"blob,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -136,9 +133,9 @@ func (x *GhostMessage) GetSenderId() string {
 	return ""
 }
 
-func (x *GhostMessage) GetContent() string {
+func (x *GhostMessage) GetText() string {
 	if x != nil {
-		return x.Content
+		return x.Text
 	}
 	return ""
 }
@@ -150,30 +147,29 @@ func (x *GhostMessage) GetTimestamp() int64 {
 	return 0
 }
 
-func (x *GhostMessage) GetReplyTo() string {
+func (x *GhostMessage) GetBlob() []byte {
 	if x != nil {
-		return x.ReplyTo
+		return x.Blob
 	}
-	return ""
+	return nil
 }
 
 var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\bprotocol\"\xfc\x01\n" +
+	"\rmessage.proto\x12\bprotocol\"\xd9\x01\n" +
 	"\fGhostMessage\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
-	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x18\n" +
-	"\acontent\x18\x04 \x01(\tR\acontent\x12\x1c\n" +
-	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\x12\x19\n" +
-	"\breply_to\x18\x06 \x01(\tR\areplyTo\";\n" +
+	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x12\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text\x12\x1c\n" +
+	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\x12\x12\n" +
+	"\x04blob\x18\x06 \x01(\fR\x04blob\"%\n" +
 	"\x04Type\x12\b\n" +
 	"\x04CHAT\x10\x00\x12\b\n" +
-	"\x04MEET\x10\x01\x12\f\n" +
-	"\bREACTION\x10\x02\x12\x11\n" +
-	"\rFILE_METADATA\x10\x03B2Z0github.com/1buran/ghost-messenger/ghost/protocolb\x06proto3"
+	"\x04MEET\x10\x01\x12\t\n" +
+	"\x05IMAGE\x10\x02B2Z0github.com/1buran/ghost-messenger/ghost/protocolb\x06proto3"
 
 var (
 	file_message_proto_rawDescOnce sync.Once

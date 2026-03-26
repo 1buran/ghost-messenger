@@ -265,7 +265,8 @@
 }
 
 #tab-messages,
-#peer-list {
+#peer-list,
+#msgText {
   /* Firefox */
   scrollbar-width: thin;
   scrollbar-color: #bc13fe rgba(13, 2, 33, 0.5);
@@ -297,13 +298,9 @@
 }
 
 #msgText {
+  @apply pr-2;
+
   &::-webkit-scrollbar {
     width: 3px; /* extra thin for input */
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: #bc13fe;
-    border-radius: 10px;
-    box-shadow: 0 0 5px #bc13fe;
   }
 }

@@ -118,6 +118,7 @@ func startListening(storagePath string) {
 	mux.HandleFunc("/", handlers.Root(id, alias))
 	mux.HandleFunc("/ping", handlers.Ping)
 	mux.HandleFunc("/send", handlers.Send(roster, &messenger))
+	mux.HandleFunc("/send-image", handlers.SendImage(roster, &messenger))
 	mux.HandleFunc("/events", handlers.Events)
 	mux.HandleFunc("/set-alias", handlers.Alias(ident, contacts.ValidateAlias))
 

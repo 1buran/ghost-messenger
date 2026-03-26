@@ -1,20 +1,43 @@
 {{define "input-message"}}
 <section class="bg-black/40">
+  <input
+    type="file"
+    id="file"
+    accept="image/*"
+    class="hidden"
+    onchange="handleFileSelect(this)"
+  />
+
   <form
     id="chat-form"
     hx-post="/send"
-    hx-on::after-request="if(event.detail.successful) { document.getElementById('msgText').value = ''; resetHeight(); }"
+    hx-on::after-request="resetHeight(event.detail.successful)"
     hx-swap="none"
-    class="relative flex items-center"
   >
     <input type="hidden" id="targetID" name="targetID" />
 
-    <div class="relative w-full">
+    <div class="relative flex items-center bg-white/5">
+      <div
+        id="attach-container"
+        class="flex-none transition-all duration-300 ease-in-out opacity-100 w-[44px] h-[44px] flex items-center justify-center overflow-hidden"
+      >
+        <button
+          type="button"
+          onclick="document.getElementById('file').click()"
+          class="p-2.5 ml-0.5 text-purple-500/60 hover:text-ghost-neon cursor-pointer rounded-full"
+        >
+          <i data-lucide="paperclip" class="w-6 h-6"></i>
+        </button>
+      </div>
+
+      <div id="pc-divider" class="mr-2 hidden"></div>
+
       <textarea
         id="msgText"
         name="msgText"
-        placeholder="Type a message..."
-        class="w-full pr-14 p-2 bg-white/5 border-none outline-none min-h-[3.8rem] max-h-[120px] text-[0.9rem] text-purple-400 placeholder:opacity-20 transition-all resize-none overflow-y-auto scrollbar-thin"
+        placeholder="Hello!"
+        class="flex-grow pl-1 bg-transparent border-none outline-none h-[44px] max-h-[120px] text-[0.9rem] leading-tight text-purple-400 placeholder:opacity-20 transition-all resize-none overflow-y-auto scrollbar-thin py-[13px]"
+        oninput="toggleAttach(this.value.length === 0)"
         onkeydown="
           if (
             event.keyCode === 13 &&
@@ -27,11 +50,9 @@
         "
       ></textarea>
 
-      <!-- Centered/Floating Send Button -->
       <button
         type="submit"
-        class="absolute right-3 bottom-[0.7rem] p-2.5 text-purple-500 hover:text-[var(--color-ghost-neon)] active:scale-90 transition-all duration-200 cursor-pointer rounded-full hover:bg-[var(--color-ghost-neon)]/10"
-        title="Send Signal"
+        class="p-2.5 mr-0.5 text-purple-500/60 hover:text-ghost-neon active:scale-90 transition-all cursor-pointer"
       >
         <i data-lucide="send" class="w-6 h-6"></i>
       </button>
