@@ -5,9 +5,10 @@ option go_package = "github.com/1buran/ghost-messenger/ghost/protocol";
 
 message GhostMessage {
   enum Type {
-    CHAT = 0;
+    TEXT = 0;
     MEET = 1;
     IMAGE = 2;
+    HTML = 3;
   }
 
   Type type = 1;

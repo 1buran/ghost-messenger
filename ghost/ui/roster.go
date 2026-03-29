@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,7 +50,8 @@ func (r RosterMonitor) Start(ignoreMyID string) {
 
 func (r *RosterMonitor) update(ignored string) {
 	online := make(map[string]bool)
-	for _, id := range r.dis.ConnectedPeers() {
+	peers, bots := r.dis.ConnectedPeers()
+	for _, id := range append(peers, bots...) {
 		online[id] = true
 		if r.apr {
 			// todo: disable auto add new peers to roster, use manual add
@@ -69,7 +71,7 @@ func (r *RosterMonitor) update(ignored string) {
 			continue
 		}
 		short := contacts.PeerIDSuffix(id)
-		html := htmlpart.Contact(short, alias, online[id])
+		html := htmlpart.Contact(short, alias, online[id], slices.Index(bots, id) >= 0)
 		h.Write([]byte(html))
 		fmt.Fprint(&buf, html)
 	}

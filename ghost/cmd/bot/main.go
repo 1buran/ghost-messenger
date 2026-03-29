@@ -1,0 +1,57 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+
+	"github.com/1buran/ghost-messenger/ghost/protocol"
+	"github.com/1buran/ghost-messenger/ghost/sdk"
+)
+
+type EchoBot struct {
+	sdk.Bot
+}
+
+func (e *EchoBot) Echo(msg *protocol.GhostMessage) {
+	e.SendMessage(msg.SenderId, msg.Text)
+}
+
+func (e *EchoBot) Pong(msg *protocol.GhostMessage) {
+	e.SendMessage(msg.SenderId, "pong")
+}
+
+func (e *EchoBot) TestHtml(msg *protocol.GhostMessage) {
+	e.SendHTML(msg.SenderId,
+		`<div class="flex flex-col gap-2 border-l border-ghost-rust/50 pl-3 my-2">
+  <div class="flex items-center gap-2 text-ghost-rust font-bold">
+    <i data-lucide="terminal" class="w-4 h-4"></i>
+    <span>GHOST_SDK_VER_1.0</span>
+  </div>
+  <div class="text-[0.7rem] opacity-80 leading-relaxed">
+    <p>⚡ <span class="text-ghost-neon">STATUS:</span> <span class="bg-green-900/30 px-1 text-green-400">ACTIVE</span></p>
+    <p>🔗 <span class="text-ghost-neon">PEERS:</span> 12_CONNECTED</p>
+  </div>
+  <div class="mt-1 flex gap-2">
+    <button class="text-[0.6rem] border border-ghost-rust/40 px-2 py-0.5 hover:bg-ghost-rust/20 transition-all">/SYNC</button>
+    <button class="text-[0.6rem] border border-ghost-rust/40 px-2 py-0.5 hover:bg-ghost-rust/20 transition-all">/LOGS</button>
+  </div>
+</div>`)
+}
+
+func NewEchoBot() *EchoBot {
+	home, _ := os.UserHomeDir()
+	storagePath := filepath.Join(home, ".ghost-echo-bot")
+
+	echo := &EchoBot{
+		Bot: *sdk.NewBot("Echo", storagePath),
+	}
+	echo.SetCommand("/ping", "ping bot", echo.Pong)
+	echo.SetCommand("/html", "test html message", echo.TestHtml)
+	echo.SetReply(protocol.GhostMessage_TEXT, echo.Echo)
+	return echo
+}
+
+func main() {
+	echo := NewEchoBot()
+	echo.RunForever()
+}

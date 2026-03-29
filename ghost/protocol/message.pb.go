@@ -24,22 +24,25 @@ const (
 type GhostMessage_Type int32
 
 const (
-	GhostMessage_CHAT  GhostMessage_Type = 0
+	GhostMessage_TEXT  GhostMessage_Type = 0
 	GhostMessage_MEET  GhostMessage_Type = 1
 	GhostMessage_IMAGE GhostMessage_Type = 2
+	GhostMessage_HTML  GhostMessage_Type = 3
 )
 
 // Enum value maps for GhostMessage_Type.
 var (
 	GhostMessage_Type_name = map[int32]string{
-		0: "CHAT",
+		0: "TEXT",
 		1: "MEET",
 		2: "IMAGE",
+		3: "HTML",
 	}
 	GhostMessage_Type_value = map[string]int32{
-		"CHAT":  0,
+		"TEXT":  0,
 		"MEET":  1,
 		"IMAGE": 2,
+		"HTML":  3,
 	}
 )
 
@@ -116,7 +119,7 @@ func (x *GhostMessage) GetType() GhostMessage_Type {
 	if x != nil {
 		return x.Type
 	}
-	return GhostMessage_CHAT
+	return GhostMessage_TEXT
 }
 
 func (x *GhostMessage) GetId() string {
@@ -158,18 +161,19 @@ var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\bprotocol\"\xd9\x01\n" +
+	"\rmessage.proto\x12\bprotocol\"\xe3\x01\n" +
 	"\fGhostMessage\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x12\n" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12\x1c\n" +
 	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\x12\x12\n" +
-	"\x04blob\x18\x06 \x01(\fR\x04blob\"%\n" +
+	"\x04blob\x18\x06 \x01(\fR\x04blob\"/\n" +
 	"\x04Type\x12\b\n" +
-	"\x04CHAT\x10\x00\x12\b\n" +
+	"\x04TEXT\x10\x00\x12\b\n" +
 	"\x04MEET\x10\x01\x12\t\n" +
-	"\x05IMAGE\x10\x02B2Z0github.com/1buran/ghost-messenger/ghost/protocolb\x06proto3"
+	"\x05IMAGE\x10\x02\x12\b\n" +
+	"\x04HTML\x10\x03B2Z0github.com/1buran/ghost-messenger/ghost/protocolb\x06proto3"
 
 var (
 	file_message_proto_rawDescOnce sync.Once

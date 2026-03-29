@@ -28,7 +28,7 @@ document.body.addEventListener("htmx:sseMessage", function (e) {
     scrollToBottom("section-logs");
   }
 
-  if (e.detail.type === "Out") {
+  if (["Out", "Roster"].includes(e.detail.type)) {
     requestAnimationFrame(() => {
       lucide.createIcons();
     });

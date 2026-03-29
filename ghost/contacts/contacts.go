@@ -12,6 +12,7 @@ import (
 const internal = "ghost-" // note: used as placeholder, user cannot set similar
 
 type Repository interface {
+	DeleteData(key string) error
 	SaveData(key string, val []byte) error
 	LoadPeerAliases() (map[string]string, error)
 	GenerateAliasKey(id string) string
@@ -37,6 +38,18 @@ func (s *Service) PeerID(short string) string {
 	defer s.mu.RUnlock()
 
 	return s.shorts[short]
+}
+
+func (s *Service) Delete(id string) {
+	s.mu.Lock()
+	delete(s.aliases, id)
+	delete(s.shorts, PeerIDSuffix(id))
+	s.mu.Unlock()
+
+	key := s.repo.GenerateAliasKey(id)
+	if err := s.repo.DeleteData(key); err != nil {
+		fmt.Printf("GHOST: delete peer from storage failed: %s", err)
+	}
 }
 
 func (s *Service) SetAlias(id string, alias string) {

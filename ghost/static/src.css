@@ -3,6 +3,7 @@
 @theme {
   --color-ghost-neon: oklch(68.5% 0.169 237.323);
   --color-ghost-purple: #bc13fe;
+  --color-ghost-rust: oklch(65% 0.18 45);
 }
 
 /* Base style  */
@@ -161,6 +162,23 @@
 
 .peer-id-box {
   @apply text-[0.65rem] text-[#00ffcc] bg-[#16062d] border-l-2 border-[#00ffcc] px-2 py-1 flex items-center gap-2 cursor-pointer transition-all;
+
+  &.is-bot {
+    color: var(--color-ghost-rust);
+    border-color: var(--color-ghost-rust);
+
+    & .status-dot {
+      @apply bg-orange-950; /* тусклый оранжевый в оффлайне */
+    }
+
+    &.online .status-dot {
+      @apply bg-orange-500 shadow-[0_0_5px_rgba(249,115,22,0.5)];
+    }
+
+    &.online .peer-alias {
+      color: var(--color-ghost-rust);
+    }
+  }
 
   & .status-dot {
     @apply h-2 w-2 rounded-full bg-red-900 transition-colors;

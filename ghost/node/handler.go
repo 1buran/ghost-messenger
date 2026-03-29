@@ -40,9 +40,11 @@ func GhostMessageStreamHandler(roster *contacts.Service) func(s network.Stream) 
 			// the MEET message has sent ONLY after passed validation
 			roster.SetAlias(msg.SenderId, msg.Text)
 			sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, msg.Text))
-		case protocol.GhostMessage_CHAT:
+		case protocol.GhostMessage_TEXT:
 			safeText := strings.ReplaceAll(html.EscapeString(msg.Text), "\n", "<br>")
 			sse.NotifyAboutRecv(sender, safeText)
+		case protocol.GhostMessage_HTML:
+			sse.NotifyAboutRecv(sender, msg.Text)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.Blob)
 			// msg.Text contains image caption/title

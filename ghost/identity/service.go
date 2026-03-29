@@ -5,7 +5,7 @@ type Roster interface {
 }
 
 type Network interface {
-	ConnectedPeers() []string // get connected peers (expected peer ids)
+	ConnectedPeers() (peers []string, bots []string) // get connected peers (expected peer ids)
 }
 
 type Chat interface {
@@ -29,7 +29,8 @@ func (s *Service) SetAlias(alias string) {
 }
 
 func (s *Service) BroadcastAlias() {
-	for _, p := range s.network.ConnectedPeers() {
+	peers, _ := s.network.ConnectedPeers()
+	for _, p := range peers {
 		s.chat.SendMeet(p, s.myAlias)
 	}
 }

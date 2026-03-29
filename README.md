@@ -75,3 +75,12 @@ Run second web client
 ```
 cd ghost && GHOST_MESSENGER_STORAGE_PATH=.ghost-messenger2 go run cmd/web/main.go
 ```
+
+### echo bot
+req:  build-css
+
+Run echo bot
+
+```
+cd ghost && GHOST_MESSENGER_STORAGE_PATH=.ghost-echo-bot go run cmd/bot/main.go
+```

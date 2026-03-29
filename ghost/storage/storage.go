@@ -21,6 +21,12 @@ func (s Storage) SaveData(key string, val []byte) error {
 	})
 }
 
+func (s Storage) DeleteData(key string) error {
+	return s.db.Update(func(txn *badger.Txn) error {
+		return txn.Delete([]byte(key))
+	})
+}
+
 func (s Storage) LoadData(key string) ([]byte, error) {
 	var val []byte
 	err := s.db.View(func(txn *badger.Txn) error {
