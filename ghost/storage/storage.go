@@ -1,6 +1,8 @@
 package storage
 
 import (
+	"bytes"
+	"errors"
 	"path/filepath"
 
 	"github.com/dgraph-io/badger/v4"
@@ -9,10 +11,20 @@ import (
 const (
 	storageDir    = "badgerdb"
 	peerKeyPrefix = "peer:"
+	aliasSuffix   = ":alias"
+	botSuffix     = ":bot"
 )
 
 type Storage struct {
 	db *badger.DB
+}
+
+func (s Storage) Database() *badger.DB { return s.db }
+
+// Creates a key of peer.
+// The attr param expect in format prefixed with colon e.g. ":alias".
+func (s Storage) Key(id, attr string) string {
+	return peerKeyPrefix + id + attr
 }
 
 func (s Storage) SaveData(key string, val []byte) error {
@@ -42,22 +54,24 @@ func (s Storage) LoadData(key string) ([]byte, error) {
 
 func (s Storage) LoadPeerAliases() (map[string]string, error) {
 	data := make(map[string]string)
-	prefixLen := len(peerKeyPrefix)
 	if err := s.db.View(func(txn *badger.Txn) error {
-		opts := badger.DefaultIteratorOptions
-		it := txn.NewIterator(opts)
+		it := txn.NewIterator(badger.DefaultIteratorOptions)
 		defer it.Close()
 
-		prefix := []byte(peerKeyPrefix)
+		prefix, suffix := []byte(peerKeyPrefix), []byte(aliasSuffix)
+		preln, sufln := len(prefix), len(suffix)
 		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
 			item := it.Item()
-			id := string(item.Key())[prefixLen:]
-			val, err := item.ValueCopy(nil)
-			if err != nil {
-				return err
+			key := item.Key()
+
+			if bytes.HasSuffix(key, suffix) {
+				id := key[preln : len(key)-sufln]
+				val, err := item.ValueCopy(nil)
+				if err != nil {
+					return err
+				}
+				data[string(id)] = string(val)
 			}
-			alias := string(val)
-			data[id] = alias
 		}
 		return nil
 	}); err != nil {
@@ -66,7 +80,18 @@ func (s Storage) LoadPeerAliases() (map[string]string, error) {
 	return data, nil
 }
 
-func (s Storage) GenerateAliasKey(peerID string) string { return peerKeyPrefix + peerID }
+func (s Storage) MarkPeerAsBot(id string) error {
+	return s.SaveData(s.Key(id, botSuffix), []byte("1"))
+}
+
+func (s Storage) IsPeerBot(id string) bool {
+	if _, err := s.LoadData(s.Key(id, botSuffix)); errors.Is(err, badger.ErrKeyNotFound) {
+		return false
+	}
+	return true
+}
+
+func (s Storage) GenerateAliasKey(peerID string) string { return s.Key(peerID, aliasSuffix) }
 
 func InitStore(basePath string) (*Storage, error) {
 	opts := badger.DefaultOptions(filepath.Join(basePath, storageDir)).

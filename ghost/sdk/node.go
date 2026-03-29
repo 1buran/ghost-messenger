@@ -6,6 +6,7 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/storage"
+	"github.com/1buran/ghost-messenger/ghost/storage/migrations"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
@@ -14,12 +15,18 @@ func logInit(stage string) {
 	log.Printf("⟨GHOST/SDK⟩ ✓ %s\n", stage)
 }
 
+func logMsg(msg string) {
+	log.Print(msg)
+}
+
 func Init(storagePath string) (id string, h host.Host, roster *contacts.Service, err error) {
 	store, err := storage.InitStore(storagePath)
 	if err != nil {
 		return
 	}
 	logInit("Storage initialized")
+
+	migrations.Run(store, logMsg, logMsg)
 
 	priv, err := node.LoadOrCreateKey(store)
 	if err != nil {

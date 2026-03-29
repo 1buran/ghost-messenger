@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/1buran/ghost-messenger/ghost/storage/migrations"
 	"github.com/1buran/ghost-messenger/ghost/ui"
 
 	"github.com/1buran/ghost-messenger/ghost/chat"
@@ -54,6 +55,8 @@ func startListening(storagePath string) {
 	if err != nil {
 		logError("init store failed", err)
 	}
+
+	migrations.Run(store, sse.NotifyAboutTech, sse.NotifyAboutError)
 
 	priv, err := node.LoadOrCreateKey(store)
 	if err != nil {
