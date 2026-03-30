@@ -13,6 +13,8 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
+	"github.com/1buran/ghost-messenger/ghost/storage"
+	"github.com/dgraph-io/badger/v4"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 )
@@ -22,6 +24,7 @@ type Bot struct {
 	name   string
 	h      host.Host
 	roster *contacts.Service
+	store  *storage.Storage
 	im     chat.Service
 
 	known    *regexp.Regexp
@@ -32,7 +35,7 @@ func NewBot(name, storagePath string) *Bot {
 	b := &Bot{name: name}
 
 	var err error
-	if b.id, b.h, b.roster, err = Init(storagePath); err != nil {
+	if b.id, b.h, b.roster, b.store, err = Init(storagePath); err != nil {
 		panic(err)
 	}
 
@@ -130,6 +133,10 @@ func (b *Bot) handleStream(s network.Stream) {
 		replyOn(msg)
 	}
 }
+
+// Returns access to underlayed storage based on BadgerDB.
+// Use it for bot needs: task queue, scrapped site results etc.
+func (b *Bot) Database() *badger.DB { return b.store.Database() }
 
 func (b *Bot) RunForever() {
 	b.listenSSEBus()

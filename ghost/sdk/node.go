@@ -19,8 +19,8 @@ func logMsg(msg string) {
 	log.Print(msg)
 }
 
-func Init(storagePath string) (id string, h host.Host, roster *contacts.Service, err error) {
-	store, err := storage.InitStore(storagePath)
+func Init(storagePath string) (id string, h host.Host, roster *contacts.Service, store *storage.Storage, err error) {
+	store, err = storage.InitStore(storagePath)
 	if err != nil {
 		return
 	}
