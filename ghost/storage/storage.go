@@ -52,32 +52,39 @@ func (s Storage) LoadData(key string) ([]byte, error) {
 	return val, err
 }
 
-func (s Storage) LoadPeerAliases() (map[string]string, error) {
-	data := make(map[string]string)
-	if err := s.db.View(func(txn *badger.Txn) error {
+// LoadPeers loads peers from db.
+// For every peer found it invokes function fn and pass the peer data inside.
+func (s Storage) LoadPeers(fn func(id, alias string, bot bool)) error {
+	return s.db.View(func(txn *badger.Txn) error {
 		it := txn.NewIterator(badger.DefaultIteratorOptions)
 		defer it.Close()
 
-		prefix, suffix := []byte(peerKeyPrefix), []byte(aliasSuffix)
-		preln, sufln := len(prefix), len(suffix)
+		prefix, aliasSuf := []byte(peerKeyPrefix), []byte(aliasSuffix)
+		preln, aliasln := len(prefix), len(aliasSuf)
 		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
 			item := it.Item()
 			key := item.Key()
 
-			if bytes.HasSuffix(key, suffix) {
-				id := key[preln : len(key)-sufln]
-				val, err := item.ValueCopy(nil)
-				if err != nil {
-					return err
-				}
-				data[string(id)] = string(val)
+			if !bytes.HasSuffix(key, aliasSuf) {
+				continue
 			}
+
+			id := string(key[preln : len(key)-aliasln])
+			val, err := item.ValueCopy(nil)
+			if err != nil {
+				return err
+			}
+			alias := string(val)
+
+			var bot bool
+			if _, err = txn.Get([]byte(s.Key(id, botSuffix))); err == nil {
+				bot = true
+			}
+
+			fn(id, alias, bot)
 		}
 		return nil
-	}); err != nil {
-		return nil, err
-	}
-	return data, nil
+	})
 }
 
 func (s Storage) MarkPeerAsBot(id string) error {
@@ -91,6 +98,7 @@ func (s Storage) IsPeerBot(id string) bool {
 	return true
 }
 
+func (s Storage) GenerateBotKey(peerID string) string   { return s.Key(peerID, botSuffix) }
 func (s Storage) GenerateAliasKey(peerID string) string { return s.Key(peerID, aliasSuffix) }
 
 func InitStore(basePath string) (*Storage, error) {

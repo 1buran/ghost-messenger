@@ -5,23 +5,21 @@ import (
 )
 
 func Contact(id, alias string, online, bot bool) string {
-	var status string
+	var status, class string
 	if online {
 		status = "online"
 	}
+
+	icon := "ghost"
 	if bot {
-		return fmt.Sprintf(
-			`<div id="peer-%s" class="peer-id-box %s is-bot">`+
-				`<div class="status-dot"></div>`+
-				`<i data-lucide="bot" class="w-3 h-3 flex-none opacity-80"></i>`+
-				`<span class="peer-alias">%s</span>`+
-				`</div>`, id, status, alias)
+		icon = "bot"
+		class = "is-bot"
 	}
 	return fmt.Sprintf(
-		`<div id="peer-%s" class="peer-id-box %s">`+
-			`<div class="status-dot"></div>`+
-			`<span class="peer-alias">%s</span>`+
-			`</div>`, id, status, alias)
+		`<div id="peer-%[1]s" class="peer-id-box %[2]s %[5]s">`+
+			`<i data-lucide="%[4]s" stroke-width="1.5" class="status-icon w-3.5 h-3.5 flex-none opacity-80"></i>`+
+			`<span class="peer-alias">%[3]s</span>`+
+			`</div>`, id, status, alias, icon, class)
 }
 
 func MessageTo(id, ts, from, text string) string {

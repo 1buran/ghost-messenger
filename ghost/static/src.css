@@ -161,39 +161,49 @@
 }
 
 .peer-id-box {
-  @apply text-[0.65rem] text-[#00ffcc] bg-[#16062d] border-l-2 border-[#00ffcc] px-2 py-1 flex items-center gap-2 cursor-pointer transition-all;
+  @apply text-[0.65rem] bg-[#16062d] border-l-2 border-transparent px-2 py-1.5 flex items-center gap-2 cursor-pointer transition-all;
 
-  &.is-bot {
-    color: var(--color-ghost-rust);
-    border-color: var(--color-ghost-rust);
-
-    & .status-dot {
-      @apply bg-orange-950; /* тусклый оранжевый в оффлайне */
-    }
-
-    &.online .status-dot {
-      @apply bg-orange-500 shadow-[0_0_5px_rgba(249,115,22,0.5)];
-    }
-
-    &.online .peer-alias {
-      color: var(--color-ghost-rust);
-    }
-  }
-
-  & .status-dot {
-    @apply h-2 w-2 rounded-full bg-red-900 transition-colors;
+  & .status-icon {
+    @apply text-red-500/80;
+    filter: drop-shadow(0 0 2px rgba(239, 68, 68, 0.4));
   }
 
   & .peer-alias {
-    @apply opacity-50 transition-all;
+    @apply opacity-50 transition-all text-cyan-500;
   }
 
   &.online {
-    & .status-dot {
-      @apply bg-green-500 shadow-[0_0_5px_rgba(34,197,94,0.5)];
+    & .status-icon {
+      @apply text-green-300;
+      filter: drop-shadow(0 0 4px rgba(34, 197, 94, 0.8));
     }
     & .peer-alias {
-      @apply text-cyan-400 opacity-100;
+      @apply opacity-100 text-cyan-300;
+      text-shadow: 0 0 4px rgba(103, 232, 249, 0.6);
+    }
+  }
+
+  &.is-bot {
+    border-left-color: var(--color-ghost-rust);
+
+    & .status-icon {
+      @apply text-orange-600;
+      filter: drop-shadow(0 0 2px rgba(234, 88, 12, 0.4));
+    }
+
+    &.online .status-icon {
+      color: var(--color-ghost-rust);
+      filter: drop-shadow(0 0 5px var(--color-ghost-rust));
+    }
+
+    & .peer-alias {
+      @apply opacity-50;
+      color: var(--color-ghost-rust);
+    }
+
+    &.online .peer-alias {
+      @apply opacity-100;
+      text-shadow: 0 0 4px var(--color-ghost-rust);
     }
   }
 }

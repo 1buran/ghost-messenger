@@ -14,16 +14,26 @@ const internal = "ghost-" // note: used as placeholder, user cannot set similar
 type Repository interface {
 	DeleteData(key string) error
 	SaveData(key string, val []byte) error
-	LoadPeerAliases() (map[string]string, error)
+	LoadPeers(fn func(id, alias string, bot bool)) error
+	GenerateBotKey(id string) string
 	GenerateAliasKey(id string) string
 }
 
-type Service struct {
-	repo    Repository
-	aliases map[string]string // peer ID -> Alias
-	shorts  map[string]string // peer short ID -> full ID
+type Contact struct {
+	ID, Alias string
+	Bot       bool
+}
 
-	mu sync.RWMutex
+type Service struct {
+	repo   Repository
+	peers  map[string]Contact // peer id -> Contact
+	shorts map[string]string  // short id -> peer id
+	mu     sync.RWMutex
+}
+
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo, peers: make(map[string]Contact),
+		shorts: make(map[string]string)}
 }
 
 func (s *Service) SetShort(id, short string) {
@@ -42,7 +52,7 @@ func (s *Service) PeerID(short string) string {
 
 func (s *Service) Delete(id string) {
 	s.mu.Lock()
-	delete(s.aliases, id)
+	delete(s.peers, id)
 	delete(s.shorts, PeerIDSuffix(id))
 	s.mu.Unlock()
 
@@ -54,7 +64,12 @@ func (s *Service) Delete(id string) {
 
 func (s *Service) SetAlias(id string, alias string) {
 	s.mu.Lock()
-	s.aliases[id] = alias
+	if peer, ok := s.peers[id]; ok {
+		peer.Alias = alias
+		s.peers[id] = peer
+	} else {
+		s.peers[id] = Contact{ID: id, Alias: alias}
+	}
 	s.mu.Unlock()
 
 	key := s.repo.GenerateAliasKey(id)
@@ -63,22 +78,53 @@ func (s *Service) SetAlias(id string, alias string) {
 	}
 }
 
-func (s *Service) Alias(id string) (name string, ok bool) {
+func (s *Service) Alias(id string) (string, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	name, ok = s.aliases[id]
-	return
+	c, ok := s.peers[id]
+	if !ok {
+		return "", ok
+	}
+	return c.Alias, ok
 }
 
-func (s *Service) All() iter.Seq2[string, string] {
-	return func(yield func(string, string) bool) {
+func (s *Service) SetBot(id string) {
+	s.mu.Lock()
+	if peer, ok := s.peers[id]; ok {
+		peer.Bot = true
+		s.peers[id] = peer
+	} else {
+		s.peers[id] = Contact{ID: id, Bot: true}
+	}
+	s.mu.Unlock()
+
+	key := s.repo.GenerateBotKey(id)
+	if err := s.repo.SaveData(key, []byte("1")); err != nil {
+		fmt.Printf("GHOST: save alias to storage error: %s", err)
+	}
+}
+
+func (s *Service) Bot(id string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	peer, ok := s.peers[id]
+	if !ok {
+		return false
+	}
+
+	return peer.Bot
+}
+
+func (s *Service) All() iter.Seq[Contact] {
+	return func(yield func(Contact) bool) {
 		s.mu.RLock()
 		defer s.mu.RUnlock()
 
-		ids := slices.Sorted(maps.Keys(s.aliases))
+		ids := slices.Sorted(maps.Keys(s.peers))
 		for _, id := range ids {
-			if !yield(id, s.aliases[id]) {
+			if !yield(s.peers[id]) {
 				return
 			}
 		}
@@ -89,21 +135,10 @@ func (s *Service) Load() (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.aliases, err = s.repo.LoadPeerAliases()
-	if err != nil {
-		return err
-	}
-
-	for id := range s.aliases {
+	return s.repo.LoadPeers(func(id string, alias string, bot bool) {
+		s.peers[id] = Contact{ID: id, Alias: alias, Bot: bot}
 		s.shorts[PeerIDSuffix(id)] = id
-	}
-	return
-}
-
-func NewService(repo Repository) *Service {
-	return &Service{
-		repo: repo, aliases: make(map[string]string), shorts: make(map[string]string),
-	}
+	})
 }
 
 func DefaultAlias(suffix string) string { return internal + suffix }

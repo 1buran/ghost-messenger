@@ -60,18 +60,21 @@ func (r *RosterMonitor) update(ignored string) {
 				alias := contacts.DefaultAlias(short)
 				r.roster.SetAlias(id, alias)
 				r.roster.SetShort(id, short)
+				if slices.Index(bots, id) >= 0 {
+					r.roster.SetBot(id)
+				}
 			}
 		}
 	}
 
 	h := fnv.New64a()
 	var buf strings.Builder
-	for id, alias := range r.roster.All() {
-		if id == ignored {
+	for contact := range r.roster.All() {
+		if contact.ID == ignored {
 			continue
 		}
-		short := contacts.PeerIDSuffix(id)
-		html := htmlpart.Contact(short, alias, online[id], slices.Index(bots, id) >= 0)
+		short := contacts.PeerIDSuffix(contact.ID)
+		html := htmlpart.Contact(short, contact.Alias, online[contact.ID], contact.Bot)
 		h.Write([]byte(html))
 		fmt.Fprint(&buf, html)
 	}
