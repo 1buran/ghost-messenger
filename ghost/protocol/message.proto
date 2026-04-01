@@ -9,6 +9,9 @@ message GhostMessage {
     MEET = 1;
     IMAGE = 2;
     HTML = 3;
+    ACK = 4;
+    SUBSCRIBE = 5;
+    UNSUBSCRIBE = 6;
   }
 
   Type type = 1;

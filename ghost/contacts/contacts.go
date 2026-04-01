@@ -17,6 +17,8 @@ type Repository interface {
 	LoadPeers(fn func(id, alias string, bot bool)) error
 	GenerateBotKey(id string) string
 	GenerateAliasKey(id string) string
+	SaveRoom(room string) error
+	DeleteRoom(room string) error
 }
 
 type Contact struct {
@@ -101,7 +103,7 @@ func (s *Service) SetBot(id string) {
 
 	key := s.repo.GenerateBotKey(id)
 	if err := s.repo.SaveData(key, []byte("1")); err != nil {
-		fmt.Printf("GHOST: save alias to storage error: %s", err)
+		fmt.Printf("GHOST: save bot flag error: %s", err)
 	}
 }
 
@@ -139,6 +141,18 @@ func (s *Service) Load() (err error) {
 		s.peers[id] = Contact{ID: id, Alias: alias, Bot: bot}
 		s.shorts[PeerIDSuffix(id)] = id
 	})
+}
+
+func (s *Service) JoinRoom(room string) {
+	if err := s.repo.SaveRoom(room); err != nil {
+		fmt.Printf("GHOST: save room error: %s", err)
+	}
+}
+
+func (s *Service) ExitRoom(room string) {
+	if err := s.repo.DeleteRoom(room); err != nil {
+		fmt.Printf("GHOST: delete room error: %s", err)
+	}
 }
 
 func DefaultAlias(suffix string) string { return internal + suffix }

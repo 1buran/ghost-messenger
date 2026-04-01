@@ -16,7 +16,7 @@ func logInit(stage string) {
 }
 
 func logMsg(msg string) {
-	log.Print(msg)
+	log.Print("⟨GHOST/SDK⟩ ", msg)
 }
 
 func Init(storagePath string) (id string, h host.Host, roster *contacts.Service, store *storage.Storage, err error) {

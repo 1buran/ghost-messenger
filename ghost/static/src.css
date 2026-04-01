@@ -106,9 +106,45 @@
   --chat-color: var(--color-purple-300);
 }
 
+/* Сообщения типа MEET (представление) */
 .is-meet {
-  @apply italic;
-  --chat-color: var(--color-yellow-500);
+  --chat-color: oklch(75% 0.15 75);
+  @apply italic border-l-2;
+  border-color: var(--chat-color);
+  background: linear-gradient(
+    to right,
+    color-mix(in oklab, var(--chat-color) 10%, transparent),
+    transparent
+  );
+}
+
+.is-subscribe {
+  --chat-color: oklch(70% 0.2 150);
+  @apply border-l-2;
+  border-color: var(--chat-color);
+  background: linear-gradient(
+    to right,
+    color-mix(in oklab, var(--chat-color) 10%, transparent),
+    transparent
+  );
+}
+
+.is-unsubscribe {
+  --chat-color: oklch(65% 0.15 30);
+  @apply border-l-2;
+  border-color: var(--chat-color);
+  background: linear-gradient(
+    to right,
+    color-mix(in oklab, var(--chat-color) 10%, transparent),
+    transparent
+  );
+}
+
+/* Общий фикс для этих типов: отступ текста от бордера */
+.is-meet,
+.is-subscribe,
+.is-unsubscribe {
+  @apply pl-3 my-1 py-0.5;
 }
 
 .msg-sys {

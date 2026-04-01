@@ -22,6 +22,8 @@ const (
 	TechMsg SSEMessageType = "Tech"
 	MeetMsg SSEMessageType = "Meet"
 	InfoMsg SSEMessageType = "Info"
+	SubsMsg SSEMessageType = "Subs"
+	UnsbMsg SSEMessageType = "Unsub"
 	AcknMsg SSEMessageType = "Ack" // Acknowledge, message sending confirmation indicator
 
 	RosterMsg SSEMessageType = "Roster"
@@ -80,6 +82,18 @@ func NotifyAboutSend(msgID, from, text string) {
 func NotifyAboutMeet(text string) {
 	ts := time.Now()
 	text = htmlpart.MessageMeet(ts.Format(time.TimeOnly), text)
+	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: text, Time: time.Now()}
+}
+
+func NotifyAboutSubscribe(text string) {
+	ts := time.Now()
+	text = htmlpart.MessageSubscribe(ts.Format(time.TimeOnly), text)
+	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: text, Time: time.Now()}
+}
+
+func NotifyAboutUnsubscribe(text string) {
+	ts := time.Now()
+	text = htmlpart.MessageUnsubscribe(ts.Format(time.TimeOnly), text)
 	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: text, Time: time.Now()}
 }
 

@@ -24,10 +24,13 @@ const (
 type GhostMessage_Type int32
 
 const (
-	GhostMessage_TEXT  GhostMessage_Type = 0
-	GhostMessage_MEET  GhostMessage_Type = 1
-	GhostMessage_IMAGE GhostMessage_Type = 2
-	GhostMessage_HTML  GhostMessage_Type = 3
+	GhostMessage_TEXT        GhostMessage_Type = 0
+	GhostMessage_MEET        GhostMessage_Type = 1
+	GhostMessage_IMAGE       GhostMessage_Type = 2
+	GhostMessage_HTML        GhostMessage_Type = 3
+	GhostMessage_ACK         GhostMessage_Type = 4
+	GhostMessage_SUBSCRIBE   GhostMessage_Type = 5
+	GhostMessage_UNSUBSCRIBE GhostMessage_Type = 6
 )
 
 // Enum value maps for GhostMessage_Type.
@@ -37,12 +40,18 @@ var (
 		1: "MEET",
 		2: "IMAGE",
 		3: "HTML",
+		4: "ACK",
+		5: "SUBSCRIBE",
+		6: "UNSUBSCRIBE",
 	}
 	GhostMessage_Type_value = map[string]int32{
-		"TEXT":  0,
-		"MEET":  1,
-		"IMAGE": 2,
-		"HTML":  3,
+		"TEXT":        0,
+		"MEET":        1,
+		"IMAGE":       2,
+		"HTML":        3,
+		"ACK":         4,
+		"SUBSCRIBE":   5,
+		"UNSUBSCRIBE": 6,
 	}
 )
 
@@ -161,19 +170,22 @@ var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\bprotocol\"\xe3\x01\n" +
+	"\rmessage.proto\x12\bprotocol\"\x8c\x02\n" +
 	"\fGhostMessage\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x12\n" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12\x1c\n" +
 	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\x12\x12\n" +
-	"\x04blob\x18\x06 \x01(\fR\x04blob\"/\n" +
+	"\x04blob\x18\x06 \x01(\fR\x04blob\"X\n" +
 	"\x04Type\x12\b\n" +
 	"\x04TEXT\x10\x00\x12\b\n" +
 	"\x04MEET\x10\x01\x12\t\n" +
 	"\x05IMAGE\x10\x02\x12\b\n" +
-	"\x04HTML\x10\x03B2Z0github.com/1buran/ghost-messenger/ghost/protocolb\x06proto3"
+	"\x04HTML\x10\x03\x12\a\n" +
+	"\x03ACK\x10\x04\x12\r\n" +
+	"\tSUBSCRIBE\x10\x05\x12\x0f\n" +
+	"\vUNSUBSCRIBE\x10\x06B2Z0github.com/1buran/ghost-messenger/ghost/protocolb\x06proto3"
 
 var (
 	file_message_proto_rawDescOnce sync.Once

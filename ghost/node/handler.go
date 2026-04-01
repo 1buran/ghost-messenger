@@ -6,13 +6,14 @@ import (
 	"html"
 	"strings"
 
+	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/libp2p/go-libp2p/core/network"
 )
 
-func GhostMessageStreamHandler(roster *contacts.Service) func(s network.Stream) {
+func GhostMessageStreamHandler(roster *contacts.Service, im chat.Service) func(s network.Stream) {
 	return func(s network.Stream) {
 		defer s.Close()
 
@@ -43,12 +44,25 @@ func GhostMessageStreamHandler(roster *contacts.Service) func(s network.Stream) 
 		case protocol.GhostMessage_TEXT:
 			safeText := strings.ReplaceAll(html.EscapeString(msg.Text), "\n", "<br>")
 			sse.NotifyAboutRecv(sender, safeText)
+			im.SendAck(msg.SenderId, msg.Id)
 		case protocol.GhostMessage_HTML:
 			sse.NotifyAboutRecv(sender, msg.Text)
+			im.SendAck(msg.SenderId, msg.Id)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.Blob)
 			// msg.Text contains image caption/title
 			sse.NotifyAboutImage(sender, bs64, msg.Text)
+			im.SendAck(msg.SenderId, msg.Id)
+		case protocol.GhostMessage_SUBSCRIBE:
+			roster.JoinRoom(msg.Text)
+			im.SendAck(msg.SenderId, msg.Id)
+			sse.NotifyAboutSubscribe(fmt.Sprintf("you are subscribed to %s", msg.Text))
+		case protocol.GhostMessage_UNSUBSCRIBE:
+			roster.ExitRoom(msg.Text)
+			im.SendAck(msg.SenderId, msg.Id)
+			sse.NotifyAboutUnsubscribe(fmt.Sprintf("you are unsubscribed from %s", msg.Text))
+		case protocol.GhostMessage_ACK:
+			sse.NotifyAboutAck(msg.Text)
 		}
 	}
 }

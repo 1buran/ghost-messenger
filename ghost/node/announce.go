@@ -9,11 +9,11 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
-	"github.com/libp2p/go-libp2p/p2p/discovery/util"
 )
 
-func Announce(ctx context.Context, h host.Host) (rt *routing.RoutingDiscovery) {
-	kademlia, err := dht.New(ctx, h)
+func Announce(ctx context.Context, h host.Host) (kademlia *dht.IpfsDHT, rt *routing.RoutingDiscovery) {
+	var err error
+	kademlia, err = dht.New(ctx, h)
 	if err != nil {
 		sse.NotifyAboutError("✕ Create DHT failed: " + err.Error())
 		return
@@ -44,6 +44,6 @@ func Announce(ctx context.Context, h host.Host) (rt *routing.RoutingDiscovery) {
 		}()
 	}
 
-	util.Advertise(ctx, rt, GlobalRoom)
+	// util.Advertise(ctx, rt, GlobalRoom)
 	return
 }

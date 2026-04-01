@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"log"
@@ -15,24 +16,47 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/dgraph-io/badger/v4"
+	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
+	"github.com/libp2p/go-libp2p/p2p/discovery/util"
+)
+
+const (
+	pushPrefix = "push:" // user pushes
+	readPrefix = "read:" // user reads
+
+	newsHTMLPrefix = "news:html:" // user news in html format
+	newsTextPrefix = "news:text:" // user news in text format
+
+	subscribePrefix   = "sub:"
+	unsubscribePrefix = "uns:"
+
+	topicPrefix = "ghost-room-bot-"
 )
 
 type Bot struct {
 	id     string
 	name   string
+	topic  string
 	h      host.Host
 	roster *contacts.Service
 	store  *storage.Storage
 	im     chat.Service
+	rt     *routing.RoutingDiscovery
+	kdht   *dht.IpfsDHT
 
 	known    *regexp.Regexp
 	handlers *Handlers
+
+	// options
+	newsEnabled, connectSubscribers bool
 }
 
 func NewBot(name, storagePath string) *Bot {
-	b := &Bot{name: name}
+	b := &Bot{name: name, topic: topicPrefix + name}
 
 	var err error
 	if b.id, b.h, b.roster, b.store, err = Init(storagePath); err != nil {
@@ -48,6 +72,7 @@ func NewBot(name, storagePath string) *Bot {
 	handlers.Set("/unsubscribe", "unsubscribe from newsletter", b.Unsubscribe)
 	handlers.Set("/help", "list of commands", b.Help)
 	handlers.SetReplyOn(protocol.GhostMessage_TEXT, b.OnMessage)
+	handlers.SetReplyOn(protocol.GhostMessage_ACK, b.OnAck)
 	b.handlers = handlers
 	b.known = handlers.Regex()
 	return b
@@ -82,13 +107,23 @@ func (b *Bot) Subscribe(msg *protocol.GhostMessage) {
 	short := contacts.PeerIDSuffix(id)
 	alias := contacts.DefaultAlias(short)
 	b.roster.SetAlias(id, alias)
-	b.im.SendText("You have been subscribed, I'll inform you about news!", id)
+	// prevent load spam the new subscribers, do not sent them all news from db:
+	if err := b.store.SaveData(readPrefix+id, []byte(storage.GenerateEventID())); err != nil {
+		log.Println(err)
+	}
+	subID := b.im.SendSubscribe(id, b.topic)
+	if err := b.store.SaveData(subscribePrefix+subID, []byte(id)); err != nil {
+		log.Println(err)
+	}
 }
 
 func (b *Bot) Unsubscribe(msg *protocol.GhostMessage) {
-	b.roster.Delete(msg.SenderId)
-	b.im.SendText("You have been unsubscribed, I will not bother you anymore ;(",
-		msg.SenderId)
+	id := msg.SenderId
+	b.roster.Delete(id)
+	unsID := b.im.SendUnsubscribe(id, b.topic)
+	if err := b.store.SaveData(unsubscribePrefix+unsID, []byte(id)); err != nil {
+		log.Println(err)
+	}
 }
 
 func (b *Bot) SendMessage(to, msg string) {
@@ -99,14 +134,18 @@ func (b *Bot) SendHTML(to, html string) {
 	b.im.SendRawHTML(html, to)
 }
 
+func (b *Bot) SendAck(to, msgID string) {
+	b.im.SendAck(to, msgID)
+}
+
 func (b *Bot) OnMessage(msg *protocol.GhostMessage) {
-	log.Printf("new message: %+v", msg)
+	log.Printf("recv message: %+v", msg)
 }
 
 func (b *Bot) listenSSEBus() {
 	go func() {
 		for msg := range sse.SSEMEssageBus {
-			log.Printf("⟨GHOST/SSE⟩ %s", msg.String())
+			log.Printf("⧼SSE⧽ %s", msg.String())
 		}
 	}()
 }
@@ -147,7 +186,216 @@ func (b *Bot) RunForever() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	node.Announce(ctx, b.h)
-	log.Printf("🤖 Bot %q entered %s", b.name, node.GlobalRoom)
+	b.kdht, b.rt = node.Announce(ctx, b.h)
+
+	b.KeepAnnouncing()
+
+	// optional features:
+	if b.connectSubscribers {
+		b.StartSubscribersConnector()
+	}
+	if b.newsEnabled {
+		b.StartNews()
+	}
+
 	select {}
+}
+
+// eventID - this is what return store.TrackEvent
+func (b *Bot) trackPush(msgID, eventID, peerID string) error {
+	key := pushPrefix + msgID
+	val := eventID + ":" + peerID
+	log.Printf("⧼tack push⧽ key: %s, val: %q", key, val)
+	return b.store.SaveDataWithTTL(key, []byte(val), 5*time.Minute)
+}
+
+// Default handler of Ack messages.
+// The bot don't care about read confirmation/acknowloedge,
+// except the key when that is really needed, for example track the progress of read news.
+func (b *Bot) OnAck(msg *protocol.GhostMessage) {
+
+	log.Printf("⧼ACK message⧽ %v", msg)
+
+	// Ack on subscribe:
+	if data, err := b.store.LoadData(subscribePrefix + msg.Text); err == nil {
+		b.im.SendText("You have been subscribed, I'll inform you about news!", string(data))
+		return
+	}
+
+	// Ack on unsubscribe:
+	if data, err := b.store.LoadData(unsubscribePrefix + msg.Text); err == nil {
+		b.im.SendText("You have been unsubscribed, I will not bother you anymore ;(",
+			string(data))
+		return
+	}
+
+	// Ack on push:
+	if err := b.store.Database().Update(func(txn *badger.Txn) error {
+		key := []byte(pushPrefix + msg.Text)
+		item, err := txn.Get(key)
+		if err != nil {
+			if err == badger.ErrKeyNotFound {
+				return nil // this was an Ack on other message, not news push
+			}
+			return err
+		}
+
+		log.Printf("⧼ACK processing⧽ key found: %s", key)
+
+		val, _ := item.ValueCopy(nil)
+		parts := bytes.Split(val, []byte(":"))
+		if len(parts) != 2 { // ubknown format, ignore
+			return fmt.Errorf("invalid data format, want: %q, got: %s", "eventID:peerID", val)
+		}
+
+		eventID, peerID := parts[0], parts[1]
+		k := append([]byte(readPrefix), peerID...)
+
+		log.Printf("⧼ACK processing⧽ update read cursor: %s", k)
+		if err := txn.Set(k, eventID); err != nil {
+			return err
+		}
+		log.Printf("⧼ACK processing⧽ delete key: %s", key)
+		txn.Delete(key)
+		return nil
+	}); err != nil {
+		log.Printf("⧼ACK processing⧽ error: %v", err)
+	}
+}
+
+// Publish news.
+// The process of publishing is intended simple: save the news to database and forget,
+// other separate goroutines may fetch the news from database (see FetchNews)
+// and send them to users.
+func (b *Bot) NewsPublish(content []byte, html bool) (string, error) {
+	if html {
+		return b.store.TrackEvent(newsHTMLPrefix, content)
+	}
+	return b.store.TrackEvent(newsTextPrefix, content)
+}
+
+// Publish news with TTL.
+// Rationale: usually the keeping of all news forever no needed, it is wasted space resource,
+// good value for TTL is 30 days.
+func (b *Bot) NewsPublishWithTTL(content []byte, html bool, ttl time.Duration) (id string, err error) {
+	if html {
+		return b.store.TrackEventWithTTL(newsHTMLPrefix, content, ttl)
+	}
+	return b.store.TrackEventWithTTL(newsTextPrefix, content, ttl)
+}
+
+// FetchNews fetches personal news stream.
+func (b *Bot) FetchNews(peerID string) {
+	log.Printf("⧼fetch news⧽ peer: %s", peerID)
+	var offset string
+	if lastRead, err := b.store.LoadData(readPrefix + peerID); err == nil {
+		offset = string(lastRead)
+	}
+	log.Printf("⧼fetch news⧽ last read: %s", offset)
+
+	b.store.IterEvents(newsHTMLPrefix, offset, func(id []byte, data []byte) bool {
+		safeText := strings.ReplaceAll(string(data), "\n", "")
+		msg := protocol.NewTextMessage(b.id, protocol.GhostMessage_HTML, safeText)
+		if err := b.trackPush(msg.Id, string(id), peerID); err != nil {
+			log.Printf("⧼fetch news⧽ track push failed: %v", err)
+			return false
+		}
+		b.im.Send(msg, peerID)
+		return true
+	})
+
+	b.store.IterEvents(newsTextPrefix, offset, func(id []byte, data []byte) bool {
+		safeText := strings.ReplaceAll(string(data), "\n", "<br>")
+		msg := protocol.NewTextMessage(b.id, protocol.GhostMessage_TEXT, safeText)
+		if err := b.trackPush(msg.Id, string(id), peerID); err != nil {
+			log.Printf("⧼fetch news⧽ track push failed: %v", err)
+			return false
+		}
+		b.im.Send(msg, peerID)
+		return true
+	})
+}
+
+func (b *Bot) StartSubscribersConnector() {
+	logInit("start subscribers connector")
+
+	go func() {
+		// note: do not use context timeout!
+		ctx := context.Background()
+		for {
+			// notify only subscribers
+			peers, err := b.rt.FindPeers(ctx, b.topic)
+			if err != nil {
+				log.Printf("⧼subscribers⧽ find peers error: %s, sleep 10 seconds...", err)
+				time.Sleep(10 * time.Second)
+				continue
+			}
+			for p := range peers {
+				// ignore self
+				if p.ID == b.h.ID() {
+					continue
+				}
+
+				// ignore already connected
+				if b.h.Network().Connectedness(p.ID) == network.Connected {
+					continue
+				}
+
+				if err := b.h.Connect(ctx, p); err != nil {
+					log.Printf("⧼subscribers⧽ ✕ Connect to peer %s %q", p.ID, p.Addrs)
+				} else {
+					log.Printf("⧼subscribers⧽ ✓ Connect to peer %s %q", p.ID, p.Addrs)
+				}
+			}
+			time.Sleep(time.Minute)
+		}
+	}()
+}
+
+func (b *Bot) StartNews() {
+	logInit("start news")
+	go func() {
+		for {
+			// notify only subscribers
+			for contact := range b.roster.All() {
+				log.Printf("⧼start news⧽ loop over roster: %s", contact.ID)
+				// note: use peer.Decode instead of simple wrapping peer.ID(id)!
+				p, err := peer.Decode(contact.ID)
+				if err != nil {
+					log.Println(err)
+				}
+				if b.h.Network().Connectedness(p) == network.Connected {
+					log.Printf("⧼start news⧽ peer %s connected, push news", contact.ID)
+					go b.FetchNews(contact.ID)
+				}
+			}
+			time.Sleep(time.Minute)
+		}
+	}()
+}
+
+func (b *Bot) KeepAnnouncing() {
+	go func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		logInit(fmt.Sprintf("Bot %q entered to rooms: %q", b.name,
+			[]string{node.GlobalRoom, b.topic}))
+
+		for {
+			util.Advertise(ctx, b.rt, node.GlobalRoom)
+			util.Advertise(ctx, b.rt, b.topic)
+			time.Sleep(time.Minute)
+		}
+	}()
+}
+
+func (b *Bot) WithNews() *Bot {
+	b.newsEnabled = true
+	return b
+}
+
+func (b *Bot) WithConnectSubscribers() *Bot {
+	b.connectSubscribers = true
+	return b
 }

@@ -4,15 +4,17 @@ import (
 	"bytes"
 	"errors"
 	"path/filepath"
+	"time"
 
 	"github.com/dgraph-io/badger/v4"
 )
 
 const (
-	storageDir    = "badgerdb"
-	peerKeyPrefix = "peer:"
-	aliasSuffix   = ":alias"
-	botSuffix     = ":bot"
+	storageDir     = "badgerdb"
+	peerKeyPrefix  = "peer:"
+	roomsKeyPrefix = "rooms:"
+	aliasSuffix    = ":alias"
+	botSuffix      = ":bot"
 )
 
 type Storage struct {
@@ -30,6 +32,12 @@ func (s Storage) Key(id, attr string) string {
 func (s Storage) SaveData(key string, val []byte) error {
 	return s.db.Update(func(txn *badger.Txn) error {
 		return txn.Set([]byte(key), val)
+	})
+}
+
+func (s Storage) SaveDataWithTTL(key string, val []byte, ttl time.Duration) error {
+	return s.db.Update(func(txn *badger.Txn) error {
+		return txn.SetEntry(badger.NewEntry([]byte(key), val).WithTTL(ttl))
 	})
 }
 
@@ -100,6 +108,76 @@ func (s Storage) IsPeerBot(id string) bool {
 
 func (s Storage) GenerateBotKey(peerID string) string   { return s.Key(peerID, botSuffix) }
 func (s Storage) GenerateAliasKey(peerID string) string { return s.Key(peerID, aliasSuffix) }
+
+// TrackEvent tracks event in db by given key prefix.
+// Expected format of keyPrefix: tag plus colon e.g. "event:".
+func (s Storage) TrackEvent(keyPrefix string, data []byte) (id string, err error) {
+	id = GenerateEventID()
+	key := keyPrefix + id
+	err = s.SaveData(key, data)
+	return
+}
+
+func (s Storage) TrackEventWithTTL(keyPrefix string, data []byte, ttl time.Duration) (id string, err error) {
+	id = GenerateEventID()
+	key := keyPrefix + id
+	err = s.SaveDataWithTTL(key, data, ttl)
+	return
+}
+
+// IterEvents iterated over tracked events.
+// Expected format of keyPrefix: tag plus colon e.g. "event:".
+func (s Storage) IterEvents(keyPrefix, offset string, fn func(id, data []byte) bool) error {
+	return s.db.View(func(txn *badger.Txn) error {
+		it := txn.NewIterator(badger.DefaultIteratorOptions)
+		defer it.Close()
+
+		prefix := []byte(keyPrefix)
+		preln := len(prefix)
+		curpos := []byte(offset)
+		cursorStart := append(prefix, curpos...)
+
+		for it.Seek(cursorStart); it.ValidForPrefix(prefix); it.Next() {
+			item := it.Item()
+			id := item.Key()[preln:]
+
+			if bytes.Equal(id, curpos) { // ignore first already fetched
+				continue
+			}
+
+			val, _ := item.ValueCopy(nil)
+			if !fn(id, val) {
+				break
+			}
+		}
+		return nil
+	})
+}
+
+func (s Storage) SaveRoom(room string) error {
+	return s.SaveData(roomsKeyPrefix+room, []byte("1"))
+}
+
+func (s Storage) DeleteRoom(room string) error {
+	return s.DeleteData(roomsKeyPrefix + room)
+}
+
+func (s Storage) LoadRooms() (rooms []string, err error) {
+	prefix := []byte(roomsKeyPrefix)
+	preln := len(prefix)
+	if err := s.db.View(func(txn *badger.Txn) error {
+		it := txn.NewIterator(badger.DefaultIteratorOptions)
+		defer it.Close()
+
+		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+			rooms = append(rooms, string(it.Item().Key()[preln:]))
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return
+}
 
 func InitStore(basePath string) (*Storage, error) {
 	opts := badger.DefaultOptions(filepath.Join(basePath, storageDir)).

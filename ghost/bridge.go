@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,6 +45,23 @@ func GetP2PPort() int                  { return getP2PPort() }
 func GetPeerID() string                { return getPeerID() }
 func ConnectToPeer(addr string) string { return connectToPeer(addr) }
 
+// note: https://github.com/golang/go/issues/20455
+func fixTimezone() {
+	out, err := exec.Command("/system/bin/getprop", "persist.sys.timezone").Output()
+	if err != nil {
+		return
+	}
+	z, err := time.LoadLocation(strings.TrimSpace(string(out)))
+	if err != nil {
+		return
+	}
+	time.Local = z
+}
+
+func init() {
+	fixTimezone()
+}
+
 func logError(prefix string, err error) {
 	fmt.Printf("GHOST: %s: %v\n", prefix, err)
 	sse.NotifyAboutError(fmt.Sprintf("✕ %s: %v", prefix, err))
@@ -50,6 +69,9 @@ func logError(prefix string, err error) {
 
 func startListening(storagePath string) {
 	sse.NotifyAboutTech("⡫ ⟨SYSTEM⟩ Boot...")
+	sse.NotifyAboutTech("⢷ Protocol " + protocol.StreamID)
+	tz, _ := time.Now().Zone()
+	sse.NotifyAboutTech("⢤ Local timezone: " + tz)
 
 	store, err := storage.InitStore(storagePath)
 	if err != nil {
@@ -77,6 +99,7 @@ func startListening(storagePath string) {
 	if err = roster.Load(); err != nil {
 		logError("load contacts failed", err)
 	}
+	roster.JoinRoom(node.GlobalRoom)
 
 	sse.NotifyAboutTech("✓ DHT enabled")
 
@@ -91,15 +114,13 @@ func startListening(storagePath string) {
 	getP2PPort = func() int { return node.ExtractPort(h) }
 	connectToPeer = func(addr string) string { return node.ConnectToPeer(h, addr) }
 
-	h.SetStreamHandler(protocol.StreamID, node.GhostMessageStreamHandler(roster))
-
 	// check my alias in db:
 	alias, ok := roster.Alias(id)
 	if !ok {
 		alias = contacts.DefaultAlias(contacts.PeerIDSuffix(id))
 	}
 
-	dis := node.NewDiscoveryService(h)
+	dis := node.NewDiscoveryService(h, store)
 	dis.Start()
 
 	messenger := chat.NewService(id, alias, node.NewP2PChannel(h), time.Minute)
@@ -107,6 +128,8 @@ func startListening(storagePath string) {
 
 	mon := ui.NewRosterMonitor(dis, roster)
 	mon.Start(id)
+
+	h.SetStreamHandler(protocol.StreamID, node.GhostMessageStreamHandler(roster, messenger))
 
 	// Listening on random port:
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

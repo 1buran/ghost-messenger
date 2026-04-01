@@ -13,6 +13,7 @@ type EchoBot struct {
 }
 
 func (e *EchoBot) Echo(msg *protocol.GhostMessage) {
+	e.SendAck(msg.SenderId, msg.Id)
 	e.SendMessage(msg.SenderId, msg.Text)
 }
 

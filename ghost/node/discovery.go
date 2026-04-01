@@ -9,38 +9,59 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/libp2p/go-libp2p/core/discovery"
 	"github.com/libp2p/go-libp2p/core/host"
-	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
+	"github.com/libp2p/go-libp2p/p2p/discovery/util"
 )
 
 const GlobalRoom = "ghost-messenger-global-room"
 
+type Repository interface {
+	LoadRooms() ([]string, error)
+}
+
 type Discovery struct {
 	host    host.Host
 	routing *routing.RoutingDiscovery
+	repo    Repository
 
 	ctx    context.Context
 	cancel context.CancelFunc
 }
 
-func NewDiscoveryService(h host.Host) *Discovery {
-	d := &Discovery{host: h}
+func NewDiscoveryService(h host.Host, repo Repository) *Discovery {
+	d := &Discovery{host: h, repo: repo}
 	d.ctx, d.cancel = context.WithCancel(context.Background())
 	return d
 }
 
 func (d *Discovery) Start() {
-	d.routing = Announce(d.ctx, d.host)
+	_, d.routing = Announce(d.ctx, d.host)
+	go d.KeepAnnouncing()
 	go d.findPeersForever()
 }
 
 func (d Discovery) Stop() { d.cancel() }
 
+func (d Discovery) KeepAnnouncing() {
+	for {
+		rooms, err := d.repo.LoadRooms()
+		if err != nil {
+			sse.NotifyAboutError(fmt.Sprintf("✕ Announcing error: %s", err))
+		} else {
+			sse.NotifyAboutTech(fmt.Sprintf("⚞ Announcing in rooms: %q", rooms))
+			for _, room := range rooms {
+				util.Advertise(d.ctx, d.routing, room)
+			}
+		}
+		time.Sleep(time.Minute)
+	}
+}
+
 func (d Discovery) findPeersForever() {
 	sse.NotifyAboutTech("⡽ ⟨SYSTEM⟩ SEARCHING_FOR_PEERS...")
 
 	var botstrap bool
-	cache := make(map[peer.ID]struct{})
 
 	findPeers := func() error {
 		peers, err := d.routing.FindPeers(d.ctx, GlobalRoom, discovery.Limit(100))
@@ -59,15 +80,14 @@ func (d Discovery) findPeersForever() {
 				continue
 			}
 
-			// ignore already found
-			if _, ok := cache[p.ID]; ok {
+			// ignore already connected
+			if d.host.Network().Connectedness(p.ID) == network.Connected {
 				continue
 			}
 
 			if err := d.host.Connect(d.ctx, p); err != nil {
 				sse.NotifyAboutError(fmt.Sprintf("✕ Connect to peer %s %q", p.ID, p.Addrs))
 			} else {
-				cache[p.ID] = struct{}{}
 				sse.NotifyAboutTech(fmt.Sprintf("✓ Connect to peer %s %q", p.ID, p.Addrs))
 			}
 		}

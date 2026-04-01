@@ -69,6 +69,22 @@ func MessageMeet(ts, text string) string {
 			`</div>`, ts, text)
 }
 
+func MessageSubscribe(ts, text string) string {
+	return fmt.Sprintf(
+		`<div class="msg-chat is-subscribe">`+
+			`<span class="ts">%s</span>`+
+			`<span class="txt">%s</span>`+
+			`</div>`, ts, text)
+}
+
+func MessageUnsubscribe(ts, text string) string {
+	return fmt.Sprintf(
+		`<div class="msg-chat is-unsubscribe">`+
+			`<span class="ts">%s</span>`+
+			`<span class="txt">%s</span>`+
+			`</div>`, ts, text)
+}
+
 func MessageImageFrom(ts, from, bs64, title string) string {
 	var caption string
 	if title != "" {

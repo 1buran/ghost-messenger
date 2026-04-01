@@ -28,35 +28,46 @@ func (s Service) SendText(text, to string) {
 	safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
 	sse.NotifyAboutSend(msg.Id, s.from, safeText)
-	if ok := s.send(msg, to); ok {
-		sse.NotifyAboutAck(msg.Id)
-	}
+	s.Send(msg, to)
 }
 
 func (s Service) SendRawHTML(html, to string) {
 	safeText := strings.ReplaceAll(html, "\n", "")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_HTML, safeText)
 	sse.NotifyAboutSend(msg.Id, s.from, safeText)
-	if ok := s.send(msg, to); ok {
-		sse.NotifyAboutAck(msg.Id)
-	}
+	s.Send(msg, to)
 }
 
 func (s Service) SendMeet(to, alias string) {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_MEET, alias)
-	s.send(msg, to)
+	s.Send(msg, to) // no need ack cos it will be like DDOS from all contacts
 }
 
 func (s Service) SendImage(data []byte, to, title string) {
 	msg := protocol.NewBlobMessage(s.fromID, protocol.GhostMessage_IMAGE, data, title)
 	bs64 := base64.StdEncoding.EncodeToString(data)
 	sse.NotifyAboutSendImage(msg.Id, s.from, bs64, title)
-	if ok := s.send(msg, to); ok {
-		sse.NotifyAboutAck(msg.Id)
-	}
+	s.Send(msg, to)
 }
 
-func (s Service) send(msg *protocol.GhostMessage, to string) bool {
+func (s Service) SendSubscribe(to, room string) string {
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_SUBSCRIBE, room)
+	s.Send(msg, to)
+	return msg.Id
+}
+
+func (s Service) SendUnsubscribe(to, room string) string {
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_UNSUBSCRIBE, room)
+	s.Send(msg, to)
+	return msg.Id
+}
+
+func (s Service) SendAck(to, msgID string) {
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_ACK, msgID)
+	s.Send(msg, to)
+}
+
+func (s Service) Send(msg *protocol.GhostMessage, to string) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 
@@ -67,9 +78,7 @@ func (s Service) send(msg *protocol.GhostMessage, to string) bool {
 		} else {
 			sse.NotifyAboutAlert(err.Error())
 		}
-		return false
 	}
-	return true
 }
 
 func NewService(id, alias string, channel Channel, timeout time.Duration) Service {
