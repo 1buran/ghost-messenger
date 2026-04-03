@@ -1,9 +1,69 @@
 document.addEventListener("DOMContentLoaded", () => {
   const tx = document.getElementById("msgText");
+  const menu = document.getElementById("bot-commands-menu");
+  const list = document.getElementById("commands-list");
+
   if (tx) {
     tx.addEventListener("focus", () => {
       setTimeout(() => scrollToBottom("tab-messages"), 300);
     });
+
+    tx.addEventListener("input", (e) => {
+      const val = e.target.value;
+
+      if (val.startsWith("/")) {
+        const messagesTab = document.getElementById("tab-messages");
+        const spec = messagesTab ? messagesTab.dataset.spec : "";
+
+        if (!spec || !spec.includes("[COMMANDS]")) {
+          return;
+        }
+
+        const lines = spec
+          .split("\n")
+          .map((l) => l.trim())
+          .filter((l) => l.includes(":") && l.startsWith("/"));
+
+        const filtered = lines.filter((l) => l.toLowerCase().startsWith(val.toLowerCase()));
+
+        if (filtered.length > 0) {
+          renderCommands(filtered, list, tx, menu);
+          menu.classList.remove("hidden");
+        } else {
+          menu.classList.add("hidden");
+        }
+      } else {
+        if (menu) menu.classList.add("hidden");
+      }
+    });
+  }
+});
+
+function renderCommands(lines, container, input, menu) {
+  container.innerHTML = "";
+  lines.forEach((line) => {
+    const [cmd, desc] = line.split(":");
+    const row = document.createElement("div");
+    row.className = "px-4 py-2 text-[0.75rem] hover:bg-ghost-purple/30 cursor-pointer flex justify-between items-center border-b border-white/5 last:border-0 transition-colors";
+    row.innerHTML = `
+      <span class="text-ghost-neon font-bold">${cmd}</span>
+      <span class="text-white/40 italic text-[0.65rem] ml-4">${desc}</span>
+    `;
+
+    row.onclick = () => {
+      input.value = cmd + " ";
+      menu.classList.add("hidden");
+      input.focus();
+    };
+    container.appendChild(row);
+  });
+}
+
+document.addEventListener("click", (e) => {
+  const menu = document.getElementById("bot-commands-menu");
+  const tx = document.getElementById("msgText");
+  if (menu && !menu.contains(e.target) && e.target !== tx) {
+    menu.classList.add("hidden");
   }
 });
 

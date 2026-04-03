@@ -1,11 +1,11 @@
 package ui
 
 import (
+	"bytes"
 	"context"
-	"fmt"
 	"hash/fnv"
 	"slices"
-	"strings"
+	"sync"
 	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/contacts"
@@ -48,6 +48,14 @@ func (r RosterMonitor) Start(ignoreMyID string) {
 	}()
 }
 
+var buffers = sync.Pool{
+	New: func() any {
+		b := new(bytes.Buffer)
+		b.Grow(1024)
+		return b
+	},
+}
+
 func (r *RosterMonitor) update(ignored string) {
 	online := make(map[string]bool)
 	peers, bots := r.dis.ConnectedPeers()
@@ -68,21 +76,35 @@ func (r *RosterMonitor) update(ignored string) {
 	}
 
 	h := fnv.New64a()
-	var buf strings.Builder
+	buf := buffers.Get().(*bytes.Buffer)
+	defer buffers.Put(buf)
+
+	buf.Reset()
+
 	for contact := range r.roster.All() {
 		if contact.ID == ignored {
 			continue
 		}
 		short := contacts.PeerIDSuffix(contact.ID)
-		html := htmlpart.Contact(short, contact.Alias, online[contact.ID], contact.Bot)
-		h.Write([]byte(html))
-		fmt.Fprint(&buf, html)
+
+		var html []byte
+		if contact.Bot {
+			spec := r.roster.LoadBotSpec(contact.ID)
+			html = htmlpart.ContactBot(short, contact.Alias, spec, online[contact.ID])
+		} else {
+			html = htmlpart.ContactUser(short, contact.Alias, online[contact.ID])
+		}
+
+		h.Write(html)
+		buf.Write(html)
 	}
 
 	if buf.Len() > 0 {
 		hash := h.Sum64()
 		if hash != r.lastUpdate {
-			sse.NotifyAboutContactsUpdate(buf.String())
+			res := make([]byte, buf.Len())
+			copy(res, buf.Bytes())
+			sse.NotifyAboutContactsUpdate(res)
 			r.lastUpdate = hash
 		}
 	}

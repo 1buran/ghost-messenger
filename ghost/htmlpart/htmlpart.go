@@ -1,115 +1,134 @@
 package htmlpart
 
 import (
-	"fmt"
+	"bytes"
+	"embed"
+	"html/template"
+	"io/fs"
+	"path/filepath"
+	"regexp"
+	"sync"
 )
 
-func Contact(id, alias string, online, bot bool) string {
-	var status, class string
-	if online {
-		status = "online"
+//go:embed parts/*.html
+var partsFS embed.FS
+
+// Forcing text to one line is critical for send output of template render to SSE
+var ForceOneLine = regexp.MustCompile(`\n\s*`)
+
+var Parts *template.Template
+
+func init() {
+	Parts = template.Must(LoadParts())
+}
+
+func LoadParts() (parts *template.Template, err error) {
+	parts = template.New("")
+
+	err = fs.WalkDir(partsFS, "parts", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".html" {
+			return err
+		}
+
+		b, err := partsFS.ReadFile(path)
+		if err != nil {
+			return err
+		}
+
+		oneline := ForceOneLine.ReplaceAll(b, []byte(""))
+
+		name := filepath.Base(path)
+		_, err = parts.New(name).Parse(string(oneline))
+		return err
+	})
+
+	return
+}
+
+var buffers = sync.Pool{
+	New: func() any {
+		b := new(bytes.Buffer)
+		b.Grow(1024)
+		return b
+	},
+}
+
+func renderTemplate(name string, data any) []byte {
+	buf := buffers.Get().(*bytes.Buffer)
+	defer buffers.Put(buf)
+
+	buf.Reset()
+	if err := Parts.ExecuteTemplate(buf, name, data); err != nil {
+		return nil
 	}
 
-	icon := "ghost"
-	if bot {
-		icon = "bot"
-		class = "is-bot"
-	}
-	return fmt.Sprintf(
-		`<div id="peer-%[1]s" class="peer-id-box %[2]s %[5]s">`+
-			`<i data-lucide="%[4]s" stroke-width="1.5" class="status-icon w-3.5 h-3.5 flex-none opacity-80"></i>`+
-			`<span class="peer-alias">%[3]s</span>`+
-			`</div>`, id, status, alias, icon, class)
+	// make copy to prevent mess of data cos we used sync.Pool
+	res := make([]byte, buf.Len())
+	copy(res, buf.Bytes())
+	return res
 }
 
-func MessageTo(id, ts, from, text string) string {
-	return fmt.Sprintf(
-		`<div id="msg-%s" class="msg-chat is-out">`+
-			`<div>`+
-			`<span class="ts">%s</span>`+
-			`<span class="name">[%s]</span>`+
-			`<span class="txt">%s</span>`+
-			`</div>`+
-			`<div class="ack-status"><i data-lucide="check"></i></div>`+
-			`</div>`, id, ts, from, text)
+func ContactBot(id, alias string, spec []byte, online bool) []byte {
+	return renderTemplate("bot.html",
+		map[string]any{"ID": id, "Alias": alias, "Online": online, "Spec": string(spec)})
 }
 
-func MessageFrom(ts, from, text string) string {
-	return fmt.Sprintf(
-		`<div class="msg-chat is-in">`+
-			`<div>`+
-			`<span class="ts">%s</span>`+
-			`<span class="name">[%s]</span>`+
-			`<span class="txt">%s</span>`+
-			`</div>`+
-			`</div>`, ts, from, text)
+func ContactUser(id, alias string, online bool) []byte {
+	return renderTemplate("user.html",
+		map[string]any{"ID": id, "Alias": alias, "Online": online})
 }
 
-func MessageAlert(ts, text string) string {
-	return fmt.Sprintf(
-		`<div class="chat-row msg-sys is-alert">`+
-			`<span class="ts">%s</span>`+
-			`<span class="txt">%s</span>`+
-			`</div>`, ts, text)
+func MessageTo(id, ts, from string, text any) []byte {
+	return renderTemplate("msg-to.html",
+		map[string]any{"ID": id, "Ts": ts, "Name": from, "Text": text})
 }
 
-func MessageInfo(ts, text string) string {
-	return fmt.Sprintf(
-		`<div class="chat-row msg-sys is-info">`+
-			`<span class="ts">%s</span>`+
-			`<span class="txt">%s</span>`+
-			`</div>`, ts, text)
+func MessageFrom(ts, from string, text any) []byte {
+	return renderTemplate("msg-from.html",
+		map[string]any{"Ts": ts, "Name": from, "Text": text})
 }
 
-func MessageMeet(ts, text string) string {
-	return fmt.Sprintf(
-		`<div class="msg-chat is-meet">`+
-			`<span class="ts">%s</span>`+
-			`<span class="txt">%s</span>`+
-			`</div>`, ts, text)
+func MessageAlert(ts, text string) []byte {
+	return renderTemplate("msg-sys.html",
+		map[string]any{"Type": "alert", "Ts": ts, "Text": text})
 }
 
-func MessageSubscribe(ts, text string) string {
-	return fmt.Sprintf(
-		`<div class="msg-chat is-subscribe">`+
-			`<span class="ts">%s</span>`+
-			`<span class="txt">%s</span>`+
-			`</div>`, ts, text)
+func MessageInfo(ts, text string) []byte {
+	return renderTemplate("msg-sys.html",
+		map[string]any{"Type": "info", "Ts": ts, "Text": text})
 }
 
-func MessageUnsubscribe(ts, text string) string {
-	return fmt.Sprintf(
-		`<div class="msg-chat is-unsubscribe">`+
-			`<span class="ts">%s</span>`+
-			`<span class="txt">%s</span>`+
-			`</div>`, ts, text)
+func MessageMeet(ts, text string) []byte {
+	return renderTemplate("msg-chat.html",
+		map[string]any{"Type": "meet", "Ts": ts, "Text": text})
 }
 
-func MessageImageFrom(ts, from, bs64, title string) string {
-	var caption string
-	if title != "" {
-		caption = fmt.Sprintf(`<p class="p-2 text-[0.65rem] opacity-70 border-t border-white/5">%s</p>`, title)
-	}
-	return fmt.Sprintf(
-		`<div class="msg-chat is-in">`+
-			`<span class="ts">%s</span>`+
-			`<span class="name">%s:</span>`+
-			`<div class="txt">`+
-			`<div class="mt-2 rounded-lg border border-white/5 overflow-hidden bg-black/20 max-w-[280px]">`+
-			`<img src="data:image/jpeg;base64,%s" class="w-full h-auto block" />%s</div>`+
-			`</div></div>`, ts, from, bs64, caption)
-
+func MessageSubscribe(ts, text string) []byte {
+	return renderTemplate("msg-chat.html",
+		map[string]any{"Type": "subscribe", "Ts": ts, "Text": text})
 }
 
-func MessageImageTo(id, ts, from, bs64, title string) string {
-	return fmt.Sprintf(
-		`<div id="msg-%s" class="msg-chat is-out">`+
-			`<span class="ts">%s</span>`+
-			`<span class="name">[%s]</span>`+
-			`<div class="txt">`+
-			`<div class="mt-2 rounded-lg border border-white/5 overflow-hidden bg-black/20 max-w-[280px]">`+
-			`<img src="data:image/jpeg;base64,%s" class="w-full h-auto block" />%s</div>`+
+func MessageUnsubscribe(ts, text string) []byte {
+	return renderTemplate("msg-chat.html",
+		map[string]any{"Type": "unsubscribe", "Ts": ts, "Text": text})
+}
 
-			`<div class="ack-status"><i data-lucide="check"></i></div>`+
-			`</div>`, id, ts, from, bs64, title)
+func MessageImageFrom(ts, from, bs64, title string) []byte {
+	return renderTemplate("img-from.html",
+		map[string]any{"Ts": ts, "Name": from, "Bs64": bs64})
+}
+
+func MessageImageTo(id, ts, from, bs64, title string) []byte {
+	return renderTemplate("img-to.html",
+		map[string]any{"ID": id, "Ts": ts, "Name": from, "Bs64": bs64})
+}
+
+func MessageTech(ts, text string) []byte {
+	return renderTemplate("msg-log.html",
+		map[string]any{"Type": "tech", "Ts": ts, "Text": text})
+}
+
+func MessageError(ts, text string) []byte {
+	return renderTemplate("msg-log.html",
+		map[string]any{"Type": "error", "Ts": ts, "Text": text})
 }

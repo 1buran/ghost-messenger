@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"html"
+	"html/template"
 	"strings"
 	"time"
 
@@ -27,7 +28,7 @@ type Service struct {
 func (s Service) SendText(text, to string) {
 	safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
-	sse.NotifyAboutSend(msg.Id, s.from, safeText)
+	sse.NotifyAboutSend(msg.Id, s.from, template.HTML(safeText))
 	s.Send(msg, to)
 }
 

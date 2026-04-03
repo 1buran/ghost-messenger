@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/1buran/ghost-messenger/ghost/sse"
@@ -25,7 +24,9 @@ func Events(w http.ResponseWriter, r *http.Request) {
 		select {
 		case msg := <-sse.SSEMEssageBus:
 			// HTMX expects format "data: ..."
-			fmt.Fprint(w, msg.String())
+			if _, err := w.Write(msg.Bytes()); err != nil {
+				return // connection is closed
+			}
 			flusher.Flush()
 		case <-r.Context().Done():
 			return

@@ -3,6 +3,7 @@ package sdk
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"log"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
+	"github.com/1buran/ghost-messenger/ghost/htmlpart"
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
@@ -100,6 +102,7 @@ func (b *Bot) Help(msg *protocol.GhostMessage) {
 
 func (b *Bot) Meet(msg *protocol.GhostMessage) {
 	b.im.SendMeet(msg.SenderId, b.name)
+	b.SendManifest(msg.SenderId)
 }
 
 func (b *Bot) Subscribe(msg *protocol.GhostMessage) {
@@ -138,6 +141,20 @@ func (b *Bot) SendAck(to, msgID string) {
 	b.im.SendAck(to, msgID)
 }
 
+func (b *Bot) SendManifest(to string) {
+	var manifest bytes.Buffer
+	manifest.Grow(512)
+	manifest.WriteString("[COMMANDS]\n")
+	for _, cmd := range b.handlers.AllCommands() {
+		desc := b.handlers.Desc(cmd)
+		fmt.Fprintf(&manifest, "%s:%s\n", cmd, desc)
+	}
+	encoded := base64.StdEncoding.EncodeToString(manifest.Bytes())
+	msg := protocol.NewTextMessage(b.id, protocol.GhostMessage_SPEC, encoded)
+	b.im.Send(msg, to)
+	log.Printf("⧼Spec⧽ Sent (Base64) to %s", to)
+}
+
 func (b *Bot) OnMessage(msg *protocol.GhostMessage) {
 	log.Printf("recv message: %+v", msg)
 }
@@ -145,7 +162,7 @@ func (b *Bot) OnMessage(msg *protocol.GhostMessage) {
 func (b *Bot) listenSSEBus() {
 	go func() {
 		for msg := range sse.SSEMEssageBus {
-			log.Printf("⧼SSE⧽ %s", msg.String())
+			log.Printf("⧼SSE⧽ %s", msg.Bytes())
 		}
 	}()
 }
@@ -294,8 +311,8 @@ func (b *Bot) FetchNews(peerID string) {
 	log.Printf("⧼fetch news⧽ last read: %s", offset)
 
 	b.store.IterEvents(newsHTMLPrefix, offset, func(id []byte, data []byte) bool {
-		safeText := strings.ReplaceAll(string(data), "\n", "")
-		msg := protocol.NewTextMessage(b.id, protocol.GhostMessage_HTML, safeText)
+		safeText := htmlpart.ForceOneLine.ReplaceAll(data, []byte(""))
+		msg := protocol.NewTextMessage(b.id, protocol.GhostMessage_HTML, string(safeText)) // todo: considering use bytes for messages
 		if err := b.trackPush(msg.Id, string(id), peerID); err != nil {
 			log.Printf("⧼fetch news⧽ track push failed: %v", err)
 			return false

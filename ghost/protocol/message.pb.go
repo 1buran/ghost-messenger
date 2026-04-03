@@ -31,6 +31,7 @@ const (
 	GhostMessage_ACK         GhostMessage_Type = 4
 	GhostMessage_SUBSCRIBE   GhostMessage_Type = 5
 	GhostMessage_UNSUBSCRIBE GhostMessage_Type = 6
+	GhostMessage_SPEC        GhostMessage_Type = 7
 )
 
 // Enum value maps for GhostMessage_Type.
@@ -43,6 +44,7 @@ var (
 		4: "ACK",
 		5: "SUBSCRIBE",
 		6: "UNSUBSCRIBE",
+		7: "SPEC",
 	}
 	GhostMessage_Type_value = map[string]int32{
 		"TEXT":        0,
@@ -52,6 +54,7 @@ var (
 		"ACK":         4,
 		"SUBSCRIBE":   5,
 		"UNSUBSCRIBE": 6,
+		"SPEC":        7,
 	}
 )
 
@@ -170,14 +173,14 @@ var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\bprotocol\"\x8c\x02\n" +
+	"\rmessage.proto\x12\bprotocol\"\x96\x02\n" +
 	"\fGhostMessage\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x12\n" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12\x1c\n" +
 	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\x12\x12\n" +
-	"\x04blob\x18\x06 \x01(\fR\x04blob\"X\n" +
+	"\x04blob\x18\x06 \x01(\fR\x04blob\"b\n" +
 	"\x04Type\x12\b\n" +
 	"\x04TEXT\x10\x00\x12\b\n" +
 	"\x04MEET\x10\x01\x12\t\n" +
@@ -185,7 +188,8 @@ const file_message_proto_rawDesc = "" +
 	"\x04HTML\x10\x03\x12\a\n" +
 	"\x03ACK\x10\x04\x12\r\n" +
 	"\tSUBSCRIBE\x10\x05\x12\x0f\n" +
-	"\vUNSUBSCRIBE\x10\x06B2Z0github.com/1buran/ghost-messenger/ghost/protocolb\x06proto3"
+	"\vUNSUBSCRIBE\x10\x06\x12\b\n" +
+	"\x04SPEC\x10\aB2Z0github.com/1buran/ghost-messenger/ghost/protocolb\x06proto3"
 
 var (
 	file_message_proto_rawDescOnce sync.Once

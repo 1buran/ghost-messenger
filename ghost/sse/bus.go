@@ -1,8 +1,9 @@
 package sse
 
 import (
-	"fmt"
-	"strings"
+	"bytes"
+	"html/template"
+	"sync"
 	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/htmlpart"
@@ -24,6 +25,7 @@ const (
 	InfoMsg SSEMessageType = "Info"
 	SubsMsg SSEMessageType = "Subs"
 	UnsbMsg SSEMessageType = "Unsub"
+	SpecMsg SSEMessageType = "Spec"
 	AcknMsg SSEMessageType = "Ack" // Acknowledge, message sending confirmation indicator
 
 	RosterMsg SSEMessageType = "Roster"
@@ -31,88 +33,121 @@ const (
 
 type SSEMessage struct {
 	Type SSEMessageType
-	Text string
+	Text []byte
 	Time time.Time
 }
 
-func (m SSEMessage) String() (msg string) {
-	switch m.Type {
-	case RosterMsg, SendMsg, RecvMsg, AcknMsg, AlrtMsg, InfoMsg, MeetMsg:
-		msg = fmt.Sprintf("event: %s\ndata: %s\n\n", m.Type, m.Text)
-	default:
-		msg = fmt.Sprintf(
-			"event: %s\ndata: <div class='msg-%s px-2'><span class='msg-ts mr-2'>%s</span>%s</div>\n\n",
-			m.Type, strings.ToLower(string(m.Type)), m.Time.Format(time.TimeOnly), m.Text)
-	}
-	return
+var buffers = sync.Pool{
+	New: func() any {
+		b := new(bytes.Buffer)
+		b.Grow(1024)
+		return b
+	},
+}
+
+func (m SSEMessage) Bytes() []byte {
+	buf := buffers.Get().(*bytes.Buffer)
+	defer buffers.Put(buf)
+
+	buf.Reset()
+
+	buf.WriteString("event: ")
+	buf.WriteString(string(m.Type))
+	buf.WriteString("\ndata: ")
+
+	// send text (or html) as-is:
+	buf.Write(m.Text)
+
+	// marker of end SSE data packet:
+	buf.WriteString("\n\n")
+
+	// make copy to prevent mess of data cos we used sync.Pool
+	res := make([]byte, buf.Len())
+	copy(res, buf.Bytes())
+	return res
 }
 
 func NotifyAboutError(text string) {
-	SSEMEssageBus <- SSEMessage{Type: ErroMsg, Text: text, Time: time.Now()}
+	ts := time.Now()
+	txt := htmlpart.MessageError(ts.Format(time.TimeOnly), text)
+	SSEMEssageBus <- SSEMessage{Type: ErroMsg, Text: txt, Time: time.Now()}
 }
 
 func NotifyAboutTech(text string) {
-	SSEMEssageBus <- SSEMessage{Type: TechMsg, Text: text, Time: time.Now()}
+	ts := time.Now()
+	txt := htmlpart.MessageTech(ts.Format(time.TimeOnly), text)
+	SSEMEssageBus <- SSEMessage{Type: TechMsg, Text: txt, Time: time.Now()}
 }
 
-func NotifyAboutRecv(from, text string) {
+func NotifyAboutRecv(from string, text any) {
 	ts := time.Now()
-	text = htmlpart.MessageFrom(ts.Format(time.TimeOnly), from, text)
-	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: text, Time: time.Now()}
+	txt := htmlpart.MessageFrom(ts.Format(time.TimeOnly), from, text)
+	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
+}
+
+func NotifyAboutRecvHTML(from, text string) {
+	ts := time.Now()
+	text = Sanitize(text)
+	txt := htmlpart.MessageFrom(ts.Format(time.TimeOnly), from, template.HTML(text))
+	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
 }
 
 func NotifyAboutImage(from, bs64, title string) {
 	ts := time.Now()
-	text := htmlpart.MessageImageFrom(ts.Format(time.TimeOnly), from, bs64, title)
-	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: text, Time: time.Now()}
+	txt := htmlpart.MessageImageFrom(ts.Format(time.TimeOnly), from, bs64, title)
+	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
 }
 
 func NotifyAboutSendImage(msgID, from, bs64, title string) {
 	ts := time.Now()
-	text := htmlpart.MessageImageTo(msgID, ts.Format(time.TimeOnly), from, bs64, title)
-	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: text, Time: time.Now()}
+	txt := htmlpart.MessageImageTo(msgID, ts.Format(time.TimeOnly), from, bs64, title)
+	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
 }
 
-func NotifyAboutSend(msgID, from, text string) {
+func NotifyAboutSend(msgID, from string, text any) {
 	ts := time.Now()
-	text = htmlpart.MessageTo(msgID, ts.Format(time.TimeOnly), from, text)
-	SSEMEssageBus <- SSEMessage{Type: SendMsg, Text: text, Time: ts}
+	txt := htmlpart.MessageTo(msgID, ts.Format(time.TimeOnly), from, text)
+	SSEMEssageBus <- SSEMessage{Type: SendMsg, Text: txt, Time: ts}
 }
 
 func NotifyAboutMeet(text string) {
 	ts := time.Now()
-	text = htmlpart.MessageMeet(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: text, Time: time.Now()}
+	txt := htmlpart.MessageMeet(ts.Format(time.TimeOnly), text)
+	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: txt, Time: time.Now()}
 }
 
 func NotifyAboutSubscribe(text string) {
 	ts := time.Now()
-	text = htmlpart.MessageSubscribe(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: text, Time: time.Now()}
+	txt := htmlpart.MessageSubscribe(ts.Format(time.TimeOnly), text)
+	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: txt, Time: time.Now()}
 }
 
 func NotifyAboutUnsubscribe(text string) {
 	ts := time.Now()
-	text = htmlpart.MessageUnsubscribe(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: text, Time: time.Now()}
+	txt := htmlpart.MessageUnsubscribe(ts.Format(time.TimeOnly), text)
+	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: txt, Time: time.Now()}
 }
 
-func NotifyAboutContactsUpdate(text string) {
+func NotifyAboutContactsUpdate(text []byte) {
 	SSEMEssageBus <- SSEMessage{Type: RosterMsg, Text: text, Time: time.Now()}
 }
 
 func NotifyAboutAlert(text string) {
 	ts := time.Now()
-	text = htmlpart.MessageAlert(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: AlrtMsg, Text: text, Time: time.Now()}
+	txt := htmlpart.MessageAlert(ts.Format(time.TimeOnly), text)
+	SSEMEssageBus <- SSEMessage{Type: AlrtMsg, Text: txt, Time: time.Now()}
 }
 
 func NotifyAboutInfo(text string) {
 	ts := time.Now()
-	text = htmlpart.MessageInfo(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: InfoMsg, Text: text, Time: time.Now()}
+	txt := htmlpart.MessageInfo(ts.Format(time.TimeOnly), text)
+	SSEMEssageBus <- SSEMessage{Type: InfoMsg, Text: txt, Time: time.Now()}
 }
 
 func NotifyAboutAck(messageID string) {
-	SSEMEssageBus <- SSEMessage{Type: AcknMsg, Text: messageID, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: AcknMsg, Text: []byte(messageID), Time: time.Now()}
+}
+
+func NotifyAboutSpec(bs64 []byte) {
+	SSEMEssageBus <- SSEMessage{Type: SpecMsg, Text: bs64, Time: time.Now()}
 }

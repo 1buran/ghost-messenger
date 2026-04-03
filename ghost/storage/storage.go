@@ -13,6 +13,7 @@ const (
 	storageDir     = "badgerdb"
 	peerKeyPrefix  = "peer:"
 	roomsKeyPrefix = "rooms:"
+	specKeyPrefix  = "spec:"
 	aliasSuffix    = ":alias"
 	botSuffix      = ":bot"
 )
@@ -177,6 +178,16 @@ func (s Storage) LoadRooms() (rooms []string, err error) {
 		return nil, err
 	}
 	return
+}
+
+func (s Storage) UpdateSpec(id string, data []byte) error {
+	key := specKeyPrefix + id
+	return s.SaveData(key, data)
+}
+
+func (s Storage) LoadSpec(id string) ([]byte, error) {
+	key := specKeyPrefix + id
+	return s.LoadData(key)
 }
 
 func InitStore(basePath string) (*Storage, error) {

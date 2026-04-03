@@ -19,6 +19,8 @@ type Repository interface {
 	GenerateAliasKey(id string) string
 	SaveRoom(room string) error
 	DeleteRoom(room string) error
+	UpdateSpec(id string, bs64 []byte) error
+	LoadSpec(id string) ([]byte, error)
 }
 
 type Contact struct {
@@ -153,6 +155,20 @@ func (s *Service) ExitRoom(room string) {
 	if err := s.repo.DeleteRoom(room); err != nil {
 		fmt.Printf("GHOST: delete room error: %s", err)
 	}
+}
+
+func (s *Service) UpdateBotSpec(bot string, bs64 []byte) {
+	if err := s.repo.UpdateSpec(bot, bs64); err != nil {
+		fmt.Printf("GHOST: update spec error: %s", err)
+	}
+}
+
+func (s *Service) LoadBotSpec(bot string) (data []byte) {
+	var err error
+	if data, err = s.repo.LoadSpec(bot); err != nil {
+		return nil
+	}
+	return
 }
 
 func DefaultAlias(suffix string) string { return internal + suffix }

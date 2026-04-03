@@ -11,10 +11,7 @@ document.body.addEventListener("htmx:sseMessage", function (e) {
         setTimeout(() => {
           showSection("roster");
           // Remove glow after switch so it's fresh for next boot
-          setTimeout(
-            () => logsContainer.classList.remove("success-glow"),
-            1000,
-          );
+          setTimeout(() => logsContainer.classList.remove("success-glow"), 1000);
         }, 2000); // 2 seconds of glorious neon green text
       }, 500);
     }
@@ -46,24 +43,50 @@ document.body.addEventListener("htmx:sseMessage", function (e) {
       }
     }
   }
+
+  if (e.detail.type === "Spec") {
+    document.getElementById("tab-messages").dataset.spec = b64ToUtf8(e.detail.data);
+  }
 });
+
+function b64ToUtf8(bs64) {
+  try {
+    const binaryString = atob(bs64);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  } catch (err) {
+    console.error("❌ Failed to decode SPEC:", err);
+  }
+  return "";
+}
 
 // Go to chat with peer on click
 function selectPeer(id, alias) {
   document.getElementById("targetID").value = id;
-  document.getElementById("active-chat-name").innerText =
-    alias || id.substring(0, 8);
+  document.getElementById("active-chat-name").innerText = alias || id.substring(0, 8);
+
+  document.getElementById("tab-messages").dataset.spec = "";
+  document.getElementById("bot-commands-menu").classList.add("hidden");
 
   // Check peer status in roster
   const peerEl = document.getElementById("peer-" + id);
   const statusIconWrap = document.getElementById("chat-status-icon");
+  const msgTab = document.getElementById("tab-messages");
+
+  msgTab.dataset.spec = "";
+
+  if (peerEl && peerEl.dataset.spec) {
+    msgTab.dataset.spec = b64ToUtf8(peerEl.dataset.spec);
+  }
 
   if (peerEl && peerEl.classList.contains("online")) {
     statusIconWrap.innerHTML = '<i data-lucide="link" class="w-4 h-4"></i>';
     statusIconWrap.className = "text-green-500 animate-pulse";
   } else {
-    statusIconWrap.innerHTML =
-      '<i data-lucide="link-2-off" class="w-4 h-4"></i>';
+    statusIconWrap.innerHTML = '<i data-lucide="link-2-off" class="w-4 h-4"></i>';
     statusIconWrap.className = "text-red-600";
   }
 
