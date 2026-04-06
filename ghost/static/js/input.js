@@ -10,21 +10,31 @@ document.addEventListener("DOMContentLoaded", () => {
 
     tx.addEventListener("input", (e) => {
       const val = e.target.value;
+      const messagesTab = document.getElementById("tab-messages");
+
+      if (messagesTab.dataset.isBot !== "true") {
+        if (menu) menu.classList.add("hidden");
+        return;
+      }
 
       if (val.startsWith("/")) {
-        const messagesTab = document.getElementById("tab-messages");
         const spec = messagesTab ? messagesTab.dataset.spec : "";
 
-        if (!spec || !spec.includes("[COMMANDS]")) {
-          return;
+        // Собираем все доступные строки
+        let allLines = [];
+
+        if (spec && spec.includes("[COMMANDS]")) {
+          allLines = spec
+            .split("[COMMANDS]")[1]
+            .split("\n")
+            .map((l) => l.trim())
+            .filter((l) => l.includes(":") && l.startsWith("/"));
+        } else {
+          // default spec is one cmd /start which means "start the bot"
+          allLines = ["/start::Start bot and get commands"];
         }
 
-        const lines = spec
-          .split("\n")
-          .map((l) => l.trim())
-          .filter((l) => l.includes(":") && l.startsWith("/"));
-
-        const filtered = lines.filter((l) => l.toLowerCase().startsWith(val.toLowerCase()));
+        const filtered = allLines.filter((l) => l.toLowerCase().startsWith(val.toLowerCase()));
 
         if (filtered.length > 0) {
           renderCommands(filtered, list, tx, menu);
@@ -42,18 +52,28 @@ document.addEventListener("DOMContentLoaded", () => {
 function renderCommands(lines, container, input, menu) {
   container.innerHTML = "";
   lines.forEach((line) => {
-    const [cmd, desc] = line.split(":");
+    const [cmd, arg, desc] = line.split(":");
     const row = document.createElement("div");
-    row.className = "px-4 py-2 text-[0.75rem] hover:bg-ghost-purple/30 cursor-pointer flex justify-between items-center border-b border-white/5 last:border-0 transition-colors";
+    row.className = "command-item px-4 py-2 text-[0.75rem] hover:bg-ghost-purple/30 cursor-pointer flex justify-between items-center border-b border-white/5 last:border-0 transition-colors";
+    const displayDesc = arg ? `<span class="text-ghost-rust mr-1">[${arg}]</span>${desc}` : desc;
+
     row.innerHTML = `
       <span class="text-ghost-neon font-bold">${cmd}</span>
-      <span class="text-white/40 italic text-[0.65rem] ml-4">${desc}</span>
+      <span class="text-white/40 italic text-[0.65rem] ml-4">${displayDesc}</span>
     `;
 
-    row.onclick = () => {
-      input.value = cmd + " ";
+    row.onclick = (e) => {
+      e.preventDefault();
       menu.classList.add("hidden");
-      input.focus();
+
+      if (arg === "") {
+        input.value = cmd;
+        input.form.requestSubmit();
+      } else {
+        input.value = cmd + " ";
+        input.focus();
+        input.placeholder = "Enter " + arg + "...";
+      }
     };
     container.appendChild(row);
   });
@@ -145,4 +165,21 @@ async function handleFileSelect(input) {
   } catch (err) {
     console.error("Upload failed", err);
   }
+}
+
+function toggleBotMenu() {
+  const tx = document.getElementById("msgText");
+  const menu = document.getElementById("bot-commands-menu");
+
+  if (!menu.classList.contains("hidden")) {
+    menu.classList.add("hidden");
+    return;
+  }
+
+  if (!tx.value.startsWith("/")) {
+    tx.value = "/";
+  }
+
+  tx.focus();
+  tx.dispatchEvent(new Event("input"));
 }

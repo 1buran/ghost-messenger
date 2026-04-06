@@ -46,8 +46,8 @@ func NewEchoBot() *EchoBot {
 	echo := &EchoBot{
 		Bot: *sdk.NewBot("Echo", storagePath),
 	}
-	echo.SetCommand("/ping", "ping bot", echo.Pong)
-	echo.SetCommand("/html", "test html message", echo.TestHtml)
+	echo.SetCommand("/ping", "ping bot", "", echo.Pong)
+	echo.SetCommand("/html", "test html message", "", echo.TestHtml)
 	echo.SetReply(protocol.GhostMessage_TEXT, echo.Echo)
 	return echo
 }

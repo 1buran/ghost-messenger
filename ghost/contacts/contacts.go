@@ -21,6 +21,7 @@ type Repository interface {
 	DeleteRoom(room string) error
 	UpdateSpec(id string, bs64 []byte) error
 	LoadSpec(id string) ([]byte, error)
+	DeleteSpec(id string) error
 }
 
 type Contact struct {
@@ -160,6 +161,12 @@ func (s *Service) ExitRoom(room string) {
 func (s *Service) UpdateBotSpec(bot string, bs64 []byte) {
 	if err := s.repo.UpdateSpec(bot, bs64); err != nil {
 		fmt.Printf("GHOST: update spec error: %s", err)
+	}
+}
+
+func (s *Service) DeleteBotSpec(bot string) {
+	if err := s.repo.DeleteSpec(bot); err != nil {
+		fmt.Printf("GHOST: delete spec error: %s", err)
 	}
 }
 

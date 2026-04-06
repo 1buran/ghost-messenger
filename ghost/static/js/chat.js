@@ -75,11 +75,20 @@ function selectPeer(id, alias) {
   const peerEl = document.getElementById("peer-" + id);
   const statusIconWrap = document.getElementById("chat-status-icon");
   const msgTab = document.getElementById("tab-messages");
+  const btnMenu = document.getElementById("btn-bot-menu");
+  const isBot = peerEl && peerEl.classList.contains("is-bot");
 
+  msgTab.dataset.isBot = isBot ? "true" : "false";
   msgTab.dataset.spec = "";
 
   if (peerEl && peerEl.dataset.spec) {
     msgTab.dataset.spec = b64ToUtf8(peerEl.dataset.spec);
+  }
+
+  if (isBot) {
+    btnMenu.classList.remove("hidden"); // Показываем кнопку [/]
+  } else {
+    btnMenu.classList.add("hidden");
   }
 
   if (peerEl && peerEl.classList.contains("online")) {

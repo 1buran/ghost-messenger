@@ -75,6 +75,7 @@ func GhostMessageStreamHandler(roster *contacts.Service, im chat.Service) func(s
 		case protocol.GhostMessage_UNSUBSCRIBE:
 			if IsRoomName(msg.Text) {
 				roster.ExitRoom(msg.Text)
+				roster.DeleteBotSpec(msg.SenderId)
 				im.SendAck(msg.SenderId, msg.Id)
 				sse.NotifyAboutUnsubscribe(fmt.Sprintf("you are unsubscribed from %s", msg.Text))
 			}

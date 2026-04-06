@@ -190,6 +190,11 @@ func (s Storage) LoadSpec(id string) ([]byte, error) {
 	return s.LoadData(key)
 }
 
+func (s Storage) DeleteSpec(id string) error {
+	key := specKeyPrefix + id
+	return s.DeleteData(key)
+}
+
 func InitStore(basePath string) (*Storage, error) {
 	opts := badger.DefaultOptions(filepath.Join(basePath, storageDir)).
 		WithLogger(nil) // disable flood of log messages

@@ -69,10 +69,10 @@ func NewBot(name, storagePath string) *Bot {
 
 	// basic functional:
 	handlers := NewHandlers()
-	handlers.Set("/meet", "update bot name in roster", b.Meet)
-	handlers.Set("/subscribe", "subscribe on news", b.Subscribe)
-	handlers.Set("/unsubscribe", "unsubscribe from newsletter", b.Unsubscribe)
-	handlers.Set("/help", "list of commands", b.Help)
+	handlers.Set("/update", "update bot spec", "", b.Meet)
+	handlers.Set("/subscribe", "subscribe on news", "", b.Subscribe)
+	handlers.Set("/unsubscribe", "unsubscribe from newsletter", "", b.Unsubscribe)
+	handlers.Set("/help", "list of commands", "", b.Help)
 	handlers.SetReplyOn(protocol.GhostMessage_TEXT, b.OnMessage)
 	handlers.SetReplyOn(protocol.GhostMessage_ACK, b.OnAck)
 	b.handlers = handlers
@@ -80,8 +80,8 @@ func NewBot(name, storagePath string) *Bot {
 	return b
 }
 
-func (b *Bot) SetCommand(cmd, desc string, action Action) {
-	b.handlers.Set(cmd, desc, action)
+func (b *Bot) SetCommand(cmd, desc, arg string, action Action) {
+	b.handlers.Set(cmd, desc, arg, action)
 	b.known = b.handlers.Regex()
 }
 
@@ -92,11 +92,10 @@ func (b *Bot) SetReply(typ protocol.GhostMessage_Type, action Action) {
 func (b *Bot) Help(msg *protocol.GhostMessage) {
 	var buf strings.Builder
 	buf.Grow(512)
-	fmt.Fprintf(&buf, "Hello! I am %s Bot!\nAvailable commands:\n", b.name)
-	for _, cmd := range b.handlers.AllCommands() {
-		desc := b.handlers.Desc(cmd)
-		fmt.Fprintf(&buf, "- %s %s\n", cmd, desc)
-	}
+
+	Templates.ExecuteTemplate(&buf, "help.txt",
+		map[string]any{"Name": b.name, "Commands": b.handlersTemplateContext()})
+
 	b.im.SendText(buf.String(), msg.SenderId)
 }
 
@@ -141,14 +140,23 @@ func (b *Bot) SendAck(to, msgID string) {
 	b.im.SendAck(to, msgID)
 }
 
+func (b *Bot) handlersTemplateContext() []map[string]string {
+	all := b.handlers.AllCommands()
+	info := make([]map[string]string, 0, len(all))
+	for _, cmd := range all {
+		info = append(info,
+			map[string]string{"Cmd": cmd, "Arg": b.handlers.Arg(cmd),
+				"Desc": b.handlers.Desc(cmd)})
+	}
+	return info
+}
+
 func (b *Bot) SendManifest(to string) {
 	var manifest bytes.Buffer
 	manifest.Grow(512)
-	manifest.WriteString("[COMMANDS]\n")
-	for _, cmd := range b.handlers.AllCommands() {
-		desc := b.handlers.Desc(cmd)
-		fmt.Fprintf(&manifest, "%s:%s\n", cmd, desc)
-	}
+
+	Templates.ExecuteTemplate(&manifest, "commands.txt", b.handlersTemplateContext())
+
 	encoded := base64.StdEncoding.EncodeToString(manifest.Bytes())
 	msg := protocol.NewTextMessage(b.id, protocol.GhostMessage_SPEC, encoded)
 	b.im.Send(msg, to)
@@ -177,6 +185,15 @@ func (b *Bot) handleStream(s network.Stream) {
 	}
 
 	if msg.Type == protocol.GhostMessage_TEXT {
+		// check start bot command,
+		// that command not in list of handlers cos this is oneshot cmd,
+		// it renedered in menu on frontend only when the client doesnt have spec
+		// or the spec is empty.
+		if msg.Text == "/start" {
+			b.Meet(msg)
+		}
+
+		// check for known commands:
 		cmd := b.handlers.Get(b.known.FindString(msg.Text))
 		if cmd != nil {
 			cmd(msg)
@@ -184,6 +201,7 @@ func (b *Bot) handleStream(s network.Stream) {
 		}
 	}
 
+	// handle other type of messages:
 	replyOn := b.handlers.GetReplyFor(msg.Type)
 	if replyOn != nil {
 		replyOn(msg)

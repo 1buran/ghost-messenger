@@ -13,6 +13,7 @@ import (
 type Action func(msg *protocol.GhostMessage)
 
 type Handlers struct {
+	arg map[string]string // cmd args
 	cmd map[string]Action
 	des map[string]string // cmd description
 	msg map[protocol.GhostMessage_Type]Action
@@ -21,6 +22,7 @@ type Handlers struct {
 
 func NewHandlers() *Handlers {
 	return &Handlers{
+		arg: make(map[string]string),
 		cmd: make(map[string]Action),
 		des: make(map[string]string),
 		msg: make(map[protocol.GhostMessage_Type]Action),
@@ -34,10 +36,11 @@ func (h *Handlers) SetReplyOn(typ protocol.GhostMessage_Type, action Action) {
 	h.msg[typ] = action
 }
 
-func (h *Handlers) Set(cmd, desc string, action Action) {
+func (h *Handlers) Set(cmd, desc, arg string, action Action) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	h.arg[cmd] = arg
 	h.cmd[cmd] = action
 	h.des[cmd] = desc
 }
@@ -61,6 +64,13 @@ func (h *Handlers) Desc(cmd string) string {
 	defer h.mu.RUnlock()
 
 	return h.des[cmd]
+}
+
+func (h *Handlers) Arg(cmd string) string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	return h.arg[cmd]
 }
 
 func (h *Handlers) GetReplyFor(typ protocol.GhostMessage_Type) Action {
