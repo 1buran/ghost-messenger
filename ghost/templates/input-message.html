@@ -22,19 +22,7 @@
     </div>
   </div>
 
-  <form
-    id="chat-form"
-    x-ref="chatForm"
-    hx-post="/send"
-    hx-swap="none"
-    @submit.prevent="if (msgText.trim().length === 0) return;
-        const tx = $refs.textarea;
-        htmx.trigger($el, 'confirmed');
-        msgText = '';
-        tx.style.height = '44px';
-        tx.focus();"
-    hx-trigger="confirmed"
-  >
+  <form id="chat-form" x-ref="chatForm" hx-post="/send" hx-swap="none" @submit.prevent="submitMessage()" hx-trigger="confirmed">
     <input type="hidden" name="targetID" :value="peer.id" />
 
     <div class="relative flex items-end bg-white/5">
@@ -65,7 +53,7 @@
       ></textarea>
 
       <button type="submit" class="p-2.5 mr-0.5 text-purple-500/60 hover:text-ghost-neon active:scale-90 transition-all cursor-pointer">
-        <i data-lucide="send" class="w-6 h-6"></i>
+        <i :data-lucide="sendIcon" class="w-6 h-6"></i>
       </button>
     </div>
   </form>

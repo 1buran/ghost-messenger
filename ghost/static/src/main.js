@@ -3,13 +3,14 @@ import htmx from "htmx.org";
 import "htmx-ext-sse";
 import "htmx-ext-response-targets";
 import Alpine from "alpinejs";
-import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, Link2Off, Check, Bot, Link, Command } from "lucide";
+import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, Link2Off, Check, Bot, Link, CodeXml, Menu } from "lucide";
 
 const icons = {
   Paperclip,
   Send,
+  Menu,
   Ghost,
-  Command,
+  CodeXml,
   MessageSquare,
   Terminal,
   Settings,
@@ -33,6 +34,7 @@ Alpine.directive("autoscroll", autoscroll);
 
 document.addEventListener("alpine:init", () => {
   Alpine.data("ghost", () => ({
+    version: __APP_VERSION__,
     section: "logs", // start screen
     isGlow: false,
 
@@ -46,6 +48,69 @@ document.addEventListener("alpine:init", () => {
 
     msgText: "",
     showCommands: false,
+
+    get currentAction() {
+      if (this.msgText.length > 0) {
+        if (this.peer.isBot && this.msgText.startsWith("/")) return "COMMANDS";
+        return "SEND";
+      }
+      return this.peer.isBot ? "MENU" : "IDLE";
+    },
+
+    get sendIcon() {
+      const icons = {
+        COMMANDS: "code-xml",
+        SEND: "send",
+        MENU: "menu",
+        IDLE: "send",
+      };
+      return icons[this.currentAction];
+    },
+
+    submitMessage() {
+      const action = this.currentAction;
+      const tx = this.$refs.textarea;
+      // console.log("Action triggered:", action);
+
+      switch (action) {
+        case "MENU":
+          this.msgText = "/";
+          this.showCommands = true;
+          this.$nextTick(() => {
+            tx.focus();
+            tx.setSelectionRange(1, 1);
+          });
+          break;
+
+        case "COMMANDS":
+        case "SEND":
+          tx.focus();
+          this.executeSend();
+          break;
+
+        case "IDLE":
+          this.$refs.textarea.focus();
+          break;
+        default:
+          tx.focus();
+      }
+    },
+
+    executeSend() {
+      const tx = this.$refs.textarea;
+      this.showCommands = false;
+
+      window.htmx.trigger(this.$refs.chatForm, "confirmed");
+
+      this.msgText = "";
+
+      this.$nextTick(() => {
+        if (tx) {
+          tx.style.height = "44px";
+          tx.focus();
+        }
+      });
+    },
 
     get filteredCommands() {
       if (!this.peer.isBot) return [];
@@ -180,6 +245,9 @@ document.addEventListener("alpine:init", () => {
     },
 
     init() {
+      this.$watch("sendIcon", () => {
+        this.$nextTick(() => window.refreshIcons());
+      });
       // Fix for Android keyboard: scroll to bottom when viewport changes
       if (window.visualViewport) {
         window.visualViewport.addEventListener("resize", () => {
