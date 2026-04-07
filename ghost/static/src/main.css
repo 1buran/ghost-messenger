@@ -174,12 +174,12 @@
     height: 0.75rem; /* h-3 */
     vertical-align: middle;
   }
+}
 
-  &.active {
-    @apply opacity-100 text-ghost-neon;
-    color: var(--color-ghost-neon);
-    filter: drop-shadow(0 0 2px var(--color-ghost-neon));
-  }
+.msg-chat.ack > .ack-status {
+  @apply opacity-100 text-ghost-neon;
+  color: var(--color-ghost-neon);
+  filter: drop-shadow(0 0 2px var(--color-ghost-neon));
 }
 
 .peer-id-box {

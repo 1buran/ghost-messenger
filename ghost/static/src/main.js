@@ -268,23 +268,12 @@ document.addEventListener("alpine:init", () => {
 Alpine.start();
 
 document.addEventListener("DOMContentLoaded", () => window.refreshIcons());
-document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons()); // or afterSwap?
+document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
+document.body.addEventListener("htmx:afterSwap", () => window.refreshIcons());
 
 document.body.addEventListener("htmx:sseMessage", (e) => {
-  if (["Out", "Roster"].includes(e.detail.type)) {
-    requestAnimationFrame(() => window.refreshIcons());
-  }
-
   if (e.detail.type === "Ack") {
-    const msgId = e.detail.data;
-    const msgEl = document.getElementById("msg-" + msgId);
-
-    if (msgEl) {
-      const ackBox = msgEl.querySelector(".ack-status");
-      if (ackBox) {
-        ackBox.classList.add("active");
-        window.refreshIcons();
-      }
-    }
+    const msgEl = document.getElementById("msg-" + e.detail.data);
+    if (msgEl) msgEl.classList.add("ack");
   }
 });
