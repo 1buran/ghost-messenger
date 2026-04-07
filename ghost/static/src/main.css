@@ -106,41 +106,27 @@
   --chat-color: var(--color-purple-300);
 }
 
-/* Сообщения типа MEET (представление) */
 .is-meet {
   --chat-color: oklch(75% 0.15 75);
   @apply italic border-l-2;
   border-color: var(--chat-color);
-  background: linear-gradient(
-    to right,
-    color-mix(in oklab, var(--chat-color) 10%, transparent),
-    transparent
-  );
+  background: linear-gradient(to right, color-mix(in oklab, var(--chat-color) 10%, transparent), transparent);
 }
 
 .is-subscribe {
   --chat-color: oklch(70% 0.2 150);
   @apply border-l-2;
   border-color: var(--chat-color);
-  background: linear-gradient(
-    to right,
-    color-mix(in oklab, var(--chat-color) 10%, transparent),
-    transparent
-  );
+  background: linear-gradient(to right, color-mix(in oklab, var(--chat-color) 10%, transparent), transparent);
 }
 
 .is-unsubscribe {
   --chat-color: oklch(65% 0.15 30);
   @apply border-l-2;
   border-color: var(--chat-color);
-  background: linear-gradient(
-    to right,
-    color-mix(in oklab, var(--chat-color) 10%, transparent),
-    transparent
-  );
+  background: linear-gradient(to right, color-mix(in oklab, var(--chat-color) 10%, transparent), transparent);
 }
 
-/* Общий фикс для этих типов: отступ текста от бордера */
 .is-meet,
 .is-subscribe,
 .is-unsubscribe {
@@ -252,36 +238,10 @@
   word-break: break-word; /* Breaks long strings like PeerIDs */
   overflow-x: hidden; /* Guaranteed no horizontal scroll */
 
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.2) 0%,
-    rgba(0, 0, 0, 0.5) 15%,
-    black 40%,
-    black 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.2) 0%,
-    rgba(0, 0, 0, 0.5) 15%,
-    black 40%,
-    black 100%
-  );
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.5) 15%, black 40%, black 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.5) 15%, black 40%, black 100%);
   mask-repeat: no-repeat;
   mask-size: 100% 100%;
-}
-
-#section-logs::-webkit-scrollbar {
-  width: 4px; /* a tin pipe */
-}
-
-#section-logs::-webkit-scrollbar-track {
-  background: rgba(13, 2, 33, 0.5); /* scroll dark background */
-}
-
-#section-logs::-webkit-scrollbar-thumb {
-  background: #bc13fe; /* scroll color */
-  border-radius: 10px;
-  box-shadow: 0 0 5px #bc13fe; /* neon */
 }
 
 #global-logs {
@@ -328,43 +288,61 @@
   }
 }
 
-#tab-messages,
-#peer-list,
-#msgText {
-  /* Firefox */
-  scrollbar-width: thin;
-  scrollbar-color: #bc13fe rgba(13, 2, 33, 0.5);
-
-  /* Webkit (Chrome, Safari, Android WebView) */
-  &::-webkit-scrollbar {
-    width: 4px;
-  }
-
-  &::-webkit-scrollbar-track {
-    background: rgba(13, 2, 33, 0.5);
-  }
-
-  &::-webkit-scrollbar-thumb {
-    background: #bc13fe;
-    border-radius: 10px;
-    box-shadow: 0 0 5px #bc13fe;
-
-    &:hover {
-      background: #00ffcc;
-      box-shadow: 0 0 10px #00ffcc;
-    }
-  }
-}
-
 #tab-messages {
   word-break: break-word;
   overflow-x: hidden;
 }
 
+#chat-messages {
+  word-break: break-word;
+  overflow-x: hidden;
+  padding-right: 4px;
+}
+
+#chat-messages,
+#peer-list,
+#msgText,
+#section-logs {
+  /* Firefox */
+  scrollbar-width: thin;
+  scrollbar-color: #bc13fe rgba(13, 2, 33, 0.3);
+
+  /* Webkit (Chrome, Safari, Android WebView) */
+  &::-webkit-scrollbar {
+    width: 2px;
+  }
+
+  &::-webkit-scrollbar-button {
+    width: 0;
+    height: 0;
+    display: none;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: rgba(13, 2, 33, 0.3);
+    border-radius: 10px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: #bc13fe;
+    border-radius: 10px;
+    box-shadow: 0 0 4px #bc13fe;
+
+    &:hover {
+      background: var(--color-ghost-neon);
+      box-shadow: 0 0 8px var(--color-ghost-neon);
+    }
+  }
+}
+
 #msgText {
   @apply pr-2;
+  scrollbar-gutter: stable;
+  padding-right: 0.5rem;
+}
 
-  &::-webkit-scrollbar {
-    width: 3px; /* extra thin for input */
-  }
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }

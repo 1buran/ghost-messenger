@@ -44,9 +44,9 @@ fi
 
 ### build-css
 
-Build css
+Build css/js
 ```
-tailwindcss -i ./ghost/static/src.css -o ./ghost/static/dist.css
+npm run build
 ```
 
 

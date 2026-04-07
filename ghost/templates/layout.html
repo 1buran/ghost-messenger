@@ -1,117 +1,71 @@
 {{define "layout"}}
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     {{template "head" .}}
   </head>
   <body
     hx-ext="sse, response-targets"
     sse-connect="/events"
-    class="bg-[#0d0221] text-[#bc13fe] flex w-full h-full overflow-hidden"
+    x-data="ghost"
+    x-cloak
+    @htmx:sse-message="
+            if ($event.detail.data.includes('[READY]')) triggerWelcomeGlow();
+            if ($event.detail.type === 'Spec') updateSpec($event.detail.data);
+    "
+    class="flex w-full h-full overflow-hidden bg-[#0d0221] text-[#bc13fe]"
   >
-    <!-- SIDEBAR: flex-none is correct, but let's ensure height -->
-    <aside
-      class="w-14 flex-none h-full flex flex-col items-center py-6 gap-6 bg-black/10 z-50 shadow-[4px_0_15px_rgba(0,0,0,0.5)]"
-    >
-      <div class="text-cyan-400/50 animate-pulse">
-        <i data-lucide="ghost" class="w-5"></i>
-      </div>
-      <nav id="sidebar-nav" class="flex flex-col gap-8">
-        <button
-          id="nav-roster"
-          onclick="
-            setActive(this);
-            showSection('roster');
-          "
-          class="nav-btn opacity-40 hover:opacity-100 transition-all cursor-pointer"
-        >
+    <!-- SIDEBAR -->
+    <aside class="w-14 flex-none h-full flex flex-col items-center py-6 gap-6 bg-black/10 z-50 shadow-[4px_0_15px_rgba(0,0,0,0.5)]">
+      <div class="text-cyan-400/50 animate-pulse"><i data-lucide="ghost" class="w-5"></i></div>
+      <nav class="flex flex-col gap-8">
+        <button id="nav-roster" @click="section = 'roster'" :class="(section == 'roster' || section == 'chat') ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer">
           <i data-lucide="message-square"></i>
         </button>
-
-        <button
-          id="nav-logs"
-          onclick="
-            setActive(this);
-            showSection('logs');
-          "
-          class="nav-btn active opacity-40 hover:opacity-100 transition-all cursor-pointer"
-        >
+        <button id="nav-logs" @click="section = 'logs'" :class="section == 'logs' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer">
           <i data-lucide="terminal"></i>
         </button>
-
-        <button
-          id="nav-settings"
-          onclick="
-            setActive(this);
-            showSection('settings');
-          "
-          class="nav-btn opacity-40 hover:opacity-100 transition-all cursor-pointer"
-        >
+        <button id="nav-settings" @click="section = 'settings'" :class="section == 'settings' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer">
           <i data-lucide="settings"></i>
         </button>
       </nav>
     </aside>
 
     <!-- MAIN CONTENT -->
-    <main
-      id="main-content"
-      class="flex flex-grow min-w-0 h-full relative bg-black/5"
-    >
-      <!-- Roster Section (default) -->
-      <div
-        id="section-roster"
-        class="hidden flex flex-grow flex-col h-full w-full p-2 overflow-y-auto"
-      >
-        {{template "header" .}} {{template "roster" .}}
-      </div>
+    <main id="main-content" class="flex flex-grow min-w-0 h-full relative bg-black/5">
+      <!-- Roster Section -->
+      <div x-show="section === 'roster'" class="flex flex-grow flex-col h-full w-full p-2 overflow-y-auto">{{template "header" .}} {{template "roster" .}}</div>
 
-      <!-- Chat Section (hidden until peer chosen) -->
-      <div
-        id="section-chat"
-        class="hidden flex-col flex-grow h-full w-full overflow-hidden"
-      >
-        <div
-          class="p-4 border-b border-purple-900 flex justify-between items-center bg-black/20"
-        >
-          <button
-            onclick="showSection('roster')"
-            class="text-xs uppercase opacity-50 flex items-center gap-2 hover:text-cyan-400 transition-colors"
-          >
-            <i data-lucide="chevron-left" class="w-4"></i> Back
+      <!-- Chat Section -->
+      <div x-show="section === 'chat'" class="flex flex-col flex-grow h-full w-full overflow-hidden">
+        <div class="p-4 border-b border-purple-900 flex justify-between items-center bg-black/20">
+          <button @click="section = 'roster'" class="text-xs uppercase opacity-50 flex items-center gap-2 hover:text-cyan-400 transition-colors">
+            <i data-lucide="chevron-left" class="w-4"></i>
+            Back
           </button>
 
           <div class="flex items-center gap-3">
-            <!-- Online/Offline indicator -->
-            <div id="chat-status-icon" class="text-red-600">
-              <i data-lucide="link-2-off" class="w-4 h-4"></i>
+            <div :class="peer.isOnline ? 'text-green-500 animate-pulse' : 'text-red-600'">
+              <i :data-lucide="peer.isOnline ? 'link' : 'link-2-off'" class="w-4 h-4"></i>
             </div>
-            <div
-              id="active-chat-name"
-              class="text-cyan-400 font-bold uppercase tracking-widest text-sm"
-            >
-              Select Signal
-            </div>
+            <div x-text="peer.name" class="text-cyan-400 font-bold uppercase tracking-widest text-sm"></div>
           </div>
           <div class="w-8"></div>
-          <!-- Placeholder for symmetry  -->
         </div>
-        {{template "chat" .}} {{template "input-message" .}}
+
+        <div id="tab-messages" :data-spec="peer.spec" class="flex-grow overflow-y-auto">{{template "chat" .}}</div>
+        {{template "input-message" .}}
       </div>
 
-      <!-- Log Section (hidden) -->
-      <div id="section-logs">
-        <h2
-          class="text-red-500 uppercase mb-4 tracking-widest flex items-center gap-2"
-        >
-          <i data-lucide="terminal" class="w-4"></i> System_Console
+      <!-- Log Section -->
+      <div id="section-logs" x-show="section === 'logs'" x-autoscroll class="flex flex-grow flex-col h-full w-full p-2 overflow-y-auto">
+        <h2 class="text-red-500 uppercase mb-4 tracking-widest flex items-center gap-2">
+          <i data-lucide="terminal" class="w-4"></i>
+          System_Console
         </h2>
-        <div sse-swap="Error,Tech" hx-swap="beforeend" id="global-logs"></div>
+        <div id="global-logs" sse-swap="Error,Tech" hx-swap="beforeend" :class="isGlow ? 'success-glow' : ''"></div>
       </div>
     </main>
-    <script src="/static/js/app.js"></script>
-    <script src="/static/js/ui.js"></script>
-    <script src="/static/js/chat.js"></script>
-    <script src="/static/js/input.js"></script>
   </body>
 </html>
 {{end}}

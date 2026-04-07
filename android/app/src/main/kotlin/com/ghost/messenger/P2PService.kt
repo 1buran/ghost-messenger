@@ -27,7 +27,7 @@ class P2PService : Service() {
         // 2. Create a notification:
         val notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("GHOST P2P")
-            .setContentText("Связь с сетью активна...")
+            .setContentText("Link established")
             .setSmallIcon(android.R.drawable.ic_menu_share)
             .build()
 
