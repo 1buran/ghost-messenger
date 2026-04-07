@@ -28,6 +28,8 @@ import (
 var (
 	servicePort int
 	once        sync.Once
+
+	Version = "v0.0.1" // will be changed by go build with ldflags
 )
 
 //go:embed static/*
@@ -70,6 +72,8 @@ func logError(prefix string, err error) {
 func startListening(storagePath string) {
 	sse.NotifyAboutTech("⡫ ⟨SYSTEM⟩ Boot...")
 	sse.NotifyAboutTech("⢷ Protocol " + protocol.StreamID)
+	sse.NotifyAboutTech("⡻ Version " + Version)
+
 	tz, _ := time.Now().Zone()
 	sse.NotifyAboutTech("⢤ Local timezone: " + tz)
 

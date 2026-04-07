@@ -34,7 +34,6 @@ Alpine.directive("autoscroll", autoscroll);
 
 document.addEventListener("alpine:init", () => {
   Alpine.data("ghost", () => ({
-    version: __APP_VERSION__,
     section: "logs", // start screen
     isGlow: false,
 

@@ -3,9 +3,6 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [tailwindcss()],
-  define: {
-    __APP_VERSION__: JSON.stringify(new Date().toISOString().replace(/[-T:]/g, "").split(".")[0]),
-  },
   build: {
     outDir: "ghost/static/dist",
     lib: {
