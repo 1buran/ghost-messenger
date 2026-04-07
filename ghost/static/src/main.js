@@ -287,12 +287,4 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
       }
     }
   }
-
-  if (e.detail.type === "Roster") {
-    const match = e.detail.data.match(/id="([^"]+)"/);
-    if (match && match[1]) {
-      const existing = document.getElementById(match[1]);
-      if (existing) existing.remove();
-    }
-  }
 });
