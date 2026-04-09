@@ -194,7 +194,7 @@ document.addEventListener("alpine:init", () => {
       const targetInput = document.getElementById("targetID");
       if (targetInput) targetInput.value = id;
 
-      this.section = "chat";
+      if (this.section != "chat") this.section = "chat";
     },
 
     b64ToUtf8(bs64) {

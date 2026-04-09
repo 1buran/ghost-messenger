@@ -89,7 +89,7 @@
 
   & .name {
     color: color-mix(in oklab, var(--chat-color) 90%, white);
-    @apply mr-2 flex-none;
+    @apply mr-2 flex-none cursor-pointer;
   }
 
   & .txt {

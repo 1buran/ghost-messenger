@@ -25,17 +25,17 @@ type Service struct {
 	from, fromID string // peer alias and id
 }
 
-func (s Service) SendText(text, to string) {
+func (s Service) SendText(text, to, peer, name string) {
 	safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
-	sse.NotifyAboutSend(msg.Id, s.from, template.HTML(safeText))
+	sse.NotifyAboutSend(msg.Id, name, template.HTML(safeText), peer)
 	s.Send(msg, to)
 }
 
-func (s Service) SendRawHTML(html, to string) {
+func (s Service) SendRawHTML(html, to, peer, name string) {
 	safeText := strings.ReplaceAll(html, "\n", "")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_HTML, safeText)
-	sse.NotifyAboutSend(msg.Id, s.from, safeText)
+	sse.NotifyAboutSend(msg.Id, name, safeText, peer)
 	s.Send(msg, to)
 }
 
@@ -44,10 +44,10 @@ func (s Service) SendMeet(to, alias string) {
 	s.Send(msg, to) // no need ack cos it will be like DDOS from all contacts
 }
 
-func (s Service) SendImage(data []byte, to, title string) {
+func (s Service) SendImage(data []byte, to, peer, name, title string) {
 	msg := protocol.NewBlobMessage(s.fromID, protocol.GhostMessage_IMAGE, data, title)
 	bs64 := base64.StdEncoding.EncodeToString(data)
-	sse.NotifyAboutSendImage(msg.Id, s.from, bs64, title)
+	sse.NotifyAboutSendImage(msg.Id, name, bs64, title, peer)
 	s.Send(msg, to)
 }
 

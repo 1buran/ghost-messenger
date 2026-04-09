@@ -69,23 +69,23 @@ func renderTemplate(name string, data any) []byte {
 }
 
 func ContactBot(id, alias string, spec []byte, online bool) []byte {
-	return renderTemplate("bot.html",
+	return renderTemplate("roster-bot.html",
 		map[string]any{"ID": id, "Alias": alias, "Online": online, "Spec": string(spec)})
 }
 
 func ContactUser(id, alias string, online bool) []byte {
-	return renderTemplate("user.html",
+	return renderTemplate("roster-user.html",
 		map[string]any{"ID": id, "Alias": alias, "Online": online})
 }
 
-func MessageTo(id, ts, from string, text any) []byte {
+func MessageTo(id, ts, to, peer string, text any) []byte {
 	return renderTemplate("msg-to.html",
-		map[string]any{"ID": id, "Ts": ts, "Name": from, "Text": text})
+		map[string]any{"ID": id, "Ts": ts, "Name": to, "Text": text, "PeerID": peer})
 }
 
-func MessageFrom(ts, from string, text any) []byte {
+func MessageFrom(ts, from, peer string, text any) []byte {
 	return renderTemplate("msg-from.html",
-		map[string]any{"Ts": ts, "Name": from, "Text": text})
+		map[string]any{"Ts": ts, "Name": from, "Text": text, "PeerID": peer})
 }
 
 func MessageAlert(ts, text string) []byte {
@@ -113,14 +113,14 @@ func MessageUnsubscribe(ts, text string) []byte {
 		map[string]any{"Type": "unsubscribe", "Ts": ts, "Text": text})
 }
 
-func MessageImageFrom(ts, from, bs64, title string) []byte {
+func MessageImageFrom(ts, from, peer, bs64, title string) []byte {
 	return renderTemplate("img-from.html",
-		map[string]any{"Ts": ts, "Name": from, "Bs64": bs64})
+		map[string]any{"Ts": ts, "Name": from, "Bs64": bs64, "PeerID": peer})
 }
 
-func MessageImageTo(id, ts, from, bs64, title string) []byte {
+func MessageImageTo(id, ts, to, peer, bs64, title string) []byte {
 	return renderTemplate("img-to.html",
-		map[string]any{"ID": id, "Ts": ts, "Name": from, "Bs64": bs64})
+		map[string]any{"ID": id, "Ts": ts, "Name": to, "Bs64": bs64, "PeerID": peer})
 }
 
 func MessageTech(ts, text string) []byte {

@@ -96,7 +96,7 @@ func (b *Bot) Help(msg *protocol.GhostMessage) {
 	Templates.ExecuteTemplate(&buf, "help.txt",
 		map[string]any{"Name": b.name, "Commands": b.handlersTemplateContext()})
 
-	b.im.SendText(buf.String(), msg.SenderId)
+	b.im.SendText(buf.String(), msg.SenderId, "", "")
 }
 
 func (b *Bot) Meet(msg *protocol.GhostMessage) {
@@ -129,11 +129,11 @@ func (b *Bot) Unsubscribe(msg *protocol.GhostMessage) {
 }
 
 func (b *Bot) SendMessage(to, msg string) {
-	b.im.SendText(msg, to)
+	b.im.SendText(msg, to, "", "")
 }
 
 func (b *Bot) SendHTML(to, html string) {
-	b.im.SendRawHTML(html, to)
+	b.im.SendRawHTML(html, to, "", "")
 }
 
 func (b *Bot) SendAck(to, msgID string) {
@@ -253,14 +253,15 @@ func (b *Bot) OnAck(msg *protocol.GhostMessage) {
 
 	// Ack on subscribe:
 	if data, err := b.store.LoadData(subscribePrefix + msg.Text); err == nil {
-		b.im.SendText("You have been subscribed, I'll inform you about news!", string(data))
+		b.im.SendText("You have been subscribed, I'll inform you about news!",
+			string(data), "", "")
 		return
 	}
 
 	// Ack on unsubscribe:
 	if data, err := b.store.LoadData(unsubscribePrefix + msg.Text); err == nil {
 		b.im.SendText("You have been unsubscribed, I will not bother you anymore ;(",
-			string(data))
+			string(data), "", "")
 		return
 	}
 

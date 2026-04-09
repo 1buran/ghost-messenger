@@ -12,7 +12,13 @@ func Send(roster *contacts.Service, im *chat.Service) func(http.ResponseWriter, 
 	return func(w http.ResponseWriter, r *http.Request) {
 		text := r.FormValue("msgText")
 		target := r.FormValue("targetID")
-		go im.SendText(text, roster.PeerID(target))
+		id := roster.PeerID(target)
+		alias, ok := roster.Alias(id)
+		if !ok {
+			short := contacts.PeerIDSuffix(id)
+			alias = contacts.DefaultAlias(short)
+		}
+		go im.SendText(text, id, target, alias)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -38,7 +44,13 @@ func SendImage(roster *contacts.Service, im *chat.Service) http.HandlerFunc {
 		target := r.FormValue("targetID")
 		caption := r.FormValue("caption")
 
-		go im.SendImage(bytes, roster.PeerID(target), caption)
+		id := roster.PeerID(target)
+		alias, ok := roster.Alias(id)
+		if !ok {
+			short := contacts.PeerIDSuffix(id)
+			alias = contacts.DefaultAlias(short)
+		}
+		go im.SendImage(bytes, id, target, alias, caption)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

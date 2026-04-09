@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"strings"
 
+	"github.com/1buran/ghost-messenger/ghost/cache"
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
@@ -17,7 +18,11 @@ import (
 
 var Policy = bluemonday.StrictPolicy()
 
-func GhostMessageStreamHandler(roster *contacts.Service, im chat.Service) func(s network.Stream) {
+func GhostMessageStreamHandler(
+	roster *contacts.Service,
+	im chat.Service,
+	kv *cache.Cache[string, string],
+) func(s network.Stream) {
 	return func(s network.Stream) {
 		defer s.Close()
 
@@ -34,11 +39,14 @@ func GhostMessageStreamHandler(roster *contacts.Service, im chat.Service) func(s
 		}
 
 		// Get name of sender:
+		short, ok := kv.Get(msg.SenderId)
+		if !ok {
+			short = contacts.PeerIDSuffix(msg.SenderId)
+			kv.Set(msg.SenderId, short)
+		}
 		sender, ok := roster.Alias(msg.SenderId)
 		if !ok { // indicator of first message from stranger
-			short := contacts.PeerIDSuffix(msg.SenderId)
 			roster.SetShort(msg.SenderId, short)
-
 			sender = contacts.DefaultAlias(short)
 			// save the default alias for a while...until the user change it
 			roster.SetAlias(msg.SenderId, sender)
@@ -56,15 +64,15 @@ func GhostMessageStreamHandler(roster *contacts.Service, im chat.Service) func(s
 		case protocol.GhostMessage_TEXT:
 			// note: incoming text is not safe, you always must do EscapeString
 			safeText := strings.ReplaceAll(html.EscapeString(msg.Text), "\n", "<br>")
-			sse.NotifyAboutRecv(sender, template.HTML(safeText))
+			sse.NotifyAboutRecv(sender, template.HTML(safeText), short)
 			im.SendAck(msg.SenderId, msg.Id)
 		case protocol.GhostMessage_HTML:
-			sse.NotifyAboutRecvHTML(sender, msg.Text) // sanitize inside notify
+			sse.NotifyAboutRecvHTML(sender, msg.Text, short) // sanitize inside notify
 			im.SendAck(msg.SenderId, msg.Id)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.Blob)
 			// msg.Text contains image caption/title
-			sse.NotifyAboutImage(sender, bs64, msg.Text)
+			sse.NotifyAboutImage(sender, bs64, msg.Text, short)
 			im.SendAck(msg.SenderId, msg.Id)
 		case protocol.GhostMessage_SUBSCRIBE:
 			if IsRoomName(msg.Text) {

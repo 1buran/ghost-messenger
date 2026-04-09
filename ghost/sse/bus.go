@@ -79,34 +79,34 @@ func NotifyAboutTech(text string) {
 	SSEMEssageBus <- SSEMessage{Type: TechMsg, Text: txt, Time: time.Now()}
 }
 
-func NotifyAboutRecv(from string, text any) {
+func NotifyAboutRecv(from string, text any, peer string) {
 	ts := time.Now()
-	txt := htmlpart.MessageFrom(ts.Format(time.TimeOnly), from, text)
+	txt := htmlpart.MessageFrom(ts.Format(time.TimeOnly), from, peer, text)
 	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
 }
 
-func NotifyAboutRecvHTML(from, text string) {
+func NotifyAboutRecvHTML(from, text string, peer string) {
 	ts := time.Now()
 	text = Sanitize(text)
-	txt := htmlpart.MessageFrom(ts.Format(time.TimeOnly), from, template.HTML(text))
+	txt := htmlpart.MessageFrom(ts.Format(time.TimeOnly), from, peer, template.HTML(text))
 	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
 }
 
-func NotifyAboutImage(from, bs64, title string) {
+func NotifyAboutImage(from, bs64, title string, peer string) {
 	ts := time.Now()
-	txt := htmlpart.MessageImageFrom(ts.Format(time.TimeOnly), from, bs64, title)
+	txt := htmlpart.MessageImageFrom(ts.Format(time.TimeOnly), from, peer, bs64, title)
 	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
 }
 
-func NotifyAboutSendImage(msgID, from, bs64, title string) {
+func NotifyAboutSendImage(msgID, to, bs64, title string, peer string) {
 	ts := time.Now()
-	txt := htmlpart.MessageImageTo(msgID, ts.Format(time.TimeOnly), from, bs64, title)
+	txt := htmlpart.MessageImageTo(msgID, ts.Format(time.TimeOnly), to, peer, bs64, title)
 	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
 }
 
-func NotifyAboutSend(msgID, from string, text any) {
+func NotifyAboutSend(msgID, to string, text any, peer string) {
 	ts := time.Now()
-	txt := htmlpart.MessageTo(msgID, ts.Format(time.TimeOnly), from, text)
+	txt := htmlpart.MessageTo(msgID, ts.Format(time.TimeOnly), to, peer, text)
 	SSEMEssageBus <- SSEMessage{Type: SendMsg, Text: txt, Time: ts}
 }
 

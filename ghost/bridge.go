@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/1buran/ghost-messenger/ghost/cache"
 	"github.com/1buran/ghost-messenger/ghost/storage/migrations"
 	"github.com/1buran/ghost-messenger/ghost/ui"
 
@@ -133,7 +134,9 @@ func startListening(storagePath string) {
 	mon := ui.NewRosterMonitor(dis, roster)
 	mon.Start(id)
 
-	h.SetStreamHandler(protocol.StreamID, node.GhostMessageStreamHandler(roster, messenger))
+	kv := cache.NewCache[string, string]()
+	h.SetStreamHandler(protocol.StreamID,
+		node.GhostMessageStreamHandler(roster, messenger, kv))
 
 	// Listening on random port:
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
