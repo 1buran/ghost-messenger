@@ -28,11 +28,6 @@
     user-select: none;
     border-right: none !important; /* Remove the heavy border */
   }
-
-  main {
-    /* Ensure content doesn't touch the sidebar too closely */
-    padding-left: 0.5rem;
-  }
 }
 
 /* Components */

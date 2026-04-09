@@ -17,9 +17,12 @@
   >
     <!-- SIDEBAR -->
     <aside class="w-14 flex-none h-full flex flex-col items-center py-6 gap-6 bg-black/10 z-50 shadow-[4px_0_15px_rgba(0,0,0,0.5)]">
-      <div class="text-cyan-400/50 animate-pulse"><i data-lucide="ghost" class="w-5"></i></div>
+      <div class="text-cyan-400/50 w-5">👻</div>
       <nav class="flex flex-col gap-8">
-        <button id="nav-roster" @click="section = 'roster'" :class="(section == 'roster' || section == 'chat') ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer">
+        <button id="nav-roster" @click="section = 'roster'" :class="section == 'roster' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer">
+          <i data-lucide="ghost"></i>
+        </button>
+        <button id="nav-roster" @click="section = 'chat'" :class="section == 'chat' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer">
           <i data-lucide="message-square"></i>
         </button>
         <button id="nav-logs" @click="section = 'logs'" :class="section == 'logs' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer">
