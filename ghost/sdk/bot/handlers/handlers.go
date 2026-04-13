@@ -1,4 +1,4 @@
-package sdk
+package handlers
 
 import (
 	"maps"
@@ -49,7 +49,7 @@ func (h *Handlers) Regex() *regexp.Regexp {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
-	return regexp.MustCompile(`^(` + strings.Join(slices.Sorted(maps.Keys(h.cmd)), "|") + `)$`)
+	return regexp.MustCompile(`^(` + strings.Join(slices.Sorted(maps.Keys(h.cmd)), "|") + `)`)
 }
 
 func (h *Handlers) Get(cmd string) Action {

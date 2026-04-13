@@ -48,6 +48,10 @@ func (s Storage) DeleteData(key string) error {
 	})
 }
 
+func (s Storage) DeleteAll(prefix []byte) error {
+	return s.db.DropPrefix(prefix)
+}
+
 func (s Storage) LoadData(key string) ([]byte, error) {
 	var val []byte
 	err := s.db.View(func(txn *badger.Txn) error {
@@ -111,43 +115,60 @@ func (s Storage) GenerateBotKey(peerID string) string   { return s.Key(peerID, b
 func (s Storage) GenerateAliasKey(peerID string) string { return s.Key(peerID, aliasSuffix) }
 
 // TrackEvent tracks event in db by given key prefix.
-// Expected format of keyPrefix: tag plus colon e.g. "event:".
-func (s Storage) TrackEvent(keyPrefix string, data []byte) (id string, err error) {
-	id = GenerateEventID()
-	key := keyPrefix + id
+// Expected format of prefix: tag plus colon e.g. "event:".
+func (s Storage) TrackEvent(prefix, tag string, data []byte) (id string, err error) {
+	key := NewEventID(prefix, tag)
 	err = s.SaveData(key, data)
 	return
 }
 
-func (s Storage) TrackEventWithTTL(keyPrefix string, data []byte, ttl time.Duration) (id string, err error) {
-	id = GenerateEventID()
-	key := keyPrefix + id
+func (s Storage) TrackEventWithTTL(prefix, tag string, data []byte, ttl time.Duration) (id string, err error) {
+	key := NewEventID(prefix, tag)
 	err = s.SaveDataWithTTL(key, data, ttl)
 	return
 }
 
 // IterEvents iterated over tracked events.
-// Expected format of keyPrefix: tag plus colon e.g. "event:".
-func (s Storage) IterEvents(keyPrefix, offset string, fn func(id, data []byte) bool) error {
+// Expected input format:
+// - prefix: key prefix for scan, ends with colon e.g. "news:html:"
+// - tag: tag or topic name, ends with colon e.g. "topic:"
+// - afterID: unix timestamp in nanoseconds + random bytes e.g. "1775828208523200981-f2f1"
+func (s Storage) IterEvents(prefix, tag, afterID []byte, fn func(id, data []byte) bool) error {
 	return s.db.View(func(txn *badger.Txn) error {
 		it := txn.NewIterator(badger.DefaultIteratorOptions)
 		defer it.Close()
 
-		prefix := []byte(keyPrefix)
-		preln := len(prefix)
-		curpos := []byte(offset)
-		cursorStart := append(prefix, curpos...)
+		prefix = append(prefix, tag...) // news:html:topic:
+		after := ExtractTsFromEventID(afterID)
+		offset := append(prefix, after...) // news:html:topic:1775828208523200981
+		prefln := len(prefix)
 
-		for it.Seek(cursorStart); it.ValidForPrefix(prefix); it.Next() {
+		for it.Seek(offset); it.ValidForPrefix(prefix); it.Next() {
 			item := it.Item()
-			id := item.Key()[preln:]
+			id := item.Key()[prefln:]
 
-			if bytes.Equal(id, curpos) { // ignore first already fetched
+			if bytes.Equal(id, afterID) { // ignore first already fetched
 				continue
 			}
 
 			val, _ := item.ValueCopy(nil)
 			if !fn(id, val) {
+				break
+			}
+		}
+		return nil
+	})
+}
+
+func (s Storage) Scan(prefix []byte, handle func(key []byte) bool) error {
+	return s.db.View(func(txn *badger.Txn) error {
+		it := txn.NewIterator(badger.DefaultIteratorOptions)
+		defer it.Close()
+
+		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+			item := it.Item()
+			k := item.Key()
+			if !handle(k) {
 				break
 			}
 		}

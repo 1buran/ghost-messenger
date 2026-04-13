@@ -68,11 +68,11 @@ func (s Service) SendAck(to, msgID string) {
 	s.Send(msg, to)
 }
 
-func (s Service) Send(msg *protocol.GhostMessage, to string) {
+func (s Service) Send(msg *protocol.GhostMessage, to string) (err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 
-	if err := s.channel.Send(ctx, msg, to); err != nil {
+	if err = s.channel.Send(ctx, msg, to); err != nil {
 		sse.NotifyAboutError(err.Error())
 		if alert := errors.Unwrap(err); alert != nil {
 			sse.NotifyAboutAlert(alert.Error())
@@ -80,6 +80,7 @@ func (s Service) Send(msg *protocol.GhostMessage, to string) {
 			sse.NotifyAboutAlert(err.Error())
 		}
 	}
+	return
 }
 
 func NewService(id, alias string, channel Channel, timeout time.Duration) Service {

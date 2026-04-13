@@ -11,11 +11,11 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
-func logInit(stage string) {
+func LogInit(stage string) {
 	log.Printf("⟨GHOST/SDK⟩ ✓ %s\n", stage)
 }
 
-func logMsg(msg string) {
+func LogMsg(msg string) {
 	log.Print("⟨GHOST/SDK⟩ ", msg)
 }
 
@@ -24,21 +24,21 @@ func Init(storagePath string) (id string, h host.Host, roster *contacts.Service,
 	if err != nil {
 		return
 	}
-	logInit("Storage initialized")
+	LogInit("Storage initialized")
 
-	migrations.Run(store, logMsg, logMsg)
+	migrations.Run(store, LogMsg, LogMsg)
 
 	priv, err := node.LoadOrCreateKey(store)
 	if err != nil {
 		return
 	}
-	logInit("Key loaded")
+	LogInit("Key loaded")
 
 	rid, err := peer.IDFromPrivateKey(priv)
 	if err != nil {
 		return
 	}
-	logInit("Peer ID extracted")
+	LogInit("Peer ID extracted")
 
 	id = rid.String()
 
@@ -46,12 +46,12 @@ func Init(storagePath string) (id string, h host.Host, roster *contacts.Service,
 	if err = roster.Load(); err != nil {
 		return
 	}
-	logInit("Roster loaded")
+	LogInit("Roster loaded")
 
 	h, err = node.NewHost(priv, true)
 	if err != nil {
 		return
 	}
-	logInit("Node started")
+	LogInit("Node started")
 	return
 }

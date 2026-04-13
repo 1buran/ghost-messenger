@@ -13,13 +13,21 @@ import (
 //go:embed parts/*.html
 var partsFS embed.FS
 
-// Forcing text to one line is critical for send output of template render to SSE
-var ForceOneLine = regexp.MustCompile(`\n\s*`)
-
 var Parts *template.Template
 
 func init() {
 	Parts = template.Must(LoadParts())
+}
+
+var (
+	removeSpaceDuplicates        = regexp.MustCompile(`\s{2,}`)
+	removeExtraSpacesBetweenTags = regexp.MustCompile(`>\s*<`)
+)
+
+func ForceOneLine(b []byte) []byte {
+	return removeExtraSpacesBetweenTags.ReplaceAll(
+		removeSpaceDuplicates.ReplaceAll(
+			bytes.ReplaceAll(b, []byte("\n"), []byte("")), []byte(" ")), []byte("><"))
 }
 
 func LoadParts() (parts *template.Template, err error) {
@@ -35,7 +43,7 @@ func LoadParts() (parts *template.Template, err error) {
 			return err
 		}
 
-		oneline := ForceOneLine.ReplaceAll(b, []byte(""))
+		oneline := ForceOneLine(b)
 
 		name := filepath.Base(path)
 		_, err = parts.New(name).Parse(string(oneline))
