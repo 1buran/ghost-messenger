@@ -117,14 +117,14 @@ func (s Storage) GenerateAliasKey(peerID string) string { return s.Key(peerID, a
 // TrackEvent tracks event in db by given key prefix.
 // Expected format of prefix: tag plus colon e.g. "event:".
 func (s Storage) TrackEvent(prefix, tag string, data []byte) (id string, err error) {
-	key := NewEventID(prefix, tag)
-	err = s.SaveData(key, data)
+	id = NewEventID(prefix, tag)
+	err = s.SaveData(id, data)
 	return
 }
 
 func (s Storage) TrackEventWithTTL(prefix, tag string, data []byte, ttl time.Duration) (id string, err error) {
-	key := NewEventID(prefix, tag)
-	err = s.SaveDataWithTTL(key, data, ttl)
+	id = NewEventID(prefix, tag)
+	err = s.SaveDataWithTTL(id, data, ttl)
 	return
 }
 

@@ -6,6 +6,31 @@
   --color-ghost-rust: oklch(65% 0.18 45);
 }
 
+@layer utilities {
+  /* Safelist for bot html messages: */
+  .bot-slate-200 {
+    @apply text-slate-200;
+  }
+  .bot-green-200 {
+    @apply text-green-200;
+  }
+  .bot-red-200 {
+    @apply text-red-200;
+  }
+  .bot-violet-200 {
+    @apply text-violet-200;
+  }
+  .bot-orange-200 {
+    @apply text-orange-200;
+  }
+  .post-poster {
+    @apply shrink-0 w-32 sm:w-40 min-w-[120px];
+  }
+  .post-poster img {
+    @apply w-full h-auto rounded shadow-sm object-cover aspect-[2/3];
+  }
+}
+
 /* Base style  */
 @layer base {
   html,
