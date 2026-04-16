@@ -79,8 +79,8 @@ func NewBot(name, storagePath string) *Bot {
 	// basic functionality:
 	handlers := handlers.NewHandlers()
 	handlers.Set("/update", "update bot spec", "", b.HandleMeet)
-	handlers.Set("/subscribe", "subscribe on news", "topic", b.HandleSubscribe)
-	handlers.Set("/unsubscribe", "unsubscribe from newsletter", "topic", b.HandleUnsubscribe)
+	handlers.Set("/subscribe", "subscribe to list of topics", "topics", b.HandleSubscribe)
+	handlers.Set("/unsubscribe", "unsubscribe from topics", "topics", b.HandleUnsubscribe)
 	handlers.Set("/subscriptions", "list of subscriptions", "", b.HandleSubscriptions)
 	handlers.Set("/help", "list of commands", "", b.HandleHelp)
 	handlers.Set("/stop", "stop the bot", "", b.HandleStop)
@@ -167,24 +167,27 @@ func (b *Bot) HandleSubscribe(msg *protocol.GhostMessage) {
 		}
 	}
 
-	// 2. Extract topic name from message:
-	topic, ok := strings.CutPrefix(msg.Text, "/subscribe")
+	// 2. Extract topics from message:
+	topics, ok := strings.CutPrefix(msg.Text, "/subscribe")
 	if !ok {
 		return
 	}
-	topic = strings.TrimSpace(topic)
 
-	if topic == "" {
-		return // todo: think about wildcard case "*"
-	}
+	for topic := range strings.SplitSeq(topics, " ") {
+		topic = strings.TrimSpace(topic)
 
-	// 3. Save user subscription on topic:
-	key := subscriptionsPrefix + id + ":" + topic // follow:123Qs...:breaking news!
-	if err := b.store.SaveData(key, []byte("1")); err != nil {
-		log.Println(err)
-	} else {
-		b.SendMessage(msg.SenderId,
-			fmt.Sprintf("You have been subscribed to topic %q!", topic))
+		if topic == "" {
+			continue // todo: think about wildcard case "*"
+		}
+
+		// 3. Save user subscription on topic:
+		key := subscriptionsPrefix + id + ":" + topic // follow:123Qs...:breaking news!
+		if err := b.store.SaveData(key, []byte("1")); err != nil {
+			log.Println(err)
+		} else {
+			b.SendMessage(msg.SenderId,
+				fmt.Sprintf("You have been subscribed to topic %q!", topic))
+		}
 	}
 }
 
@@ -195,25 +198,28 @@ func (b *Bot) HandleUnsubscribe(msg *protocol.GhostMessage) {
 		return
 	}
 
-	// 2. Extract topic name from message:
-	topic, ok := strings.CutPrefix(msg.Text, "/unsubscribe")
+	// 2. Extract topics from message:
+	topics, ok := strings.CutPrefix(msg.Text, "/unsubscribe")
 	if !ok {
 		return
 	}
-	topic = strings.TrimSpace(topic)
 
-	if topic == "" {
-		return // todo: think about wildcard case "*"
-	}
+	for topic := range strings.SplitSeq(topics, " ") {
+		topic = strings.TrimSpace(topic)
 
-	// 3. Delete subscription on topic:
-	key := subscriptionsPrefix + id + ":" + topic // follow:123Qs...:breaking news!
-	if err := b.store.DeleteData(key); err != nil {
-		log.Println(err)
-		return
-	} else {
-		b.SendMessage(msg.SenderId,
-			fmt.Sprintf("You have been unsubscribed from topic %q!", topic))
+		if topic == "" {
+			continue // todo: think about wildcard case "*"
+		}
+
+		// 3. Delete subscription on topic:
+		key := subscriptionsPrefix + id + ":" + topic // follow:123Qs...:breaking news!
+		if err := b.store.DeleteData(key); err != nil {
+			log.Println(err)
+			return
+		} else {
+			b.SendMessage(msg.SenderId,
+				fmt.Sprintf("You have been unsubscribed from topic %q!", topic))
+		}
 	}
 }
 
