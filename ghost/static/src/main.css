@@ -23,11 +23,14 @@
   .bot-orange-200 {
     @apply text-orange-200;
   }
+  .post-container {
+    @apply flex flex-col sm:flex-row gap-4;
+  }
   .post-poster {
-    @apply shrink-0 w-32 sm:w-40 min-w-[120px];
+    @apply shrink-0 w-full sm:w-32 md:w-40 min-w-0 sm:min-w-[120px] order-first sm:order-none;
   }
   .post-poster img {
-    @apply w-full h-auto rounded shadow-sm object-cover aspect-[2/3];
+    @apply w-full h-auto rounded shadow-sm object-cover;
   }
 }
 
