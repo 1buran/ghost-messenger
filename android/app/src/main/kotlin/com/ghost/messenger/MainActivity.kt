@@ -12,6 +12,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
 import androidx.appcompat.app.AppCompatActivity
 import ghost.Ghost
 
@@ -43,7 +44,27 @@ class MainActivity : AppCompatActivity() {
         view = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true // Required for FormData & fetch
-            webViewClient = WebViewClient()
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val url = request?.url?.toString() ?: return false
+
+                    if (url.startsWith("magnet:")) {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(intent)
+                            return true // Ссылка обработана системой, WebView ничего не делает
+                        } catch (e: ActivityNotFoundException) {
+                            Log.e("GHOST", "No app found to handle magnet link", e)
+                            return true
+                        }
+                    }
+
+                    // Для обычных http/https ссылок продолжаем работу в WebView
+                    return false
+                }
+            }
 
             // Configure WebChromeClient for processing file pick:
             webChromeClient = object : WebChromeClient() {
