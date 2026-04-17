@@ -23,6 +23,12 @@
   .bot-orange-200 {
     @apply text-orange-200;
   }
+  .bot-amber-200 {
+    @apply text-amber-200;
+  }
+  .bot-mist-200 {
+    @apply text-mist-200;
+  }
   .post-container {
     @apply flex flex-col sm:flex-row gap-4;
   }
