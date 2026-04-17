@@ -61,12 +61,12 @@
       </div>
 
       <!-- Log Section -->
-      <div id="section-logs" x-show="section === 'logs'" x-autoscroll class="flex flex-grow flex-col h-full w-full overflow-y-auto">
+      <div id="section-logs" x-show="section === 'logs'" class="flex flex-grow flex-col h-full w-full overflow-y-auto">
         <h2 class="text-red-500 uppercase mb-4 tracking-widest flex items-center gap-2">
           <i data-lucide="terminal" class="w-4"></i>
           System_Console
         </h2>
-        <div id="global-logs" sse-swap="Error,Tech" hx-swap="beforeend" :class="isGlow ? 'success-glow' : ''"></div>
+        <div id="global-logs" sse-swap="Error,Tech" hx-swap="beforeend scroll:#section-logs:bottom" :class="isGlow ? 'success-glow' : ''"></div>
       </div>
     </main>
   </body>

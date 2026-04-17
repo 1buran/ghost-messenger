@@ -2,9 +2,8 @@
 <div class="flex-grow flex flex-col h-full overflow-hidden">
   <div
     id="chat-messages"
-    x-autoscroll
     sse-swap="In,Out,Meet,Alert,Info"
-    hx-swap="beforeend"
+    hx-swap="beforeend scroll:bottom"
     @click="const el = $event.target.closest('.name'); if(el) selectPeer(el.dataset.peer, el.dataset.name);"
     class="flex-grow overflow-y-auto text-[0.7rem] scroll-smooth leading-relaxed"
   >

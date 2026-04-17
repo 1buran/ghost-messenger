@@ -259,6 +259,11 @@
   }
 }
 
+#section-logs,
+#chat-messages {
+  scroll-behavior: smooth;
+}
+
 #section-logs {
   &:not(.hidden) {
     @apply flex flex-col flex-grow h-full w-full p-2 overflow-y-auto bg-black/40 font-mono text-[0.7rem];

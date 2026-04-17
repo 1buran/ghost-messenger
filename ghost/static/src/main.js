@@ -250,12 +250,15 @@ document.addEventListener("alpine:init", () => {
       // Fix for Android keyboard: scroll to bottom when viewport changes
       if (window.visualViewport) {
         window.visualViewport.addEventListener("resize", () => {
-          const targets = document.querySelectorAll("[x-autoscroll]");
+          const targets = document.querySelectorAll("#chat-messages, #section-logs");
 
           targets.forEach((el) => {
             if (el.offsetParent !== null) {
               requestAnimationFrame(() => {
-                el.scrollTop = el.scrollHeight;
+                el.scrollTo({
+                  top: el.scrollHeight,
+                  behavior: "auto",
+                });
               });
             }
           });
