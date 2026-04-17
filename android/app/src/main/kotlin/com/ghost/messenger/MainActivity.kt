@@ -49,20 +49,18 @@ class MainActivity : AppCompatActivity() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val url = request?.url?.toString() ?: return false
 
-                    if (url.startsWith("magnet:")) {
-                        try {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(intent)
-                            return true // Ссылка обработана системой, WebView ничего не делает
-                        } catch (e: ActivityNotFoundException) {
-                            Log.e("GHOST", "No app found to handle magnet link", e)
-                            return true
-                        }
+                    if (url.startsWith("http://127.0.0.1") || url.contains("localhost")) {
+                        return false
                     }
 
-                    // Для обычных http/https ссылок продолжаем работу в WebView
-                    return false
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        Log.e("GHOST", "link openning failure: $url", e)
+                    }
+
+                    return true
                 }
             }
 
