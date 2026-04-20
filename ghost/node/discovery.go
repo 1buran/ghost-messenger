@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/protocol"
@@ -12,6 +13,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
 	"github.com/libp2p/go-libp2p/p2p/discovery/util"
+	"github.com/multiformats/go-multiaddr"
 )
 
 const GlobalRoom = "ghost-messenger-global-room"
@@ -54,7 +56,7 @@ func (d Discovery) KeepAnnouncing() {
 				util.Advertise(d.ctx, d.routing, room)
 			}
 		}
-		time.Sleep(time.Minute)
+		time.Sleep(10 * time.Minute)
 	}
 }
 
@@ -85,10 +87,16 @@ func (d Discovery) findPeersForever() {
 				continue
 			}
 
-			if err := d.host.Connect(d.ctx, p); err != nil {
-				sse.NotifyAboutError(fmt.Sprintf("✕ Connect to peer %s %q", p.ID, p.Addrs))
+			p.Addrs = cleanLoopback(p.Addrs)
+
+			if len(p.Addrs) > 0 {
+				if err := d.host.Connect(d.ctx, p); err != nil {
+					sse.NotifyAboutError(fmt.Sprintf("✕ Connect to peer %s %q", p.ID, p.Addrs))
+				} else {
+					sse.NotifyAboutTech(fmt.Sprintf("✓ Connect to peer %s %q", p.ID, p.Addrs))
+				}
 			} else {
-				sse.NotifyAboutTech(fmt.Sprintf("✓ Connect to peer %s %q", p.ID, p.Addrs))
+				sse.NotifyAboutTech(fmt.Sprintf("◯ Peer %s is offline", p.ID))
 			}
 		}
 		return nil
@@ -122,6 +130,21 @@ func (d Discovery) ConnectedPeers() (ids, bots []string) { // todo: change it to
 				bots = append(bots, peer.String())
 			}
 		}
+	}
+	return
+}
+
+func isLoopback(addr multiaddr.Multiaddr) bool {
+	s := addr.String()
+	return strings.Contains(s, "/127.0.0.1/") || strings.Contains(s, "/::1/")
+}
+
+func cleanLoopback(addrs []multiaddr.Multiaddr) (filtered []multiaddr.Multiaddr) {
+	for _, addr := range addrs {
+		if isLoopback(addr) {
+			continue
+		}
+		filtered = append(filtered, addr)
 	}
 	return
 }
