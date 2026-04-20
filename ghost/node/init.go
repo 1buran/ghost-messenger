@@ -8,8 +8,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
-	"github.com/multiformats/go-multiaddr"
-	manet "github.com/multiformats/go-multiaddr/net"
 )
 
 func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
@@ -33,17 +31,20 @@ func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 		),
 		libp2p.ConnectionManager(cm),
 		libp2p.Identity(priv),
-		libp2p.AddrsFactory(func(addrs []multiaddr.Multiaddr) (filtered []multiaddr.Multiaddr) {
-			for _, addr := range addrs {
-				if manet.IsIPLoopback(addr) {
-					continue
-				}
-				if manet.IsPrivateAddr(addr) || manet.IsPublicAddr(addr) {
-					filtered = append(filtered, addr)
-				}
-			}
-			return
-		}),
+
+		// note: cannot used due to andorid crash:
+		// libp2p.AddrsFactory(func(addrs []multiaddr.Multiaddr) (filtered []multiaddr.Multiaddr) {
+		// 	for _, addr := range addrs {
+		// 		s := addr.String()
+		// 		if strings.Contains(s, "/127.") ||
+		// 			strings.Contains(s, "/::1/") ||
+		// 			strings.Contains(s, "/ip6/fe80:") {
+		// 			continue
+		// 		}
+		// 		filtered = append(filtered, addr)
+		// 	}
+		// 	return
+		// }),
 	}
 
 	// configure p2p node to able works through interner - use DHT, Hole Punching etc
