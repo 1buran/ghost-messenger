@@ -81,7 +81,7 @@
 
 /* Sidebar Buttons */
 .nav-btn {
-  @apply transition-all duration-300 cursor-pointer;
+  @apply transition-all duration-100 cursor-pointer;
 
   &.active {
     opacity: 1 !important;
