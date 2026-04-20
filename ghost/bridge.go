@@ -113,7 +113,8 @@ func startListening(storagePath string) {
 		logError("create new host failed", err)
 		return
 	} else {
-		sse.NotifyAboutTech("⣟ Node started")
+		sse.NotifyAboutTech(
+			fmt.Sprintf("⣟ Node started, use addresses: %q", h.Addrs()))
 	}
 
 	getP2PPort = func() int { return node.ExtractPort(h) }

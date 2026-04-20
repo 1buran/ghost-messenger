@@ -8,13 +8,15 @@ import (
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
+	"github.com/multiformats/go-multiaddr"
+	manet "github.com/multiformats/go-multiaddr/net"
 )
 
 func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 	// save batery, use max 20 connections
 	cm, err := connmgr.NewConnManager(
-		10, // Low water mark
-		20, // High water mark
+		20, // Low water mark
+		50, // High water mark
 		connmgr.WithGracePeriod(time.Minute),
 	)
 	if err != nil {
@@ -31,6 +33,17 @@ func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 		),
 		libp2p.ConnectionManager(cm),
 		libp2p.Identity(priv),
+		libp2p.AddrsFactory(func(addrs []multiaddr.Multiaddr) (filtered []multiaddr.Multiaddr) {
+			for _, addr := range addrs {
+				if manet.IsIPLoopback(addr) {
+					continue
+				}
+				if manet.IsPrivateAddr(addr) || manet.IsPublicAddr(addr) {
+					filtered = append(filtered, addr)
+				}
+			}
+			return
+		}),
 	}
 
 	// configure p2p node to able works through interner - use DHT, Hole Punching etc
@@ -38,7 +51,7 @@ func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 		ops = append(ops,
 			libp2p.EnableRelay(),
 			libp2p.EnableHolePunching(), // NAT (STUN)
-			libp2p.ForceReachabilityPrivate(),
+			// libp2p.ForceReachabilityPrivate(),
 		)
 	}
 
