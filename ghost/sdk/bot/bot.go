@@ -64,6 +64,8 @@ type Bot struct {
 
 	// options
 	newsEnabled, connectSubscribers bool
+
+	stopAnnounce context.CancelFunc
 }
 
 func NewBot(name, storagePath string) *Bot {
@@ -320,14 +322,11 @@ func (b *Bot) handleStream(s network.Stream) {
 // Use it for bot needs: task queue, scrapped site results etc.
 func (b *Bot) Database() *badger.DB { return b.store.Database() }
 
-func (b *Bot) RunForever() {
+func (b *Bot) RunForever(ctx context.Context) {
 	b.listenSSEBus()
 
 	b.h.SetStreamHandler(protocol.BotID, b.handleStream)
 	b.h.SetStreamHandler(protocol.StreamID, b.handleStream)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	b.kdht, b.rt = node.Announce(ctx, b.h)
 
@@ -341,7 +340,11 @@ func (b *Bot) RunForever() {
 		b.StartNews()
 	}
 
-	select {}
+	<-ctx.Done()
+	Log("runtime", "ctx is dome, stopping...", nil)
+	if b.stopAnnounce != nil {
+		b.stopAnnounce()
+	}
 }
 
 // eventID - this is what return store.TrackEvent
@@ -554,19 +557,14 @@ func (b *Bot) StartNews() {
 }
 
 func (b *Bot) KeepAnnouncing() {
-	go func() {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
+	var ctx context.Context
+	ctx, b.stopAnnounce = context.WithCancel(context.Background())
 
-		sdk.LogInit(fmt.Sprintf("Bot %q entered to rooms: %q", b.name,
-			[]string{node.GlobalRoom, b.room}))
+	sdk.LogInit(fmt.Sprintf("Bot %q entered to rooms: %q", b.name,
+		[]string{node.GlobalRoom, b.room}))
 
-		for {
-			util.Advertise(ctx, b.rt, node.GlobalRoom)
-			util.Advertise(ctx, b.rt, b.room)
-			time.Sleep(time.Minute)
-		}
-	}()
+	util.Advertise(ctx, b.rt, node.GlobalRoom)
+	util.Advertise(ctx, b.rt, b.room)
 }
 
 func (b *Bot) WithNews() *Bot {

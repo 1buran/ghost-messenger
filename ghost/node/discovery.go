@@ -46,17 +46,14 @@ func (d *Discovery) Start() {
 func (d Discovery) Stop() { d.cancel() }
 
 func (d Discovery) KeepAnnouncing() {
-	for {
-		rooms, err := d.repo.LoadRooms()
-		if err != nil {
-			sse.NotifyAboutError(fmt.Sprintf("✕ Announcing error: %s", err))
-		} else {
-			sse.NotifyAboutTech(fmt.Sprintf("⚞ Announcing in rooms: %q", rooms))
-			for _, room := range rooms {
-				util.Advertise(d.ctx, d.routing, room)
-			}
+	rooms, err := d.repo.LoadRooms()
+	if err != nil {
+		sse.NotifyAboutError(fmt.Sprintf("✕ Announcing error: %s", err))
+	} else {
+		sse.NotifyAboutTech(fmt.Sprintf("⚞ Announcing in rooms: %q", rooms))
+		for _, room := range rooms {
+			util.Advertise(d.ctx, d.routing, room)
 		}
-		time.Sleep(10 * time.Minute)
 	}
 }
 
