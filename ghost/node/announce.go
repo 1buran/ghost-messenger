@@ -13,7 +13,7 @@ import (
 
 func Announce(ctx context.Context, h host.Host) (kademlia *dht.IpfsDHT, rt *routing.RoutingDiscovery) {
 	var err error
-	kademlia, err = dht.New(ctx, h)
+	kademlia, err = dht.New(ctx, h, dht.Mode(dht.ModeClient))
 	if err != nil {
 		sse.NotifyAboutError("✕ Create DHT failed: " + err.Error())
 		return
