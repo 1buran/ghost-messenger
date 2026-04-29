@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os/exec"
-	"strings"
 	"sync"
 	"time"
 
@@ -47,19 +45,6 @@ var (
 func GetP2PPort() int                  { return getP2PPort() }
 func GetPeerID() string                { return getPeerID() }
 func ConnectToPeer(addr string) string { return connectToPeer(addr) }
-
-// note: https://github.com/golang/go/issues/20455
-func fixTimezone() {
-	out, err := exec.Command("/system/bin/getprop", "persist.sys.timezone").Output()
-	if err != nil {
-		return
-	}
-	z, err := time.LoadLocation(strings.TrimSpace(string(out)))
-	if err != nil {
-		return
-	}
-	time.Local = z
-}
 
 func init() {
 	fixTimezone()

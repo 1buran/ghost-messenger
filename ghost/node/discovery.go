@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"fmt"
+	"net"
 	"strings"
 	"time"
 
@@ -62,7 +63,7 @@ func (d Discovery) findPeersForever() {
 
 	var botstrap bool
 
-	findPeers := func() error {
+	findPeers := func(networks []*net.IPNet) error {
 		peers, err := d.routing.FindPeers(d.ctx, GlobalRoom, discovery.Limit(100))
 		if err != nil {
 			return err
@@ -84,7 +85,8 @@ func (d Discovery) findPeersForever() {
 				continue
 			}
 
-			p.Addrs = cleanLoopback(p.Addrs)
+			// ignore localhost and unreachable local networks
+			p.Addrs = multiaddr.FilterAddrs(p.Addrs, isNotLoopback, isNotUnreachable(networks))
 
 			if len(p.Addrs) > 0 {
 				if err := d.host.Connect(d.ctx, p); err != nil {
@@ -104,7 +106,7 @@ func (d Discovery) findPeersForever() {
 		case <-d.ctx.Done():
 			return
 		default:
-			if err := findPeers(); err != nil {
+			if err := findPeers(DeviceNetworks()); err != nil {
 				sse.NotifyAboutError("✕ find peers error: " + err.Error())
 				continue
 			}
@@ -131,17 +133,43 @@ func (d Discovery) ConnectedPeers() (ids, bots []string) { // todo: change it to
 	return
 }
 
-func isLoopback(addr multiaddr.Multiaddr) bool {
+func isNotLoopback(addr multiaddr.Multiaddr) bool {
 	s := addr.String()
-	return strings.Contains(s, "/127.0.0.1/") || strings.Contains(s, "/::1/")
+	return !(strings.Contains(s, "/127.0.0.1/") || strings.Contains(s, "/::1/"))
 }
 
-func cleanLoopback(addrs []multiaddr.Multiaddr) (filtered []multiaddr.Multiaddr) {
-	for _, addr := range addrs {
-		if isLoopback(addr) {
-			continue
+func isNotUnreachable(networks []*net.IPNet) func(addrs multiaddr.Multiaddr) bool {
+	return func(addr multiaddr.Multiaddr) bool {
+		var ipStr string
+		parts := strings.Split(addr.String(), "/")
+		for i, p := range parts {
+			if p == "ip4" && i+1 < len(parts) {
+				ipStr = parts[i+1]
+				break
+			}
 		}
-		filtered = append(filtered, addr)
+
+		if ipStr == "" {
+			// IPv6 address, we do not filter them at all,
+			// in 99% cases this is public (internet) address.
+			// Also it may special p2p addresses.
+			return true
+		}
+
+		ip := net.ParseIP(ipStr)
+		if ip == nil {
+			return false // bad(malformed) address
+		}
+
+		if ip.IsPrivate() {
+			for _, nw := range networks {
+				if nw.Contains(ip) {
+					return true
+				}
+			}
+			return false
+		}
+
+		return true // internet(public) ip address
 	}
-	return
 }
