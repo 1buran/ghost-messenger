@@ -219,7 +219,14 @@ func (s Storage) DeleteSpec(id string) error {
 func InitStore(basePath string) (*Storage, error) {
 	opts := badger.DefaultOptions(filepath.Join(basePath, storageDir)).
 		WithLogger(nil) // disable flood of log messages
-	opts.IndexCacheSize = 10 << 20 // 10 MB
+
+	opts.BlockCacheSize = 16 << 20
+	opts.IndexCacheSize = 8 << 20
+	opts.MemTableSize = 8 << 20
+	opts.NumMemtables = 2
+	opts.ValueLogFileSize = 16 << 20
+	opts.CompactL0OnClose = true
+
 	db, err := badger.Open(opts)
 	if err != nil {
 		return nil, err
