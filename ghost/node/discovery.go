@@ -63,7 +63,7 @@ func (d Discovery) findPeersForever() {
 
 	var botstrap bool
 
-	findPeers := func(networks []*net.IPNet) error {
+	findPeers := func(networks, networks6 []*net.IPNet) error {
 		peers, err := d.routing.FindPeers(d.ctx, GlobalRoom, discovery.Limit(100))
 		if err != nil {
 			return err
@@ -86,7 +86,10 @@ func (d Discovery) findPeersForever() {
 			}
 
 			// ignore localhost and unreachable local networks
-			p.Addrs = multiaddr.FilterAddrs(p.Addrs, isNotLoopback, isNotUnreachable(networks))
+			p.Addrs = multiaddr.FilterAddrs(p.Addrs,
+				isNotLoopback,
+				isNotUnreachable(networks),
+				isNotUnreachableIPv6(networks6))
 
 			if len(p.Addrs) > 0 {
 				if err := d.host.Connect(d.ctx, p); err != nil {
@@ -106,7 +109,7 @@ func (d Discovery) findPeersForever() {
 		case <-d.ctx.Done():
 			return
 		default:
-			if err := findPeers(DeviceNetworks()); err != nil {
+			if err := findPeers(DeviceNetworks(), DeviceNetworksIPv6()); err != nil {
 				sse.NotifyAboutError("✕ find peers error: " + err.Error())
 				continue
 			}
@@ -171,5 +174,44 @@ func isNotUnreachable(networks []*net.IPNet) func(addrs multiaddr.Multiaddr) boo
 		}
 
 		return true // internet(public) ip address
+	}
+}
+
+func isNotUnreachableIPv6(networks []*net.IPNet) func(multiaddr.Multiaddr) bool {
+	return func(addr multiaddr.Multiaddr) bool {
+		var ipStr string
+		parts := strings.Split(addr.String(), "/")
+		for i, p := range parts {
+			if p == "ip6" && i+1 < len(parts) {
+				ipStr = parts[i+1]
+				break
+			}
+		}
+
+		if ipStr == "" {
+			return true // not IPv6, skip it
+		}
+
+		ip := net.ParseIP(ipStr)
+		if ip == nil {
+			return false
+		}
+
+		// Filter out Link-Local (fe80::) cos they are not routed
+		if ip.IsLinkLocalUnicast() {
+			return false
+		}
+
+		// Unique Local Addresses (ULA)
+		if ip.IsPrivate() {
+			for _, nw := range networks {
+				if nw.Contains(ip) {
+					return true
+				}
+			}
+			return false
+		}
+
+		return true // internet(global) IPv6 address
 	}
 }

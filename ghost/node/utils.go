@@ -56,3 +56,32 @@ func DeviceNetworks() []*net.IPNet {
 	}
 	return networks
 }
+
+func DeviceNetworksIPv6() []*net.IPNet {
+	probes := []string{
+		"[2001:4860:4860::8888]:80", // Internet (global)
+		"[ff02::1]:80",              // All Nodes Multicast (local)
+	}
+
+	var networks []*net.IPNet
+	for _, host := range probes {
+		conn, err := net.Dial("udp", host)
+		if err != nil {
+			continue
+		}
+		localAddr := conn.LocalAddr().(*net.UDPAddr)
+		conn.Close()
+
+		ip := localAddr.IP
+		if ip == nil || ip.IsLoopback() {
+			continue
+		}
+
+		mask := net.CIDRMask(64, 128)
+		networks = append(networks, &net.IPNet{
+			IP:   ip.Mask(mask),
+			Mask: mask,
+		})
+	}
+	return networks
+}
