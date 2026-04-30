@@ -282,17 +282,18 @@
   @apply space-y-1 text-red-400;
 
   & > div {
-    @apply font-mono leading-tight;
+    @apply font-mono leading-tight border-l-2;
     animation: logEnter 0.3s ease;
 
     &.msg-tech {
+      @apply border-transparent;
       color: oklch(55.5% 0.163 48.998);
     }
 
     &.msg-error {
-      @apply border-l-2 pl-2 mb-0.5;
+      @apply pl-2 mb-0.5;
       color: oklch(80.8% 0.114 19.571);
-      border-color: oklch(62.8% 0.25 29.23 / 0.5);
+      border-color: oklch(63.7% 0.237 25.331);
       transition: opacity 0.3s ease;
     }
   }
