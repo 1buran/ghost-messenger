@@ -51,7 +51,7 @@ func (d Discovery) KeepAnnouncing() {
 	if err != nil {
 		sse.NotifyAboutError(fmt.Sprintf("✕ Announcing error: %s", err))
 	} else {
-		sse.NotifyAboutTech(fmt.Sprintf("⚞ Announcing in rooms: %q", rooms))
+		sse.NotifyAboutTech(fmt.Sprintf("⚞ Announcing rooms: %q", rooms))
 		for _, room := range rooms {
 			util.Advertise(d.ctx, d.routing, room)
 		}
@@ -61,8 +61,6 @@ func (d Discovery) KeepAnnouncing() {
 func (d Discovery) findPeersForever() {
 	sse.NotifyAboutTech("⡽ ⟨SYSTEM⟩ SEARCHING_FOR_PEERS...")
 
-	var botstrap bool
-
 	findPeers := func(networks, networks6 []*net.IPNet) error {
 		peers, err := d.routing.FindPeers(d.ctx, GlobalRoom, discovery.Limit(100))
 		if err != nil {
@@ -70,11 +68,6 @@ func (d Discovery) findPeersForever() {
 		}
 
 		for p := range peers {
-			if !botstrap {
-				botstrap = true
-				sse.NotifyAboutTech("⢿ [READY] NETWORK_ESTABLISHED")
-			}
-
 			// ignore self:
 			if p.ID == d.host.ID() {
 				continue
