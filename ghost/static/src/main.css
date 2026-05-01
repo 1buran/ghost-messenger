@@ -58,7 +58,7 @@
     font-family: "JetBrains Mono", monospace;
   }
 
-  aside {
+  header {
     user-select: none;
     border-right: none !important; /* Remove the heavy border */
   }
@@ -88,6 +88,10 @@
     transform: scale(1.1);
     filter: drop-shadow(0 0 5px rgba(0, 255, 204, 0.5));
   }
+}
+
+#nav-chat.active {
+  color: oklch(71.4% 0.203 305.504);
 }
 
 #nav-roster.active {

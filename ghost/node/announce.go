@@ -70,7 +70,7 @@ func (con *dhtConn) WaitDial() {
 		for {
 			select {
 			case <-con.dial:
-				sse.NotifyAboutTech("⡻ Routing table is empty. Connecting to bootstrap relays...")
+				sse.NotifyAboutTech("⡻ Routing is empty, connect to bootstrap relays required")
 			case <-con.ctx.Done():
 				return
 			}
