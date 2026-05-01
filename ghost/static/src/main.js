@@ -3,7 +3,7 @@ import htmx from "htmx.org";
 import "htmx-ext-sse";
 import "htmx-ext-response-targets";
 import Alpine from "alpinejs";
-import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, Link2Off, Check, Bot, Link, CodeXml, Menu } from "lucide";
+import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, Check, Bot, CodeXml, Menu } from "lucide";
 
 const icons = {
   Paperclip,
@@ -15,9 +15,7 @@ const icons = {
   Terminal,
   Settings,
   ChevronLeft,
-  Link2Off,
   Check,
-  Link,
   Bot,
 };
 

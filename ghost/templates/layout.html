@@ -43,10 +43,8 @@
       <div class="flex-grow flex items-center border-l border-white/5 h-4 min-w-0">
         <h2 x-show="section === 'logs'" class="text-red-400 uppercase text-[10px] tracking-widest truncate flex items-center gap-1">System Console</h2>
 
-        <div x-show="section === 'chat'" class="flex items-center gap-3 tracking-widest truncate">
-          <div :class="peer.isOnline ? 'text-green-500' : 'text-red-600'">
-            <i :data-lucide="peer.isOnline ? 'link' : 'link-2-off'" class="w-3 h-3"></i>
-          </div>
+        <div x-show="section === 'chat'" class="flex items-center gap-2 tracking-widest truncate">
+          <span :class="peer.isOnline ? 'text-green-500' : 'text-red-600'">◉</span>
           <div x-text="peer.name" class="text-cyan-400 font-bold uppercase tracking-[0.2em] text-[10px]"></div>
         </div>
 
