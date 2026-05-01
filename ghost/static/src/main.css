@@ -141,7 +141,7 @@
 
 .is-meet {
   --chat-color: oklch(75% 0.15 75);
-  @apply italic border-l-2;
+  @apply border-l-2;
   border-color: var(--chat-color);
   background: linear-gradient(to right, color-mix(in oklab, var(--chat-color) 10%, transparent), transparent);
 }
@@ -161,9 +161,11 @@
 }
 
 .is-meet,
+.is-info,
+.is-alert,
 .is-subscribe,
 .is-unsubscribe {
-  @apply pl-3 my-1 py-0.5;
+  @apply my-0.5;
 }
 
 .msg-sys {
