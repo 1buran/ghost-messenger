@@ -26,9 +26,9 @@
     "htmx-ext-response-targets": "^2.0.4",
     "htmx-ext-sse": "^2.2.4",
     "htmx.org": "^2.0.10",
-    "lucide": "^1.16.0",
+    "lucide": "^1.17.0",
     "npm-check-updates": "^22.2.1",
     "tailwindcss": "^4.3.0",
-    "vite": "^8.0.14"
+    "vite": "^8.0.16"
   }
 }
