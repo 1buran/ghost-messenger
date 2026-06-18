@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/1buran/ghost-messenger/ghost/storage"
+	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
 )
 
 type migration struct {
@@ -18,7 +19,7 @@ func Run(store *storage.Storage, logInfo func(string), logError func(string)) {
 
 	for _, m := range all {
 		applied := fmt.Sprintf("migrations:%s:applied", m.id)
-		if data, err := store.LoadData(applied); err == nil && string(data) == "1" {
+		if data, err := dbutil.Load(store.Database(), applied); err == nil && string(data) == "1" {
 			logInfo(fmt.Sprintf("✓ Data migration %s", m.id))
 			continue
 		}
@@ -29,7 +30,7 @@ func Run(store *storage.Storage, logInfo func(string), logError func(string)) {
 			return
 		}
 
-		store.SaveData(applied, []byte("1"))
+		dbutil.Save(store.Database(), applied, []byte("1"))
 		logInfo(fmt.Sprintf("✅ [MIGRATION] %s done", m.id))
 	}
 }

@@ -12,16 +12,20 @@ import (
 const internal = "ghost-" // note: used as placeholder, user cannot set similar
 
 type Repository interface {
-	DeleteData(key string) error
-	SaveData(key string, val []byte) error
+	// peers contract:
+	DeletePeer(id string) error
+	MarkPeerAsBot(id string) error
+	SaveAlias(id, alias string) error
 	LoadPeers(fn func(id, alias string, bot bool)) error
-	GenerateBotKey(id string) string
-	GenerateAliasKey(id string) string
+
+	// rooms contract:
 	SaveRoom(room string) error
 	DeleteRoom(room string) error
-	UpdateSpec(id string, bs64 []byte) error
-	LoadSpec(id string) ([]byte, error)
+
+	// specs contract:
 	DeleteSpec(id string) error
+	LoadSpec(id string) ([]byte, error)
+	UpdateSpec(id string, bs64 []byte) error
 }
 
 type Contact struct {
@@ -61,8 +65,7 @@ func (s *Service) Delete(id string) {
 	delete(s.shorts, PeerIDSuffix(id))
 	s.mu.Unlock()
 
-	key := s.repo.GenerateAliasKey(id)
-	if err := s.repo.DeleteData(key); err != nil {
+	if err := s.repo.DeletePeer(id); err != nil {
 		fmt.Printf("GHOST: delete peer from storage failed: %s", err)
 	}
 }
@@ -77,8 +80,7 @@ func (s *Service) SetAlias(id string, alias string) {
 	}
 	s.mu.Unlock()
 
-	key := s.repo.GenerateAliasKey(id)
-	if err := s.repo.SaveData(key, []byte(alias)); err != nil {
+	if err := s.repo.SaveAlias(id, alias); err != nil {
 		fmt.Printf("GHOST: save alias to storage error: %s", err)
 	}
 }
@@ -104,8 +106,7 @@ func (s *Service) SetBot(id string) {
 	}
 	s.mu.Unlock()
 
-	key := s.repo.GenerateBotKey(id)
-	if err := s.repo.SaveData(key, []byte("1")); err != nil {
+	if err := s.repo.MarkPeerAsBot(id); err != nil {
 		fmt.Printf("GHOST: save bot flag error: %s", err)
 	}
 }

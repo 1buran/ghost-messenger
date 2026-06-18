@@ -1,0 +1,64 @@
+package events
+
+import (
+	"bytes"
+	"time"
+
+	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
+
+	"github.com/dgraph-io/badger/v4"
+)
+
+type Repo struct {
+	db *badger.DB
+}
+
+func New(db *badger.DB) *Repo { return &Repo{db: db} }
+
+// TrackEvent tracks event in db by given key prefix.
+// Expected format of prefix: tag plus colon e.g. "event:".
+func (r Repo) Track(prefix, tag string, data []byte) (id string, err error) {
+	id = NewEventID(prefix, tag)
+	err = dbutil.Save(r.db, id, data)
+	return
+}
+
+func (r Repo) TrackWithTTL(prefix, tag string, data []byte, ttl time.Duration) (id string, err error) {
+	id = NewEventID(prefix, tag)
+	err = dbutil.SaveWithTTL(r.db, id, data, ttl)
+	return
+}
+
+type IterFunc func(id, data []byte) bool
+
+// IterEvents iterated over tracked events.
+// Expected input format:
+// - prefix: key prefix for scan, ends with colon e.g. "news:html:"
+// - tag: tag or topic name, ends with colon e.g. "topic:"
+// - afterID: unix timestamp in nanoseconds + random bytes e.g. "1775828208523200981-f2f1"
+func (r Repo) Iter(prefix, tag, afterID []byte, fn IterFunc) error {
+	return r.db.View(func(txn *badger.Txn) error {
+		it := txn.NewIterator(badger.DefaultIteratorOptions)
+		defer it.Close()
+
+		prefix = append(prefix, tag...) // news:html:topic:
+		after := ExtractTsFromEventID(afterID)
+		offset := append(prefix, after...) // news:html:topic:1775828208523200981
+		prefln := len(prefix)
+
+		for it.Seek(offset); it.ValidForPrefix(prefix); it.Next() {
+			item := it.Item()
+			id := item.Key()[prefln:]
+
+			if bytes.Equal(id, afterID) { // ignore first already fetched
+				continue
+			}
+
+			val, _ := item.ValueCopy(nil)
+			if !fn(id, val) {
+				break
+			}
+		}
+		return nil
+	})
+}

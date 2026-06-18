@@ -17,6 +17,9 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/1buran/ghost-messenger/ghost/storage"
+	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
+	"github.com/1buran/ghost-messenger/ghost/storage/events"
+
 	"github.com/dgraph-io/badger/v4"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/host"
@@ -129,7 +132,7 @@ func (b *Bot) UserSubscriptions(peerID string) (subscriptions [][]byte, err erro
 		return true
 	}
 
-	err = b.store.Scan([]byte(subscriptionsPrefix), add)
+	err = dbutil.Scan(b.store.Database(), []byte(subscriptionsPrefix), add)
 	return
 }
 
@@ -160,11 +163,12 @@ func (b *Bot) HandleSubscribe(msg *protocol.GhostMessage) {
 		alias := contacts.DefaultAlias(short)
 		b.roster.SetAlias(id, alias)
 		// prevent load spam the new subscribers, do not sent them all news from db:
-		if err := b.store.SaveData(readPrefix+id, []byte(storage.GenerateEventID())); err != nil {
+		if err := dbutil.Save(b.store.Database(),
+			readPrefix+id, []byte(events.GenerateID())); err != nil {
 			log.Println(err)
 		}
 		subID := b.im.SendSubscribe(id, b.room)
-		if err := b.store.SaveData(subscribePrefix+subID, []byte(id)); err != nil {
+		if err := dbutil.Save(b.store.Database(), subscribePrefix+subID, []byte(id)); err != nil {
 			log.Println(err)
 		}
 	}
@@ -184,7 +188,7 @@ func (b *Bot) HandleSubscribe(msg *protocol.GhostMessage) {
 
 		// 3. Save user subscription on topic:
 		key := subscriptionsPrefix + id + ":" + topic // follow:123Qs...:breaking news!
-		if err := b.store.SaveData(key, []byte("1")); err != nil {
+		if err := dbutil.Save(b.store.Database(), key, []byte("1")); err != nil {
 			log.Println(err)
 		} else {
 			b.SendMessage(msg.SenderId,
@@ -215,7 +219,7 @@ func (b *Bot) HandleUnsubscribe(msg *protocol.GhostMessage) {
 
 		// 3. Delete subscription on topic:
 		key := subscriptionsPrefix + id + ":" + topic // follow:123Qs...:breaking news!
-		if err := b.store.DeleteData(key); err != nil {
+		if err := dbutil.Delete(b.store.Database(), key); err != nil {
 			log.Println(err)
 			return
 		} else {
@@ -228,9 +232,9 @@ func (b *Bot) HandleUnsubscribe(msg *protocol.GhostMessage) {
 func (b *Bot) HandleStop(msg *protocol.GhostMessage) {
 	id := msg.SenderId
 	b.roster.Delete(id)
-	b.store.DeleteAll([]byte(subscriptionsPrefix + id))
+	dbutil.DeleteAll(b.store.Database(), []byte(subscriptionsPrefix+id))
 	unsID := b.im.SendUnsubscribe(id, b.room)
-	if err := b.store.SaveData(unsubscribePrefix+unsID, []byte(id)); err != nil {
+	if err := dbutil.Save(b.store.Database(), unsubscribePrefix+unsID, []byte(id)); err != nil {
 		log.Println(err)
 	}
 }
@@ -352,7 +356,7 @@ func (b *Bot) trackPush(msgID, eventID, peerID string) error {
 	key := pushPrefix + msgID
 	val := eventID + ":" + peerID
 	Log("track push", "key: %s, val: %q", key, val)
-	return b.store.SaveDataWithTTL(key, []byte(val), 5*time.Minute)
+	return dbutil.SaveWithTTL(b.store.Database(), key, []byte(val), 5*time.Minute)
 }
 
 // Default handler of Ack messages.
@@ -363,14 +367,14 @@ func (b *Bot) OnAck(msg *protocol.GhostMessage) {
 	Log("ACK", "%v", msg)
 
 	// Ack on subscribe: // todo: change this to /start
-	if data, err := b.store.LoadData(subscribePrefix + msg.Text); err == nil {
+	if data, err := dbutil.Load(b.store.Database(), subscribePrefix+msg.Text); err == nil {
 		b.im.SendText("You have been subscribed, I'll inform you about news!",
 			string(data), "", "")
 		return
 	}
 
 	// Ack on unsubscribe: // todo: change this to /stop
-	if data, err := b.store.LoadData(unsubscribePrefix + msg.Text); err == nil {
+	if data, err := dbutil.Load(b.store.Database(), unsubscribePrefix+msg.Text); err == nil {
 		b.im.SendText("You have been unsubscribed, I will not bother you anymore ;(",
 			string(data), "", "")
 		return
@@ -438,7 +442,7 @@ func (b *Bot) FetchNews(peerID string) {
 	tag := "fetch news"
 	Log(tag, "peer: %s", peerID)
 
-	cursorPos, err := b.store.LoadData(readPrefix + peerID)
+	cursorPos, err := dbutil.Load(b.store.Database(), readPrefix+peerID)
 	if err != nil && err != badger.ErrKeyNotFound {
 		Log("ERR", "%v", err)
 	}

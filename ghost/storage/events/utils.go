@@ -1,4 +1,4 @@
-package storage
+package events
 
 import (
 	"fmt"
@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func GenerateEventID() string {
+func GenerateID() string {
 	return fmt.Sprintf("%d-%04x", time.Now().UnixNano(), rand.Uint32()&0xFFFF)
 }
 
@@ -19,5 +19,5 @@ func ExtractTsFromEventID(id []byte) []byte {
 
 // Expect format: prefix and tag with colon ends.
 func NewEventID(prefix, tag string) string {
-	return prefix + tag + GenerateEventID()
+	return prefix + tag + GenerateID()
 }
