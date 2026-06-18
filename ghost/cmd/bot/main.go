@@ -1,15 +1,18 @@
 package main
 
 import (
+	"context"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 
 	"github.com/1buran/ghost-messenger/ghost/protocol"
-	"github.com/1buran/ghost-messenger/ghost/sdk"
+	"github.com/1buran/ghost-messenger/ghost/sdk/bot"
 )
 
 type EchoBot struct {
-	sdk.Bot
+	bot.Bot
 }
 
 func (e *EchoBot) Echo(msg *protocol.GhostMessage) {
@@ -44,7 +47,7 @@ func NewEchoBot() *EchoBot {
 	storagePath := filepath.Join(home, ".ghost-echo-bot")
 
 	echo := &EchoBot{
-		Bot: *sdk.NewBot("Echo", storagePath),
+		Bot: *bot.NewBot("Echo", storagePath),
 	}
 	echo.SetCommand("/ping", "ping bot", "", echo.Pong)
 	echo.SetCommand("/html", "test html message", "", echo.TestHtml)
@@ -54,5 +57,9 @@ func NewEchoBot() *EchoBot {
 
 func main() {
 	echo := NewEchoBot()
-	echo.RunForever()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	echo.RunForever(ctx)
 }
