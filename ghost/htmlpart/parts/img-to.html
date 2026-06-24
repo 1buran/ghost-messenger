@@ -1,6 +1,6 @@
 <div id="msg-{{.ID}}" class="msg-chat is-out">
-  <span class="ts">{{.Ts}}</span>
-  <span class="name" data-peer="{{.PeerID}}" data-name="{{.Name}}">[{{.Name}}]</span>
+  <span class="ts">{{now}}</span>
+  <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">[{{.Alias}}]</span>
   <div class="txt">
     <div class="mt-2 rounded-lg border border-white/5 overflow-hidden bg-black/20 max-w-[280px]">
       <img src="data:image/jpeg;base64,{{.Bs64}}" class="w-full h-auto block" />

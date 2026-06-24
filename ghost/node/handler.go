@@ -2,6 +2,7 @@ package node
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"html"
 	"html/template"
@@ -26,65 +27,59 @@ func GhostMessageStreamHandler(
 	return func(s network.Stream) {
 		defer s.Close()
 
-		msg, err := protocol.Read(s)
+		msg, err := protocol.Read(s, s.Conn().RemotePeer(), roster.PeerAddressMatch)
 		if err != nil {
+			if errors.Is(err, protocol.ErrVerificationFailed) ||
+				errors.Is(err, protocol.ErrSenderIDMismatch) {
+				sse.NotifyAboutError("❌ message is invalid or fake: " + err.Error())
+				return
+			}
 			sse.NotifyAboutError("read message from stream failed: " + err.Error())
 			return
 		}
 
-		if !IsUUID(msg.Id) || !IsPeerID(msg.SenderId) {
+		if !IsUUID(msg.Id) {
 			sse.NotifyAboutError(fmt.Sprintf(
 				"🚫 Malformed packet from %s", s.Conn().RemotePeer()))
 			return
 		}
 
-		// Get name of sender:
-		short, ok := kv.Get(msg.SenderId)
-		if !ok {
-			short = contacts.PeerIDSuffix(msg.SenderId)
-			kv.Set(msg.SenderId, short)
-		}
-		sender, ok := roster.Alias(msg.SenderId)
-		if !ok { // indicator of first message from stranger
-			roster.SetShort(msg.SenderId, short)
-			sender = contacts.DefaultAlias(short)
-			// save the default alias for a while...until the user change it
-			roster.SetAlias(msg.SenderId, sender)
-		}
+		// Get sender alias:
+		fromID := msg.SenderID()
+		from := roster.Alias(fromID)
 
 		// Process messages depending on their type:
-
 		switch msg.Type {
 		case protocol.GhostMessage_MEET:
 			if err := contacts.ValidateAlias(msg.Text); err == nil {
 				name := strings.TrimSpace(Policy.Sanitize(msg.Text))
-				roster.SetAlias(msg.SenderId, name)
-				sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", sender, name))
+				roster.SetAlias(fromID, name)
+				sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", from, name))
 			}
 		case protocol.GhostMessage_TEXT:
 			// note: incoming text is not safe, you always must do EscapeString
 			safeText := strings.ReplaceAll(html.EscapeString(msg.Text), "\n", "<br>")
-			sse.NotifyAboutRecv(sender, template.HTML(safeText), short)
-			im.SendAck(msg.SenderId, msg.Id)
+			sse.NotifyAboutRecv(from, template.HTML(safeText), fromID)
+			im.SendAck(msg.Id, fromID)
 		case protocol.GhostMessage_HTML:
-			sse.NotifyAboutRecvHTML(sender, msg.Text, short) // sanitize inside notify
-			im.SendAck(msg.SenderId, msg.Id)
+			sse.NotifyAboutRecvHTML(from, msg.Text, fromID) // sanitize inside notify
+			im.SendAck(msg.Id, fromID)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.Blob)
 			// msg.Text contains image caption/title
-			sse.NotifyAboutImage(sender, bs64, msg.Text, short)
-			im.SendAck(msg.SenderId, msg.Id)
+			sse.NotifyAboutImage(from, bs64, msg.Text, fromID)
+			im.SendAck(msg.Id, fromID)
 		case protocol.GhostMessage_SUBSCRIBE:
 			if IsRoomName(msg.Text) {
 				roster.JoinRoom(msg.Text)
-				im.SendAck(msg.SenderId, msg.Id)
+				im.SendAck(msg.Id, fromID)
 				sse.NotifyAboutSubscribe(fmt.Sprintf("you are subscribed to %s", msg.Text))
 			}
 		case protocol.GhostMessage_UNSUBSCRIBE:
 			if IsRoomName(msg.Text) {
 				roster.ExitRoom(msg.Text)
-				roster.DeleteBotSpec(msg.SenderId)
-				im.SendAck(msg.SenderId, msg.Id)
+				roster.DeleteBotSpec(fromID)
+				im.SendAck(msg.Id, fromID)
 				sse.NotifyAboutUnsubscribe(fmt.Sprintf("you are unsubscribed from %s", msg.Text))
 			}
 		case protocol.GhostMessage_ACK:
@@ -103,7 +98,7 @@ func GhostMessageStreamHandler(
 					// encode back to base64, clean sanitized text:
 					encoded := make([]byte, base64.StdEncoding.EncodedLen(len(spec)))
 					base64.StdEncoding.Encode(encoded, spec)
-					roster.UpdateBotSpec(msg.SenderId, encoded)
+					roster.UpdateBotSpec(fromID, encoded)
 
 					sse.NotifyAboutSpec(encoded)
 					sse.NotifyAboutInfo("received bot specification")

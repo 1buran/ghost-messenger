@@ -2,6 +2,7 @@ package specs
 
 import (
 	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
+	"github.com/1buran/ghost-messenger/ghost/types"
 	"github.com/dgraph-io/badger/v4"
 )
 
@@ -13,14 +14,16 @@ type Repo struct {
 
 func New(db *badger.DB) *Repo { return &Repo{db: db} }
 
-func (r Repo) Update(id string, data []byte) error {
-	return dbutil.Save(r.db, keyPrefix+id, data)
+func (r Repo) Key(id types.GhostID) string { return keyPrefix + string(id) }
+
+func (r Repo) Update(id types.GhostID, data []byte) error {
+	return dbutil.Save(r.db, r.Key(id), data)
 }
 
-func (r Repo) Load(id string) ([]byte, error) {
-	return dbutil.Load(r.db, keyPrefix+id)
+func (r Repo) Load(id types.GhostID) ([]byte, error) {
+	return dbutil.Load(r.db, r.Key(id))
 }
 
-func (r Repo) Delete(id string) error {
-	return dbutil.Delete(r.db, keyPrefix+id)
+func (r Repo) Delete(id types.GhostID) error {
+	return dbutil.Delete(r.db, r.Key(id))
 }

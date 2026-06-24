@@ -9,6 +9,7 @@ import (
 
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
+	"github.com/1buran/ghost-messenger/ghost/types"
 	"github.com/libp2p/go-libp2p/core/discovery"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
@@ -21,6 +22,7 @@ const GlobalRoom = "ghost-messenger-global-room"
 
 type Repository interface {
 	LoadRooms() ([]string, error)
+	AliasPeer(id types.PeerID) string
 }
 
 type Discovery struct {
@@ -84,14 +86,15 @@ func (d Discovery) findPeersForever() {
 				isNotUnreachable(networks),
 				isNotUnreachableIPv6(networks6))
 
+			alias := d.repo.AliasPeer(types.PeerID(p.ID.String()))
 			if len(p.Addrs) > 0 {
 				if err := d.host.Connect(d.ctx, p); err != nil {
-					sse.NotifyAboutError(fmt.Sprintf("✕ Connect to peer %s %q", p.ID, p.Addrs))
+					sse.NotifyAboutError(fmt.Sprintf("✕ Connect to %s %q", alias, p.Addrs))
 				} else {
-					sse.NotifyAboutTech(fmt.Sprintf("✓ Connect to peer %s %q", p.ID, p.Addrs))
+					sse.NotifyAboutTech(fmt.Sprintf("✓ Connect to %s %q", alias, p.Addrs))
 				}
 			} else {
-				sse.NotifyAboutTech(fmt.Sprintf("◯ Peer %s is offline", p.ID))
+				sse.NotifyAboutTech(fmt.Sprintf("◯ Peer %s is offline", alias))
 			}
 		}
 		return nil
@@ -111,7 +114,7 @@ func (d Discovery) findPeersForever() {
 	}
 }
 
-func (d Discovery) ConnectedPeers() (ids, bots []string) { // todo: change it to normal search
+func (d Discovery) ConnectedPeers() (peers, bots []types.PeerID) { // todo: change it to normal search
 	for _, peer := range d.host.Network().Peers() {
 		protocols, err := d.host.Peerstore().GetProtocols(peer)
 		if err != nil {
@@ -119,10 +122,10 @@ func (d Discovery) ConnectedPeers() (ids, bots []string) { // todo: change it to
 		}
 		for _, proto := range protocols {
 			if proto == protocol.StreamID {
-				ids = append(ids, peer.String())
+				peers = append(peers, types.PeerID(peer.String()))
 			}
 			if proto == protocol.BotID {
-				bots = append(bots, peer.String())
+				bots = append(bots, types.PeerID(peer.String()))
 			}
 		}
 	}

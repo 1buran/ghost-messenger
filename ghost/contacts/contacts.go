@@ -3,148 +3,96 @@ package contacts
 import (
 	"fmt"
 	"iter"
-	"maps"
-	"slices"
 	"strings"
-	"sync"
+
+	"github.com/1buran/ghost-messenger/ghost/types"
+	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 const internal = "ghost-" // note: used as placeholder, user cannot set similar
 
 type Repository interface {
 	// peers contract:
-	DeletePeer(id string) error
-	MarkPeerAsBot(id string) error
-	SaveAlias(id, alias string) error
-	LoadPeers(fn func(id, alias string, bot bool)) error
+	Alias(id types.GhostID) string
+	AliasPeer(id types.PeerID) string
+	DeletePeer(id types.GhostID) error
+	MarkPeerAsBot(id types.GhostID) error
+	SaveAlias(id types.GhostID, alias string) error
+	LoadPeers(fn func(id types.GhostID, alias string, bot bool) bool) error
+	BotFlag(id types.GhostID) bool
+	SavePeer(id types.PeerID, bot bool) error
+	PeerSaved(id types.GhostID) bool
+	PeerNode(id types.GhostID) (types.PeerID, error)
+	GhostID(id types.PeerID) types.GhostID
 
 	// rooms contract:
 	SaveRoom(room string) error
 	DeleteRoom(room string) error
 
 	// specs contract:
-	DeleteSpec(id string) error
-	LoadSpec(id string) ([]byte, error)
-	UpdateSpec(id string, bs64 []byte) error
+	DeleteSpec(id types.GhostID) error
+	LoadSpec(id types.GhostID) ([]byte, error)
+	UpdateSpec(id types.GhostID, bs64 []byte) error
 }
 
 type Contact struct {
-	ID, Alias string
-	Bot       bool
+	ID    types.GhostID
+	Alias string
+	Bot   bool
 }
 
 type Service struct {
-	repo   Repository
-	peers  map[string]Contact // peer id -> Contact
-	shorts map[string]string  // short id -> peer id
-	mu     sync.RWMutex
+	repo Repository
 }
 
 func NewService(repo Repository) *Service {
-	return &Service{repo: repo, peers: make(map[string]Contact),
-		shorts: make(map[string]string)}
+	return &Service{repo: repo}
 }
 
-func (s *Service) SetShort(id, short string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.shorts[short] = id
+func (s *Service) PeerID(id types.GhostID) types.PeerID {
+	node, _ := s.repo.PeerNode(id)
+	return node
 }
 
-func (s *Service) PeerID(short string) string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (s *Service) Saved(id types.GhostID) bool         { return s.repo.PeerSaved(id) }
+func (s *Service) Add(id types.PeerID, bot bool) error { return s.repo.SavePeer(id, bot) }
+func (s *Service) Bot(id types.GhostID) bool           { return s.repo.BotFlag(id) }
+func (s *Service) Alias(id types.GhostID) string       { return s.repo.Alias(id) }
+func (s *Service) AliasPeer(id types.PeerID) string    { return s.repo.AliasPeer(id) }
+func (s *Service) ID(node types.PeerID) types.GhostID  { return s.repo.GhostID(node) }
 
-	return s.shorts[short]
+func (s *Service) PeerAddressMatch(peerID peer.ID, rawGhostID string) bool {
+	if types.GhostID(rawGhostID) == s.repo.GhostID(types.PeerID(peerID.String())) {
+		return true
+	}
+	return false
 }
 
-func (s *Service) Delete(id string) {
-	s.mu.Lock()
-	delete(s.peers, id)
-	delete(s.shorts, PeerIDSuffix(id))
-	s.mu.Unlock()
-
+func (s *Service) Delete(id types.GhostID) {
 	if err := s.repo.DeletePeer(id); err != nil {
 		fmt.Printf("GHOST: delete peer from storage failed: %s", err)
 	}
 }
 
-func (s *Service) SetAlias(id string, alias string) {
-	s.mu.Lock()
-	if peer, ok := s.peers[id]; ok {
-		peer.Alias = alias
-		s.peers[id] = peer
-	} else {
-		s.peers[id] = Contact{ID: id, Alias: alias}
-	}
-	s.mu.Unlock()
-
+func (s *Service) SetAlias(id types.GhostID, alias string) {
 	if err := s.repo.SaveAlias(id, alias); err != nil {
 		fmt.Printf("GHOST: save alias to storage error: %s", err)
 	}
 }
 
-func (s *Service) Alias(id string) (string, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	c, ok := s.peers[id]
-	if !ok {
-		return "", ok
-	}
-	return c.Alias, ok
-}
-
-func (s *Service) SetBot(id string) {
-	s.mu.Lock()
-	if peer, ok := s.peers[id]; ok {
-		peer.Bot = true
-		s.peers[id] = peer
-	} else {
-		s.peers[id] = Contact{ID: id, Bot: true}
-	}
-	s.mu.Unlock()
-
+func (s *Service) SetBot(id types.GhostID) {
 	if err := s.repo.MarkPeerAsBot(id); err != nil {
 		fmt.Printf("GHOST: save bot flag error: %s", err)
 	}
 }
 
-func (s *Service) Bot(id string) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	peer, ok := s.peers[id]
-	if !ok {
-		return false
-	}
-
-	return peer.Bot
-}
-
 func (s *Service) All() iter.Seq[Contact] {
 	return func(yield func(Contact) bool) {
-		s.mu.RLock()
-		defer s.mu.RUnlock()
-
-		ids := slices.Sorted(maps.Keys(s.peers))
-		for _, id := range ids {
-			if !yield(s.peers[id]) {
-				return
-			}
-		}
+		s.repo.LoadPeers(func(id types.GhostID, alias string, bot bool) bool {
+			contact := Contact{ID: id, Alias: alias, Bot: bot}
+			return yield(contact)
+		})
 	}
-}
-
-func (s *Service) Load() (err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	return s.repo.LoadPeers(func(id string, alias string, bot bool) {
-		s.peers[id] = Contact{ID: id, Alias: alias, Bot: bot}
-		s.shorts[PeerIDSuffix(id)] = id
-	})
 }
 
 func (s *Service) JoinRoom(room string) {
@@ -159,33 +107,24 @@ func (s *Service) ExitRoom(room string) {
 	}
 }
 
-func (s *Service) UpdateBotSpec(bot string, bs64 []byte) {
+func (s *Service) UpdateBotSpec(bot types.GhostID, bs64 []byte) {
 	if err := s.repo.UpdateSpec(bot, bs64); err != nil {
 		fmt.Printf("GHOST: update spec error: %s", err)
 	}
 }
 
-func (s *Service) DeleteBotSpec(bot string) {
+func (s *Service) DeleteBotSpec(bot types.GhostID) {
 	if err := s.repo.DeleteSpec(bot); err != nil {
 		fmt.Printf("GHOST: delete spec error: %s", err)
 	}
 }
 
-func (s *Service) LoadBotSpec(bot string) (data []byte) {
+func (s *Service) LoadBotSpec(bot types.GhostID) (data []byte) {
 	var err error
 	if data, err = s.repo.LoadSpec(bot); err != nil {
 		return nil
 	}
 	return
-}
-
-func DefaultAlias(suffix string) string { return internal + suffix }
-
-func PeerIDSuffix(id string) string {
-	if len(id) > 8 {
-		return id[len(id)-8:]
-	}
-	return id
 }
 
 func ValidateAlias(name string) error {

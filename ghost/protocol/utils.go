@@ -3,26 +3,27 @@ package protocol
 import (
 	"time"
 
+	"github.com/1buran/ghost-messenger/ghost/types"
 	"github.com/google/uuid"
 )
 
-func NewTextMessage(from string, typ GhostMessage_Type, text string) *GhostMessage {
+func NewTextMessage(from types.GhostID, typ GhostMessage_Type, text string) *GhostMessage {
 	return &GhostMessage{
 		Type:      typ,
 		Id:        uuid.NewString(),
 		Text:      text,
 		Timestamp: time.Now().Unix(),
-		SenderId:  from,
+		SenderId:  string(from),
 	}
 }
 
-func NewBlobMessage(from string, typ GhostMessage_Type, data []byte, title string) *GhostMessage {
+func NewBlobMessage(from types.GhostID, typ GhostMessage_Type, data []byte, title string) *GhostMessage {
 	return &GhostMessage{
 		Type:      typ,
 		Id:        uuid.NewString(),
 		Blob:      data,
 		Timestamp: time.Now().Unix(),
-		SenderId:  from,
 		Text:      title,
+		SenderId:  string(from),
 	}
 }

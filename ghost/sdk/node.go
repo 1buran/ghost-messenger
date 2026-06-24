@@ -7,6 +7,8 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/1buran/ghost-messenger/ghost/storage/migrations"
+	"github.com/1buran/ghost-messenger/ghost/types"
+	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
@@ -19,7 +21,7 @@ func LogMsg(msg string) {
 	log.Print("⟨GHOST/SDK⟩ ", msg)
 }
 
-func Init(storagePath string) (id string, h host.Host, roster *contacts.Service, store *storage.Storage, err error) {
+func Init(storagePath string) (id types.GhostID, priv crypto.PrivKey, h host.Host, roster *contacts.Service, store *storage.Storage, err error) {
 	store, err = storage.InitStore(storagePath)
 	if err != nil {
 		return
@@ -28,7 +30,7 @@ func Init(storagePath string) (id string, h host.Host, roster *contacts.Service,
 
 	migrations.Run(store, LogMsg, LogMsg)
 
-	priv, err := node.LoadOrCreateKey(store)
+	priv, err = node.LoadOrCreateKey(store)
 	if err != nil {
 		return
 	}
@@ -40,13 +42,11 @@ func Init(storagePath string) (id string, h host.Host, roster *contacts.Service,
 	}
 	LogInit("Peer ID extracted")
 
-	id = rid.String()
+	id = store.GhostID(types.PeerID(rid.String()))
 
 	roster = contacts.NewService(store)
-	if err = roster.Load(); err != nil {
-		return
-	}
-	LogInit("Roster loaded")
+
+	LogInit("Roster service initialized")
 
 	h, err = node.NewHost(priv, true)
 	if err != nil {

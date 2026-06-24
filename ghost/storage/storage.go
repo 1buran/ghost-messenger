@@ -9,6 +9,7 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/storage/peers"
 	"github.com/1buran/ghost-messenger/ghost/storage/rooms"
 	"github.com/1buran/ghost-messenger/ghost/storage/specs"
+	"github.com/1buran/ghost-messenger/ghost/types"
 
 	"github.com/dgraph-io/badger/v4"
 )
@@ -33,17 +34,26 @@ func (s Storage) DeleteRoom(room string) error { return s.rooms.Delete(room) }
 func (s Storage) LoadRooms() ([]string, error) { return s.rooms.Load() }
 
 // specs contract:
-func (s Storage) DeleteSpec(id string) error              { return s.specs.Delete(id) }
-func (s Storage) LoadSpec(id string) ([]byte, error)      { return s.specs.Load(id) }
-func (s Storage) UpdateSpec(id string, data []byte) error { return s.specs.Update(id, data) }
+func (s Storage) DeleteSpec(id types.GhostID) error              { return s.specs.Delete(id) }
+func (s Storage) LoadSpec(id types.GhostID) ([]byte, error)      { return s.specs.Load(id) }
+func (s Storage) UpdateSpec(id types.GhostID, data []byte) error { return s.specs.Update(id, data) }
 
 // peers contract:
-func (s Storage) IsPeerBot(id string) bool         { return s.peers.BotFlag(id) }
-func (s Storage) DeletePeer(id string) error       { return s.peers.Delete(id) }
-func (s Storage) MarkPeerAsBot(id string) error    { return s.peers.SetBotFlag(id) }
-func (s Storage) SaveAlias(id, alias string) error { return s.peers.SetAlias(id, alias) }
+func (s Storage) Alias(id types.GhostID) string                   { return s.peers.Alias(id) }
+func (s Storage) AliasPeer(id types.PeerID) string                { return s.peers.AliasPeer(id) }
+func (s Storage) IsPeerBot(id types.GhostID) bool                 { return s.peers.BotFlag(id) }
+func (s Storage) DeletePeer(id types.GhostID) error               { return s.peers.Delete(id) }
+func (s Storage) MarkPeerAsBot(id types.GhostID) error            { return s.peers.SetBotFlag(id) }
+func (s Storage) SaveAlias(id types.GhostID, alias string) error  { return s.peers.SetAlias(id, alias) }
+func (s Storage) BotFlag(id types.GhostID) bool                   { return s.peers.BotFlag(id) }
+func (s Storage) SavePeer(id types.PeerID, bot bool) error        { return s.peers.Save(id, bot) }
+func (s Storage) PeerSaved(id types.GhostID) bool                 { return s.peers.Exists(id) }
+func (s Storage) GhostID(id types.PeerID) types.GhostID           { return peers.EncryptPeerID(id) }
+func (s Storage) PeerNode(id types.GhostID) (types.PeerID, error) { return s.peers.Node(id) }
 
-func (s Storage) LoadPeers(fn func(id, alias string, bot bool)) error { return s.peers.Load(fn) }
+func (s Storage) LoadPeers(fn func(id types.GhostID, alias string, bot bool) bool) error {
+	return s.peers.Load(fn)
+}
 
 // events contract:
 func (s Storage) TrackEvent(prefix, tag string, data []byte) (id string, err error) {

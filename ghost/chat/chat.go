@@ -11,68 +11,81 @@ import (
 
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
 type Channel interface {
 	// Send method should send message to channel and return error or send back Ack
-	Send(ctx context.Context, msg *protocol.GhostMessage, to string) error
+	Send(ctx context.Context, msg *protocol.GhostMessage, to types.PeerID) error
+}
+
+type Repository interface {
+	PeerID(id types.GhostID) types.PeerID
+	Alias(id types.GhostID) string
 }
 
 type Service struct {
 	channel Channel
 	timeout time.Duration
+	repo    Repository
 
-	from, fromID string // peer alias and id
+	from   string
+	fromID types.GhostID
 }
 
-func (s Service) SendText(text, to, peer, name string) {
+func (s Service) SendText(text string, to types.GhostID) (string, error) {
 	safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
-	sse.NotifyAboutSend(msg.Id, name, template.HTML(safeText), peer)
-	s.Send(msg, to)
+	sse.NotifyAboutSend(msg.Id, template.HTML(safeText), to, s.repo.Alias(to))
+	return msg.Id, s.Send(msg, to)
 }
 
-func (s Service) SendRawHTML(html, to, peer, name string) {
+func (s Service) SendRawHTML(html string, to types.GhostID) (string, error) {
 	safeText := strings.ReplaceAll(html, "\n", "")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_HTML, safeText)
-	sse.NotifyAboutSend(msg.Id, name, safeText, peer)
-	s.Send(msg, to)
+	sse.NotifyAboutSend(msg.Id, safeText, to, s.repo.Alias(to))
+	return msg.Id, s.Send(msg, to)
 }
 
-func (s Service) SendMeet(to, alias string) {
+func (s Service) SendMeet(alias string, to types.GhostID) {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_MEET, alias)
 	s.Send(msg, to) // no need ack cos it will be like DDOS from all contacts
 }
 
-func (s Service) SendImage(data []byte, to, peer, name, title string) {
+func (s Service) SendBotManifest(manifest string, to types.GhostID) {
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_SPEC, manifest)
+	s.Send(msg, to)
+}
+
+func (s Service) SendImage(data []byte, title string, to types.GhostID) {
 	msg := protocol.NewBlobMessage(s.fromID, protocol.GhostMessage_IMAGE, data, title)
 	bs64 := base64.StdEncoding.EncodeToString(data)
-	sse.NotifyAboutSendImage(msg.Id, name, bs64, title, peer)
+	sse.NotifyAboutSendImage(msg.Id, bs64, title, to, s.repo.Alias(to))
 	s.Send(msg, to)
 }
 
-func (s Service) SendSubscribe(to, room string) string {
+func (s Service) SendSubscribe(room string, to types.GhostID) (string, error) {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_SUBSCRIBE, room)
-	s.Send(msg, to)
-	return msg.Id
+	return msg.Id, s.Send(msg, to)
 }
 
-func (s Service) SendUnsubscribe(to, room string) string {
+func (s Service) SendUnsubscribe(room string, to types.GhostID) string {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_UNSUBSCRIBE, room)
 	s.Send(msg, to)
 	return msg.Id
 }
 
-func (s Service) SendAck(to, msgID string) {
+func (s Service) SendAck(msgID string, to types.GhostID) error {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_ACK, msgID)
-	s.Send(msg, to)
+	return s.Send(msg, to)
 }
 
-func (s Service) Send(msg *protocol.GhostMessage, to string) (err error) {
+func (s Service) Send(msg *protocol.GhostMessage, to types.GhostID) (err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 
-	if err = s.channel.Send(ctx, msg, to); err != nil {
+	peer := s.repo.PeerID(to)
+	if err = s.channel.Send(ctx, msg, peer); err != nil {
 		sse.NotifyAboutError(err.Error())
 		if alert := errors.Unwrap(err); alert != nil {
 			sse.NotifyAboutAlert(alert.Error())
@@ -83,6 +96,6 @@ func (s Service) Send(msg *protocol.GhostMessage, to string) (err error) {
 	return
 }
 
-func NewService(id, alias string, channel Channel, timeout time.Duration) Service {
-	return Service{from: alias, fromID: id, channel: channel, timeout: timeout}
+func NewService(id types.GhostID, alias string, channel Channel, repo Repository, timeout time.Duration) Service {
+	return Service{from: alias, fromID: id, channel: channel, repo: repo, timeout: timeout}
 }

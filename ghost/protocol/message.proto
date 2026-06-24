@@ -16,10 +16,15 @@ message GhostMessage {
   }
 
   Type type = 1;
+
   string id = 2;          // UUID (MessageID)
   string sender_id = 3;   // PeerID
-  string text = 4;     // Text or reactionID
+  string text = 4;        // Text or reactionID
   int64 timestamp = 5;
-
   bytes blob = 6;
+}
+
+message Envelope {
+  bytes payload = 1;
+  bytes sign = 2;
 }

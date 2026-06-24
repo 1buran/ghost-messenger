@@ -1,15 +1,18 @@
 package identity
 
+import "github.com/1buran/ghost-messenger/ghost/types"
+
 type Roster interface {
-	SetAlias(id, alias string)
+	SetAlias(id types.GhostID, alias string)
+	ID(id types.PeerID) types.GhostID
 }
 
 type Network interface {
-	ConnectedPeers() (peers []string, bots []string) // get connected peers (expected peer ids)
+	ConnectedPeers() (peers, bots []types.PeerID) // get connected peers (expected peer ids)
 }
 
 type Chat interface {
-	SendMeet(to, alias string) // tell peer about new alias
+	SendMeet(alias string, to types.GhostID) // tell peer about new alias
 }
 
 type Service struct {
@@ -17,11 +20,12 @@ type Service struct {
 	network Network
 	chat    Chat
 
-	myPeerID, myAlias string
+	myPeerID types.GhostID
+	myAlias  string
 }
 
-func (s Service) Alias() string  { return s.myAlias }
-func (s Service) PeerID() string { return s.myPeerID }
+func (s Service) Alias() string         { return s.myAlias }
+func (s Service) PeerID() types.GhostID { return s.myPeerID }
 
 func (s *Service) SetAlias(alias string) {
 	s.myAlias = alias
@@ -31,11 +35,11 @@ func (s *Service) SetAlias(alias string) {
 func (s *Service) BroadcastAlias() {
 	peers, _ := s.network.ConnectedPeers()
 	for _, p := range peers {
-		s.chat.SendMeet(p, s.myAlias)
+		s.chat.SendMeet(s.myAlias, s.roster.ID(p))
 	}
 }
 
-func NewService(roster Roster, network Network, chat Chat, myPeerID, myAlias string) *Service {
+func NewService(roster Roster, network Network, chat Chat, myPeerID types.GhostID, myAlias string) *Service {
 	return &Service{
 		network:  network,
 		roster:   roster,

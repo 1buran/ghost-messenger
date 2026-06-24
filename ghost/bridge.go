@@ -10,6 +10,7 @@ import (
 
 	"github.com/1buran/ghost-messenger/ghost/cache"
 	"github.com/1buran/ghost-messenger/ghost/storage/migrations"
+	"github.com/1buran/ghost-messenger/ghost/types"
 	"github.com/1buran/ghost-messenger/ghost/ui"
 
 	"github.com/1buran/ghost-messenger/ghost/chat"
@@ -82,13 +83,10 @@ func startListening(storagePath string) {
 		logError("get id from priv key failed", err)
 	}
 
-	id := rid.String()
-	getPeerID = func() string { return id }
+	id := store.GhostID(types.PeerID(rid.String()))
+	getPeerID = func() string { return string(id) }
 
 	roster := contacts.NewService(store)
-	if err = roster.Load(); err != nil {
-		logError("load contacts failed", err)
-	}
 	roster.JoinRoom(node.GlobalRoom)
 
 	sse.NotifyAboutTech("✓ DHT enabled")
@@ -105,16 +103,11 @@ func startListening(storagePath string) {
 	getP2PPort = func() int { return node.ExtractPort(h) }
 	connectToPeer = func(addr string) string { return node.ConnectToPeer(h, addr) }
 
-	// check my alias in db:
-	alias, ok := roster.Alias(id)
-	if !ok {
-		alias = contacts.DefaultAlias(contacts.PeerIDSuffix(id))
-	}
-
 	dis := node.NewDiscoveryService(h, store)
 	dis.Start()
 
-	messenger := chat.NewService(id, alias, node.NewP2PChannel(h), time.Minute)
+	alias := roster.Alias(id)
+	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute)
 	ident := identity.NewService(roster, dis, messenger, id, alias)
 
 	mon := ui.NewRosterMonitor(dis, roster)
@@ -136,8 +129,8 @@ func startListening(storagePath string) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handlers.Root(id, alias))
 	mux.HandleFunc("/ping", handlers.Ping)
-	mux.HandleFunc("/send", handlers.Send(roster, &messenger))
-	mux.HandleFunc("/send-image", handlers.SendImage(roster, &messenger))
+	mux.HandleFunc("/send", handlers.Send(&messenger))
+	mux.HandleFunc("/send-image", handlers.SendImage(&messenger))
 	mux.HandleFunc("/events", handlers.Events)
 	mux.HandleFunc("/set-alias", handlers.Alias(ident, contacts.ValidateAlias))
 

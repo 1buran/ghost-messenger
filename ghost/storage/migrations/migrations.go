@@ -15,6 +15,8 @@ type migration struct {
 func Run(store *storage.Storage, logInfo func(string), logError func(string)) {
 	all := []migration{
 		{id: "migrate_roster_aliases_to_subkey", fn: MigrateRosterAliasesToSubkey},
+		{id: "migrate_roster_use_internal_ids", fn: MigrateRosterUseInternalIDs},
+		{id: "migrate_bot_spec_use_internal_ids", fn: MigrateBotSpecUseInternalIDs},
 	}
 
 	for _, m := range all {

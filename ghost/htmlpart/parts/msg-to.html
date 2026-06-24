@@ -1,7 +1,7 @@
 <div id="msg-{{.ID}}" class="msg-chat is-out">
   <div>
-    <span class="ts">{{.Ts}}</span>
-    <span class="name" data-peer="{{.PeerID}}" data-name="{{.Name}}">[{{.Name}}]</span>
+    <span class="ts">{{now}}</span>
+    <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">[{{.Alias}}]</span>
     <span class="txt">{{.Text}}</span>
   </div>
   <div class="ack-status"><i data-lucide="check"></i></div>

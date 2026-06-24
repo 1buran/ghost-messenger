@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"hash/fnv"
-	"slices"
 	"sync"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/htmlpart"
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/sse"
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
 type RosterMonitor struct {
@@ -34,7 +34,7 @@ func NewRosterMonitor(d *node.Discovery, r *contacts.Service) *RosterMonitor {
 
 func (r RosterMonitor) Stop() { r.cancel() }
 
-func (r RosterMonitor) Start(ignoreMyID string) {
+func (r RosterMonitor) Start(ignoreMyID types.GhostID) {
 	go func() {
 		for {
 			select {
@@ -56,22 +56,23 @@ var buffers = sync.Pool{
 	},
 }
 
-func (r *RosterMonitor) update(ignored string) {
-	online := make(map[string]bool)
+func (r *RosterMonitor) update(ignored types.GhostID) {
+	online := make(map[types.GhostID]bool)
 	peers, bots := r.dis.ConnectedPeers()
-	for _, id := range append(peers, bots...) {
+
+	for _, peerID := range peers {
+		id := r.roster.ID(peerID)
 		online[id] = true
-		if r.apr {
-			// todo: disable auto add new peers to roster, use manual add
-			if _, ok := r.roster.Alias(id); !ok {
-				short := contacts.PeerIDSuffix(id)
-				alias := contacts.DefaultAlias(short)
-				r.roster.SetAlias(id, alias)
-				r.roster.SetShort(id, short)
-				if slices.Index(bots, id) >= 0 {
-					r.roster.SetBot(id)
-				}
-			}
+		if r.apr && !r.roster.Saved(id) {
+			r.roster.Add(peerID, false)
+		}
+	}
+
+	for _, peerID := range bots {
+		id := r.roster.ID(peerID)
+		online[id] = true
+		if r.apr && !r.roster.Saved(id) {
+			r.roster.Add(peerID, true)
 		}
 	}
 
@@ -85,14 +86,13 @@ func (r *RosterMonitor) update(ignored string) {
 		if contact.ID == ignored {
 			continue
 		}
-		short := contacts.PeerIDSuffix(contact.ID)
 
 		var html []byte
 		if contact.Bot {
 			spec := r.roster.LoadBotSpec(contact.ID)
-			html = htmlpart.ContactBot(short, contact.Alias, spec, online[contact.ID])
+			html = htmlpart.ContactBot(contact.ID, contact.Alias, spec, online[contact.ID])
 		} else {
-			html = htmlpart.ContactUser(short, contact.Alias, online[contact.ID])
+			html = htmlpart.ContactUser(contact.ID, contact.Alias, online[contact.ID])
 		}
 
 		h.Write(html)

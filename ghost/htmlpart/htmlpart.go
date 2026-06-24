@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
+	"time"
+
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
 //go:embed parts/*.html
@@ -31,7 +34,14 @@ func ForceOneLine(b []byte) []byte {
 }
 
 func LoadParts() (parts *template.Template, err error) {
-	parts = template.New("")
+	parts = template.New("").Funcs(template.FuncMap{
+		"now": func() string {
+			return time.Now().Format(time.TimeOnly) // "15:04:05"
+		},
+		"formatTime": func(t int64) string {
+			return time.Unix(t, 0).Format(time.TimeOnly)
+		},
+	})
 
 	err = fs.WalkDir(partsFS, "parts", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".html" {
@@ -76,67 +86,62 @@ func renderTemplate(name string, data any) []byte {
 	return res
 }
 
-func ContactBot(id, alias string, spec []byte, online bool) []byte {
+func ContactBot(id types.GhostID, alias string, spec []byte, online bool) []byte {
 	return renderTemplate("roster-bot.html",
 		map[string]any{"ID": id, "Alias": alias, "Online": online, "Spec": string(spec)})
 }
 
-func ContactUser(id, alias string, online bool) []byte {
+func ContactUser(id types.GhostID, alias string, online bool) []byte {
 	return renderTemplate("roster-user.html",
 		map[string]any{"ID": id, "Alias": alias, "Online": online})
 }
 
-func MessageTo(id, ts, to, peer string, text any) []byte {
+func MessageTo(msgID, text any, peer types.GhostID, alias any) []byte {
 	return renderTemplate("msg-to.html",
-		map[string]any{"ID": id, "Ts": ts, "Name": to, "Text": text, "PeerID": peer})
+		map[string]any{"ID": msgID, "Text": text, "Peer": peer, "Alias": alias})
 }
 
-func MessageFrom(ts, from, peer string, text any) []byte {
+func MessageFrom(text any, peer types.GhostID, alias any) []byte {
 	return renderTemplate("msg-from.html",
-		map[string]any{"Ts": ts, "Name": from, "Text": text, "PeerID": peer})
+		map[string]any{"Text": text, "Peer": peer, "Alias": alias})
 }
 
-func MessageAlert(ts, text string) []byte {
-	return renderTemplate("msg-sys.html",
-		map[string]any{"Type": "alert", "Ts": ts, "Text": text})
+func MessageAlert(text string) []byte {
+	return renderTemplate("msg-sys.html", map[string]string{"Type": "alert", "Text": text})
 }
 
-func MessageInfo(ts, text string) []byte {
-	return renderTemplate("msg-sys.html",
-		map[string]any{"Type": "info", "Ts": ts, "Text": text})
+func MessageInfo(text string) []byte {
+	return renderTemplate("msg-sys.html", map[string]string{"Type": "info", "Text": text})
 }
 
-func MessageMeet(ts, text string) []byte {
+func MessageMeet(text string) []byte {
+	return renderTemplate("msg-chat.html", map[string]string{"Type": "meet", "Text": text})
+}
+
+func MessageSubscribe(text string) []byte {
 	return renderTemplate("msg-chat.html",
-		map[string]any{"Type": "meet", "Ts": ts, "Text": text})
+		map[string]string{"Type": "subscribe", "Text": text})
 }
 
-func MessageSubscribe(ts, text string) []byte {
+func MessageUnsubscribe(text string) []byte {
 	return renderTemplate("msg-chat.html",
-		map[string]any{"Type": "subscribe", "Ts": ts, "Text": text})
+		map[string]string{"Type": "unsubscribe", "Text": text})
 }
 
-func MessageUnsubscribe(ts, text string) []byte {
-	return renderTemplate("msg-chat.html",
-		map[string]any{"Type": "unsubscribe", "Ts": ts, "Text": text})
-}
-
-func MessageImageFrom(ts, from, peer, bs64, title string) []byte {
+func MessageImageFrom(bs64, title string, peer types.GhostID, alias string) []byte {
 	return renderTemplate("img-from.html",
-		map[string]any{"Ts": ts, "Name": from, "Bs64": bs64, "PeerID": peer})
+		map[string]any{"Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias})
 }
 
-func MessageImageTo(id, ts, to, peer, bs64, title string) []byte {
+func MessageImageTo(id, bs64, title string, peer types.GhostID, alias string) []byte {
 	return renderTemplate("img-to.html",
-		map[string]any{"ID": id, "Ts": ts, "Name": to, "Bs64": bs64, "PeerID": peer})
+		map[string]any{"ID": id, "Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias})
 }
 
-func MessageTech(ts, text string) []byte {
-	return renderTemplate("msg-log.html",
-		map[string]any{"Type": "tech", "Ts": ts, "Text": text})
+func MessageTech(text string) []byte {
+	return renderTemplate("msg-log.html", map[string]string{"Type": "tech", "Text": text})
 }
 
-func MessageError(ts, text string) []byte {
-	return renderTemplate("msg-log.html",
-		map[string]any{"Type": "error", "Ts": ts, "Text": text})
+func MessageError(text string) []byte {
+	return renderTemplate("msg-log.html", map[string]string{"Type": "error", "Text": text})
 }

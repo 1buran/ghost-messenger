@@ -16,12 +16,12 @@ type EchoBot struct {
 }
 
 func (e *EchoBot) Echo(msg *protocol.GhostMessage) {
-	e.SendAck(msg.SenderId, msg.Id)
-	e.SendMessage(msg.SenderId, msg.Text)
+	e.SendAck(msg.Id, msg.SenderID())
+	e.SendMessage(msg.Text, msg.SenderID())
 }
 
 func (e *EchoBot) Pong(msg *protocol.GhostMessage) {
-	e.SendMessage(msg.SenderId, "pong")
+	e.SendMessage("pong", msg.SenderID())
 }
 
 func (e *EchoBot) TestHtml(msg *protocol.GhostMessage) {

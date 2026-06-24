@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"html/template"
 	"sync"
-	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/htmlpart"
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
 var (
@@ -34,7 +34,6 @@ const (
 type SSEMessage struct {
 	Type SSEMessageType
 	Text []byte
-	Time time.Time
 }
 
 var buffers = sync.Pool{
@@ -68,86 +67,65 @@ func (m SSEMessage) Bytes() []byte {
 }
 
 func NotifyAboutError(text string) {
-	ts := time.Now()
-	txt := htmlpart.MessageError(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: ErroMsg, Text: txt, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: ErroMsg, Text: htmlpart.MessageError(text)}
 }
 
 func NotifyAboutTech(text string) {
-	ts := time.Now()
-	txt := htmlpart.MessageTech(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: TechMsg, Text: txt, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: TechMsg, Text: htmlpart.MessageTech(text)}
 }
 
-func NotifyAboutRecv(from string, text any, peer string) {
-	ts := time.Now()
-	txt := htmlpart.MessageFrom(ts.Format(time.TimeOnly), from, peer, text)
-	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
+func NotifyAboutRecv(from string, text any, peer types.GhostID) {
+	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(text, peer, from)}
 }
 
-func NotifyAboutRecvHTML(from, text string, peer string) {
-	ts := time.Now()
-	text = Sanitize(text)
-	txt := htmlpart.MessageFrom(ts.Format(time.TimeOnly), from, peer, template.HTML(text))
-	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
+func NotifyAboutRecvHTML(from, text string, peer types.GhostID) {
+	SSEMEssageBus <- SSEMessage{
+		Type: RecvMsg, Text: htmlpart.MessageFrom(template.HTML(Sanitize(text)), peer, from)}
 }
 
-func NotifyAboutImage(from, bs64, title string, peer string) {
-	ts := time.Now()
-	txt := htmlpart.MessageImageFrom(ts.Format(time.TimeOnly), from, peer, bs64, title)
-	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
+func NotifyAboutImage(from, bs64, title string, peer types.GhostID) {
+	SSEMEssageBus <- SSEMessage{
+		Type: RecvMsg, Text: htmlpart.MessageImageFrom(bs64, title, peer, from)}
 }
 
-func NotifyAboutSendImage(msgID, to, bs64, title string, peer string) {
-	ts := time.Now()
-	txt := htmlpart.MessageImageTo(msgID, ts.Format(time.TimeOnly), to, peer, bs64, title)
-	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: txt, Time: time.Now()}
+func NotifyAboutSendImage(msgID, bs64, title string, to types.GhostID, alias string) {
+	SSEMEssageBus <- SSEMessage{
+		Type: RecvMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias)}
 }
 
-func NotifyAboutSend(msgID, to string, text any, peer string) {
-	ts := time.Now()
-	txt := htmlpart.MessageTo(msgID, ts.Format(time.TimeOnly), to, peer, text)
-	SSEMEssageBus <- SSEMessage{Type: SendMsg, Text: txt, Time: ts}
+func NotifyAboutSend(msgID string, text any, to types.GhostID, alias string) {
+	SSEMEssageBus <- SSEMessage{
+		Type: SendMsg, Text: htmlpart.MessageTo(msgID, text, to, alias)}
 }
 
 func NotifyAboutMeet(text string) {
-	ts := time.Now()
-	txt := htmlpart.MessageMeet(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: txt, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: htmlpart.MessageMeet(text)}
 }
 
 func NotifyAboutSubscribe(text string) {
-	ts := time.Now()
-	txt := htmlpart.MessageSubscribe(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: txt, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: htmlpart.MessageSubscribe(text)}
 }
 
 func NotifyAboutUnsubscribe(text string) {
-	ts := time.Now()
-	txt := htmlpart.MessageUnsubscribe(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: txt, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: htmlpart.MessageUnsubscribe(text)}
 }
 
 func NotifyAboutContactsUpdate(text []byte) {
-	SSEMEssageBus <- SSEMessage{Type: RosterMsg, Text: text, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: RosterMsg, Text: text}
 }
 
 func NotifyAboutAlert(text string) {
-	ts := time.Now()
-	txt := htmlpart.MessageAlert(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: AlrtMsg, Text: txt, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: AlrtMsg, Text: htmlpart.MessageAlert(text)}
 }
 
 func NotifyAboutInfo(text string) {
-	ts := time.Now()
-	txt := htmlpart.MessageInfo(ts.Format(time.TimeOnly), text)
-	SSEMEssageBus <- SSEMessage{Type: InfoMsg, Text: txt, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: InfoMsg, Text: htmlpart.MessageInfo(text)}
 }
 
 func NotifyAboutAck(messageID string) {
-	SSEMEssageBus <- SSEMessage{Type: AcknMsg, Text: []byte(messageID), Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: AcknMsg, Text: []byte(messageID)}
 }
 
 func NotifyAboutSpec(bs64 []byte) {
-	SSEMEssageBus <- SSEMessage{Type: SpecMsg, Text: bs64, Time: time.Now()}
+	SSEMEssageBus <- SSEMessage{Type: SpecMsg, Text: bs64}
 }

@@ -2,46 +2,90 @@ package protocol
 
 import (
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"io"
 
+	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/peer"
 	"google.golang.org/protobuf/proto"
 )
 
-func Read(r io.Reader) (*GhostMessage, error) {
-	// read message prefix - length of message
+var (
+	ErrVerificationFailed = errors.New("signature verification failed")
+	ErrSenderIDMismatch   = errors.New("sender ID does not match network peer")
+)
+
+func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender string) bool) (*GhostMessage, error) {
 	lengthBuf := make([]byte, 4)
 	if _, err := io.ReadFull(r, lengthBuf); err != nil {
 		return nil, err
 	}
 	length := binary.BigEndian.Uint32(lengthBuf)
 
-	// read the message
 	data := make([]byte, length)
 	if _, err := io.ReadFull(r, data); err != nil {
 		return nil, err
 	}
 
-	// deserialize message
-	msg := &GhostMessage{}
-	if err := proto.Unmarshal(data, msg); err != nil {
+	envelope := &Envelope{}
+	if err := proto.Unmarshal(data, envelope); err != nil {
 		return nil, err
 	}
+
+	msg := &GhostMessage{}
+	if err := proto.Unmarshal(envelope.Payload, msg); err != nil {
+		return nil, err
+	}
+
+	if !identical(peerID, msg.SenderId) {
+		return nil, ErrSenderIDMismatch
+	}
+
+	pubKey, err := peerID.ExtractPublicKey()
+	if err != nil {
+		return nil, fmt.Errorf("extract public key failed: %w", err)
+	}
+
+	if valid, err := pubKey.Verify(envelope.Payload, envelope.Sign); !valid || err != nil {
+		return nil, ErrVerificationFailed
+	}
+
 	return msg, nil
 }
 
-func Write(w io.Writer, msg *GhostMessage) (n int, err error) {
+func Write(w io.Writer, msg *GhostMessage, priv crypto.PrivKey) (int, error) {
+	payload, err := proto.Marshal(msg)
+	if err != nil {
+		return 0, err
+	}
+
+	sign, err := priv.Sign(payload)
+	if err != nil {
+		return 0, err
+	}
+
+	envelope := &Envelope{
+		Payload: payload,
+		Sign:    sign,
+	}
+
 	// write message prefix - length of message
-	data, err := proto.Marshal(msg)
+	data, err := proto.Marshal(envelope)
+	if err != nil {
+		return 0, err
+	}
+
 	lengthBuf := make([]byte, 4)
 	binary.BigEndian.PutUint32(lengthBuf, uint32(len(data)))
+
+	var n int
 	if n, err = w.Write(lengthBuf); err != nil {
-		return
+		return n, err
 	}
 
 	// write the message
-	n, err = w.Write(data)
-	if err != nil {
-		return
-	}
-	return
+	nn, err := w.Write(data)
+	n += nn
+	return n, err
 }

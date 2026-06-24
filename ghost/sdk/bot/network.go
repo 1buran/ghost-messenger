@@ -1,0 +1,60 @@
+package bot
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/1buran/ghost-messenger/ghost/node"
+	"github.com/1buran/ghost-messenger/ghost/sdk"
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/p2p/discovery/util"
+)
+
+func (b *Bot) StartSubscribersConnector() {
+	sdk.LogInit("start subscribers connector")
+
+	go func() {
+		// note: do not use context timeout!
+		ctx := context.Background()
+		tag := "subscribers"
+		for {
+			// notify only subscribers
+			peers, err := b.rt.FindPeers(ctx, b.room)
+			if err != nil {
+				Log(tag, "find peers error: %s, sleep 10 seconds...", err)
+				time.Sleep(10 * time.Second)
+				continue
+			}
+			for p := range peers {
+				// ignore self
+				if p.ID == b.h.ID() {
+					continue
+				}
+
+				// ignore already connected
+				if b.h.Network().Connectedness(p.ID) == network.Connected {
+					continue
+				}
+
+				if err := b.h.Connect(ctx, p); err != nil {
+					Log(tag, "✕ Connect to peer %s %q", p.ID, p.Addrs)
+				} else {
+					Log(tag, "✓ Connect to peer %s %q", p.ID, p.Addrs)
+				}
+			}
+			time.Sleep(time.Minute)
+		}
+	}()
+}
+
+func (b *Bot) KeepAnnouncing() {
+	var ctx context.Context
+	ctx, b.stopAnnounce = context.WithCancel(context.Background())
+
+	sdk.LogInit(fmt.Sprintf("Bot %q entered to rooms: %q", b.name,
+		[]string{node.GlobalRoom, b.room}))
+
+	util.Advertise(ctx, b.rt, node.GlobalRoom)
+	util.Advertise(ctx, b.rt, b.room)
+}
