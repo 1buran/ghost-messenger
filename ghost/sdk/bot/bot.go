@@ -256,3 +256,18 @@ func (b *Bot) StartNews() {
 		}
 	}()
 }
+
+// Publish news.
+// The process of publishing is intended simple: save the news to database and forget,
+// other separate goroutines may fetch the news from database (see FetchNews)
+// and send them to users.
+func (b *Bot) PublishNews(topic string, content []byte, html bool) (string, error) {
+	return b.news.Publish(topic, content, html)
+}
+
+// Publish news with TTL.
+// Rationale: usually the keeping of all news forever no needed, it is wasted space resource,
+// good value for TTL is 30 days.
+func (b *Bot) PublishNewsWithTTL(topic string, content []byte, html bool, ttl time.Duration) (id string, err error) {
+	return b.news.PublishWithTTL(topic, content, html, ttl)
+}
