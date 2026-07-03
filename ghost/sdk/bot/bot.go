@@ -219,8 +219,7 @@ func (b *Bot) OnAck(msg *protocol.GhostMessage) {
 	}
 
 	// Ack on push:
-	//	tag := "ACK processing"
-	// todo: pusher.AckProcessing(msg.Text)
+	b.pusher.AckProcessing(msg.Text)
 }
 
 func (b *Bot) WithNews() *Bot {
