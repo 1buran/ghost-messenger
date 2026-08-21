@@ -8,5 +8,5 @@ import (
 
 func Ping(w http.ResponseWriter, r *http.Request) {
 	// just a test dynamic updates
-	fmt.Fprintf(w, "<b>Pong!</b> Server time: %s", time.Now().String())
+	_, _ = fmt.Fprintf(w, "<b>Pong!</b> Server time: %s", time.Now().String())
 }

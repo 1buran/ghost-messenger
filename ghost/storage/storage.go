@@ -77,7 +77,7 @@ func (s Storage) runBackgroundDBCompactor() {
 		case <-s.ctx.Done():
 			return
 		case <-ticker.C:
-			s.db.RunValueLogGC(0.5)
+			_ = s.db.RunValueLogGC(0.5)
 		}
 	}
 }

@@ -74,8 +74,7 @@ func (s *Service) AckProcessing(ackMessage string) {
 			return err
 		}
 		log.Printf("delete key: %s", key)
-		txn.Delete(key)
-		return nil
+		return txn.Delete(key)
 	}); err != nil {
 		log.Printf("error: %v", err)
 	}

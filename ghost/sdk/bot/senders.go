@@ -24,7 +24,7 @@ func (b *Bot) SendManifest(to types.GhostID) {
 	var manifest bytes.Buffer
 	manifest.Grow(512)
 
-	Templates.ExecuteTemplate(&manifest, "commands.txt", b.handlersTemplateContext())
+	_ = Templates.ExecuteTemplate(&manifest, "commands.txt", b.handlersTemplateContext())
 
 	encoded := base64.StdEncoding.EncodeToString(manifest.Bytes())
 	b.im.SendBotManifest(encoded, to)

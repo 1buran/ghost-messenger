@@ -64,7 +64,7 @@ func (r *RosterMonitor) update(ignored types.GhostID) {
 		id := r.roster.ID(peerID)
 		online[id] = true
 		if r.apr && !r.roster.Saved(id) {
-			r.roster.Add(peerID, false)
+			_ = r.roster.Add(peerID, false)
 		}
 	}
 
@@ -72,7 +72,7 @@ func (r *RosterMonitor) update(ignored types.GhostID) {
 		id := r.roster.ID(peerID)
 		online[id] = true
 		if r.apr && !r.roster.Saved(id) {
-			r.roster.Add(peerID, true)
+			_ = r.roster.Add(peerID, true)
 		}
 	}
 

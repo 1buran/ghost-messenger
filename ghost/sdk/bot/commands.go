@@ -14,10 +14,10 @@ func (b *Bot) Help(msg *protocol.GhostMessage) {
 	var buf strings.Builder
 	buf.Grow(512)
 
-	Templates.ExecuteTemplate(&buf, "help.txt",
+	_ = Templates.ExecuteTemplate(&buf, "help.txt",
 		map[string]any{"Name": b.name, "Commands": b.handlersTemplateContext()})
 
-	b.im.SendText(buf.String(), msg.SenderID())
+	_, _ = b.im.SendText(buf.String(), msg.SenderID())
 }
 
 // Meet with user: save it in bot roster and send to her/him bot manifest.
@@ -42,7 +42,7 @@ func (b *Bot) Subscriptions(msg *protocol.GhostMessage) {
 		fmt.Fprintf(&buf, "- %s\n", s)
 	}
 
-	b.im.SendText(buf.String(), msg.SenderID())
+	_, _ = b.im.SendText(buf.String(), msg.SenderID())
 }
 
 // Stop bot: remove user from bot roster.
@@ -69,13 +69,13 @@ func (b *Bot) Subscribe(msg *protocol.GhostMessage) {
 	}
 
 	// prevent load spam the new subscribers, do not sent them all news from db:
-	b.pusher.UpdateLastRead(user, events.GenerateID())
+	_ = b.pusher.UpdateLastRead(user, events.GenerateID())
 
 	subID, err := b.im.SendSubscribe(b.room, user)
 	if err != nil {
 		log.Println(err)
 	}
-	b.subs.RegisterSubscribeNotify(subID, user)
+	_ = b.subs.RegisterSubscribeNotify(subID, user)
 
 	topics, ok := strings.CutPrefix(msg.GetText(), "/subscribe")
 	if !ok {
@@ -90,7 +90,7 @@ func (b *Bot) Subscribe(msg *protocol.GhostMessage) {
 		}
 
 		if err := b.subs.Subscribe(msg.SenderID(), topic); err == nil {
-			b.SendMessage(fmt.Sprintf("You have been subscribed to topic %q!", topic),
+			_, _ = b.SendMessage(fmt.Sprintf("You have been subscribed to topic %q!", topic),
 				msg.SenderID())
 		} else {
 			Log("Subscriptions", "subscribe on topic %q failed: %v", topic, err)
@@ -118,7 +118,7 @@ func (b *Bot) Unsubscribe(msg *protocol.GhostMessage) {
 		}
 
 		if err := b.subs.Unsubscribe(user, topic); err == nil {
-			b.SendMessage(fmt.Sprintf("You have been unsubscribed from topic %q!", topic),
+			_, _ = b.SendMessage(fmt.Sprintf("You have been unsubscribed from topic %q!", topic),
 				msg.SenderID())
 		} else {
 			Log("Subscriptions", "unsubscribe from topic %q failed: %v", topic, err)

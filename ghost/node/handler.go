@@ -26,7 +26,7 @@ func GhostMessageStreamHandler(
 	kv *cache.Cache[string, string],
 ) func(s network.Stream) {
 	return func(s network.Stream) {
-		defer s.Close()
+		defer func() { _ = s.Close() }()
 
 		msg, err := protocol.Read(s, s.Conn().RemotePeer(), roster.PeerAddressMatch)
 		if err != nil {
@@ -61,26 +61,26 @@ func GhostMessageStreamHandler(
 			// note: incoming text is not safe, you always must do EscapeString
 			safeText := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
 			sse.NotifyAboutRecv(from, template.HTML(safeText), fromID)
-			im.SendAck(msg.GetId(), fromID)
+			_ = im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_HTML:
 			sse.NotifyAboutRecvHTML(from, msg.GetText(), fromID) // sanitize inside notify
-			im.SendAck(msg.GetId(), fromID)
+			_ = im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
 			// msg.Text contains image caption/title
 			sse.NotifyAboutImage(from, bs64, msg.GetText(), fromID)
-			im.SendAck(msg.GetId(), fromID)
+			_ = im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_SUBSCRIBE:
 			if IsRoomName(msg.GetText()) {
 				roster.JoinRoom(msg.GetText())
-				im.SendAck(msg.GetId(), fromID)
+				_ = im.SendAck(msg.GetId(), fromID)
 				sse.NotifyAboutSubscribe("you are subscribed to " + msg.GetText())
 			}
 		case protocol.GhostMessage_UNSUBSCRIBE:
 			if IsRoomName(msg.GetText()) {
 				roster.ExitRoom(msg.GetText())
 				roster.DeleteBotSpec(fromID)
-				im.SendAck(msg.GetId(), fromID)
+				_ = im.SendAck(msg.GetId(), fromID)
 				sse.NotifyAboutUnsubscribe("you are unsubscribed from " + msg.GetText())
 			}
 		case protocol.GhostMessage_ACK:

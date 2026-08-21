@@ -87,7 +87,7 @@ func (s *Service) SetBot(id types.GhostID) {
 
 func (s *Service) All() iter.Seq[Contact] {
 	return func(yield func(Contact) bool) {
-		s.repo.LoadPeers(func(id types.GhostID, alias string, bot bool) bool {
+		_ = s.repo.LoadPeers(func(id types.GhostID, alias string, bot bool) bool {
 			contact := Contact{ID: id, Alias: alias, Bot: bot}
 			return yield(contact)
 		})

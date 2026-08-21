@@ -133,7 +133,7 @@ func (b *Bot) handlersTemplateContext() []map[string]string {
 }
 
 func (b *Bot) handleStream(s network.Stream) {
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 
 	peerID := s.Conn().RemotePeer()
 	msg, err := protocol.Read(s, peerID, b.roster.PeerAddressMatch)
@@ -151,7 +151,7 @@ func (b *Bot) handleStream(s network.Stream) {
 		// exit from the bot room, delete bot spec etc.
 		// Stop command is always listed in bot menu like other regular commands.
 		if msg.GetText() == "/start" {
-			b.roster.Add(types.PeerID(peerID.String()), false)
+			_ = b.roster.Add(types.PeerID(peerID.String()), false)
 			b.Meet(msg)
 		}
 
@@ -207,13 +207,13 @@ func (b *Bot) OnAck(msg *protocol.GhostMessage) {
 
 	// Ack on subscribe: // todo: change this to /start
 	if user, err := b.subs.SubscribeConfirmation(msg.GetText()); err == nil {
-		b.im.SendText("You have been subscribed, I'll inform you about news!", user)
+		_, _ = b.im.SendText("You have been subscribed, I'll inform you about news!", user)
 		return
 	}
 
 	// Ack on unsubscribe: // todo: change this to /stop
 	if user, err := b.subs.UnsubscribeConfirmation(msg.GetText()); err == nil {
-		b.im.SendText("You have been unsubscribed, I will not bother you anymore ;(", user)
+		_, _ = b.im.SendText("You have been unsubscribed, I will not bother you anymore ;(", user)
 		return
 	}
 

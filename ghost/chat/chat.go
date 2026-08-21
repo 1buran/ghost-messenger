@@ -49,19 +49,19 @@ func (s Service) SendRawHTML(html string, to types.GhostID) (string, error) {
 
 func (s Service) SendMeet(alias string, to types.GhostID) {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_MEET, alias)
-	s.Send(msg, to) // no need ack cos it will be like DDOS from all contacts
+	_ = s.Send(msg, to) // no need ack cos it will be like DDOS from all contacts
 }
 
 func (s Service) SendBotManifest(manifest string, to types.GhostID) {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_SPEC, manifest)
-	s.Send(msg, to)
+	_ = s.Send(msg, to)
 }
 
 func (s Service) SendImage(data []byte, title string, to types.GhostID) {
 	msg := protocol.NewBlobMessage(s.fromID, protocol.GhostMessage_IMAGE, data, title)
 	bs64 := base64.StdEncoding.EncodeToString(data)
 	sse.NotifyAboutSendImage(msg.GetId(), bs64, title, to, s.repo.Alias(to))
-	s.Send(msg, to)
+	_ = s.Send(msg, to)
 }
 
 func (s Service) SendSubscribe(room string, to types.GhostID) (string, error) {
@@ -71,7 +71,7 @@ func (s Service) SendSubscribe(room string, to types.GhostID) (string, error) {
 
 func (s Service) SendUnsubscribe(room string, to types.GhostID) string {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_UNSUBSCRIBE, room)
-	s.Send(msg, to)
+	_ = s.Send(msg, to)
 	return msg.GetId()
 }
 

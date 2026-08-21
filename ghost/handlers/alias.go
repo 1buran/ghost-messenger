@@ -25,6 +25,6 @@ func Alias(ident *identity.Service, validate func(string) error) func(http.Respo
 		ident.BroadcastAlias()
 
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("Name is changed, contacts notified"))
+		_, _ = w.Write([]byte("Name is changed, contacts notified"))
 	}
 }

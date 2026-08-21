@@ -33,7 +33,7 @@ func (c P2PChannel) Send(ctx context.Context, msg *protocol.GhostMessage, peerID
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrOpenStream, err)
 	}
-	defer s.Close() // todo: check how we can keep alive it
+	defer func() { _ = s.Close() }() // todo: check how we can keep alive it
 
 	if _, err := protocol.Write(s, msg, c.priv); err != nil {
 		return fmt.Errorf("%w: %w", ErrWriteStream, err)

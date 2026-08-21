@@ -32,7 +32,7 @@ func Run(store *storage.Storage, logInfo func(string), logError func(string)) {
 			return
 		}
 
-		dbutil.Save(store.Database(), applied, []byte("1"))
+		_ = dbutil.Save(store.Database(), applied, []byte("1"))
 		logInfo(fmt.Sprintf("✅ [MIGRATION] %s done", m.id))
 	}
 }

@@ -135,7 +135,7 @@ func startListening(storagePath string) {
 
 	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))
 
-	go http.Serve(ln, mux)
+	go func() { _ = http.Serve(ln, mux) }()
 }
 
 // StartNode strt server and return port for WebView

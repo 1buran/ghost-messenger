@@ -12,7 +12,7 @@ func ExtractPort(h host.Host) (port int) {
 	if h != nil {
 		for _, addr := range h.Addrs() {
 			if p, err := addr.ValueForProtocol(multiaddr.P_TCP); err == nil {
-				fmt.Sscanf(p, "%d", &port)
+				_, _ = fmt.Sscanf(p, "%d", &port)
 				return
 			}
 		}
@@ -36,7 +36,7 @@ func DeviceNetworks() []*net.IPNet {
 			continue // network is unreachable, skip it
 		}
 		localAddr := conn.LocalAddr().(*net.UDPAddr)
-		conn.Close()
+		_ = conn.Close()
 
 		ip := localAddr.IP
 		if ip == nil || ip.IsLoopback() || ip.Equal(net.IPv4zero) {
@@ -70,7 +70,7 @@ func DeviceNetworksIPv6() []*net.IPNet {
 			continue
 		}
 		localAddr := conn.LocalAddr().(*net.UDPAddr)
-		conn.Close()
+		_ = conn.Close()
 
 		ip := localAddr.IP
 		if ip == nil || ip.IsLoopback() {

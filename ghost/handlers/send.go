@@ -13,7 +13,7 @@ func Send(im *chat.Service) func(http.ResponseWriter, *http.Request) {
 		text := r.FormValue("msgText")
 		to := r.FormValue("targetID")
 		// not wait, the result will come back through SSE
-		go im.SendText(text, types.GhostID(to))
+		go func() { _, _ = im.SendText(text, types.GhostID(to)) }()
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -29,7 +29,7 @@ func SendImage(im *chat.Service) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		defer file.Close()
+		defer func() { _ = file.Close() }()
 
 		bytes, err := io.ReadAll(file)
 		if err != nil {

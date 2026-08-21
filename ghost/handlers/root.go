@@ -14,7 +14,7 @@ func Root(myPeerID types.GhostID, myAlias string) func(http.ResponseWriter, *htt
 			PeerID types.GhostID
 			Meet   string
 		}{PeerID: myPeerID, Meet: myAlias}); err != nil {
-			w.Write([]byte("template error: " + err.Error()))
+			_, _ = w.Write([]byte("template error: " + err.Error()))
 		}
 	}
 }
