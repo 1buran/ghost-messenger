@@ -57,7 +57,7 @@ func NewService(
 	}
 }
 
-func (s *Service) Log(tag, format string, data ...any) {
+func (s *Service) Logf(tag, format string, data ...any) {
 	log.Printf(fmt.Sprintf("⧼%s⧽ %s", tag, format), data...)
 }
 
@@ -83,17 +83,17 @@ func (s *Service) PublishWithTTL(topic string, content []byte, html bool, ttl ti
 // Fetch delivers the user's unread news to them.
 func (s *Service) Fetch(user types.GhostID) {
 	tag := "fetch news"
-	s.Log(tag, "peer: %s", user)
+	s.Logf(tag, "peer: %s", user)
 
 	cursorPos, err := s.pusher.LastRead(user)
 	if err != nil {
-		s.Log("ERR", "%v", err)
+		s.Logf("ERR", "%v", err)
 	}
-	s.Log(tag, "cursorPos: %s", cursorPos)
+	s.Logf(tag, "cursorPos: %s", cursorPos)
 
 	topics, err := s.subs.Subscriptions(user)
 	if err != nil {
-		s.Log("ERR", "get user subcsriptions failed: %v", err)
+		s.Logf("ERR", "get user subcsriptions failed: %v", err)
 	}
 
 	htmPrefix := []byte(htmlPrefix)
@@ -115,11 +115,11 @@ func (s *Service) Fetch(user types.GhostID) {
 			safeText := htmlpart.ForceOneLine(data)
 			msgID, err := s.sender.SendRawHTML(string(safeText), user)
 			if err != nil {
-				s.Log("ERR", "%v", err)
+				s.Logf("ERR", "%v", err)
 				return false
 			}
 			if err := s.pusher.TrackPush(msgID, string(eventID), user); err != nil {
-				s.Log("ERR", "%v", err)
+				s.Logf("ERR", "%v", err)
 			}
 			return stophtm()
 		})
@@ -129,11 +129,11 @@ func (s *Service) Fetch(user types.GhostID) {
 			safeText := strings.ReplaceAll(string(data), "\n", "<br>")
 			msgID, err := s.sender.SendText(safeText, user)
 			if err != nil {
-				s.Log("ERR", "%v", err)
+				s.Logf("ERR", "%v", err)
 				return false
 			}
 			if err := s.pusher.TrackPush(msgID, string(eventID), user); err != nil {
-				s.Log("ERR", "%v", err)
+				s.Logf("ERR", "%v", err)
 			}
 			return stoptxt()
 		})

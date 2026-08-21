@@ -23,7 +23,7 @@ func (b *Bot) StartSubscribersConnector() {
 			// notify only subscribers
 			peers, err := b.rt.FindPeers(ctx, b.room)
 			if err != nil {
-				Log(tag, "find peers error: %s, sleep 10 seconds...", err)
+				Logf(tag, "find peers error: %s, sleep 10 seconds...", err)
 				time.Sleep(10 * time.Second)
 				continue
 			}
@@ -39,9 +39,9 @@ func (b *Bot) StartSubscribersConnector() {
 				}
 
 				if err := b.h.Connect(ctx, p); err != nil {
-					Log(tag, "✕ Connect to peer %s %q", p.ID, p.Addrs)
+					Logf(tag, "✕ Connect to peer %s %q", p.ID, p.Addrs)
 				} else {
-					Log(tag, "✓ Connect to peer %s %q", p.ID, p.Addrs)
+					Logf(tag, "✓ Connect to peer %s %q", p.ID, p.Addrs)
 				}
 			}
 			time.Sleep(time.Minute)

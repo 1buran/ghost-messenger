@@ -33,7 +33,7 @@ const (
 	roomPrefix = "ghost-room-bot-"
 )
 
-func Log(tag, format string, data ...any) {
+func Logf(tag, format string, data ...any) {
 	log.Printf(fmt.Sprintf("⧼%s⧽ %s", tag, format), data...)
 }
 
@@ -107,13 +107,13 @@ func (b *Bot) SetReply(typ protocol.GhostMessage_Type, action handlers.Action) {
 }
 
 func (b *Bot) OnMessage(msg *protocol.GhostMessage) {
-	Log("Unhandled Message", "%+v", msg)
+	Logf("Unhandled Message", "%+v", msg)
 }
 
 func (b *Bot) listenSSEBus() {
 	go func() {
 		for msg := range sse.SSEMEssageBus {
-			Log("SSE", "%s", msg.Bytes())
+			Logf("SSE", "%s", msg.Bytes())
 		}
 	}()
 }
@@ -135,7 +135,7 @@ func (b *Bot) handleStream(s network.Stream) {
 	peerID := s.Conn().RemotePeer()
 	msg, err := protocol.Read(s, peerID, b.roster.PeerAddressMatch)
 	if err != nil {
-		Log("ERR", "read message from stream failed: %v", err)
+		Logf("ERR", "read message from stream failed: %v", err)
 		return
 	}
 
@@ -189,7 +189,7 @@ func (b *Bot) RunForever(ctx context.Context) {
 	}
 
 	<-ctx.Done()
-	Log("runtime", "ctx is dome, stopping...", nil)
+	Logf("runtime", "ctx is dome, stopping...", nil)
 	if b.stopAnnounce != nil {
 		b.stopAnnounce()
 	}
@@ -200,7 +200,7 @@ func (b *Bot) RunForever(ctx context.Context) {
 // the progress of read news.
 func (b *Bot) OnAck(msg *protocol.GhostMessage) {
 
-	Log("ACK", "%v", msg)
+	Logf("ACK", "%v", msg)
 
 	// Ack on subscribe: // todo: change this to /start
 	if user, err := b.subs.SubscribeConfirmation(msg.GetText()); err == nil {
@@ -236,14 +236,14 @@ func (b *Bot) StartNews() {
 		for {
 			// notify only subscribers
 			for contact := range b.roster.All() {
-				Log(tag, "loop over roster: %s", contact.ID)
+				Logf(tag, "loop over roster: %s", contact.ID)
 				// note: use peer.Decode instead of simple wrapping peer.ID(id)!
 				p, err := peer.Decode(string(b.roster.PeerID(contact.ID)))
 				if err != nil {
 					log.Println(err)
 				}
 				if b.h.Network().Connectedness(p) == network.Connected {
-					Log(tag, "peer %s connected, push news", contact.ID)
+					Logf(tag, "peer %s connected, push news", contact.ID)
 					go b.news.Fetch(contact.ID)
 				}
 			}
