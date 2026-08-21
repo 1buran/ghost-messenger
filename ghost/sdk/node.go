@@ -1,6 +1,7 @@
 package sdk
 
 import (
+	"context"
 	"log"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
@@ -22,8 +23,8 @@ func LogMsg(msg string) {
 	log.Print("⟨GHOST/SDK⟩ ", msg)
 }
 
-func Init(storagePath string) (id types.GhostID, priv crypto.PrivKey, h host.Host, roster *contacts.Service, store *storage.Storage, err error) {
-	store, err = storage.InitStore(storagePath)
+func Init(ctx context.Context, storagePath string) (id types.GhostID, priv crypto.PrivKey, h host.Host, roster *contacts.Service, store *storage.Storage, err error) {
+	store, err = storage.InitStore(ctx, storagePath)
 	if err != nil {
 		return id, priv, h, roster, store, err
 	}

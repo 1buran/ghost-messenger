@@ -18,27 +18,20 @@ type RosterMonitor struct {
 	dis    *node.Discovery
 	roster *contacts.Service
 
-	ctx    context.Context
-	cancel context.CancelFunc
-
 	lastUpdate uint64 // hash of last update
 
 	apr bool // add new peer to roster
 }
 
 func NewRosterMonitor(d *node.Discovery, r *contacts.Service) *RosterMonitor {
-	mon := &RosterMonitor{dis: d, roster: r, apr: true}
-	mon.ctx, mon.cancel = context.WithCancel(context.Background())
-	return mon
+	return &RosterMonitor{dis: d, roster: r, apr: true}
 }
 
-func (r RosterMonitor) Stop() { r.cancel() }
-
-func (r RosterMonitor) Start(ignoreMyID types.GhostID) {
+func (r *RosterMonitor) Start(ctx context.Context, ignoreMyID types.GhostID) {
 	go func() {
 		for {
 			select {
-			case <-r.ctx.Done():
+			case <-ctx.Done():
 				return
 			default:
 				r.update(ignoreMyID)

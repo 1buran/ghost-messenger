@@ -30,42 +30,35 @@ type Discovery struct {
 	host    host.Host
 	routing *routing.RoutingDiscovery
 	repo    Repository
-
-	ctx    context.Context
-	cancel context.CancelFunc
 }
 
 func NewDiscoveryService(h host.Host, repo Repository) *Discovery {
-	d := &Discovery{host: h, repo: repo}
-	d.ctx, d.cancel = context.WithCancel(context.Background())
-	return d
+	return &Discovery{host: h, repo: repo}
 }
 
-func (d *Discovery) Start() {
-	_, d.routing = Announce(d.ctx, d.host)
-	go d.KeepAnnouncing()
-	go d.findPeersForever()
+func (d *Discovery) Start(ctx context.Context) {
+	_, d.routing = Announce(ctx, d.host)
+	go d.KeepAnnouncing(ctx)
+	go d.findPeersForever(ctx)
 }
 
-func (d Discovery) Stop() { d.cancel() }
-
-func (d Discovery) KeepAnnouncing() {
+func (d Discovery) KeepAnnouncing(ctx context.Context) {
 	rooms, err := d.repo.LoadRooms()
 	if err != nil {
 		sse.NotifyAboutError(fmt.Sprintf("✕ Announcing error: %s", err))
 	} else {
 		sse.NotifyAboutTech(fmt.Sprintf("⚞ Announcing rooms: %q", rooms))
 		for _, room := range rooms {
-			util.Advertise(d.ctx, d.routing, room)
+			util.Advertise(ctx, d.routing, room)
 		}
 	}
 }
 
-func (d Discovery) findPeersForever() {
+func (d Discovery) findPeersForever(ctx context.Context) {
 	sse.NotifyAboutTech("⡽ ⟨SYSTEM⟩ SEARCHING_FOR_PEERS...")
 
 	findPeers := func(networks, networks6 []*net.IPNet) error {
-		peers, err := d.routing.FindPeers(d.ctx, GlobalRoom, discovery.Limit(100))
+		peers, err := d.routing.FindPeers(ctx, GlobalRoom, discovery.Limit(100))
 		if err != nil {
 			return err
 		}
@@ -89,7 +82,7 @@ func (d Discovery) findPeersForever() {
 
 			alias := d.repo.AliasPeer(types.PeerID(p.ID.String()))
 			if len(p.Addrs) > 0 {
-				if err := d.host.Connect(d.ctx, p); err != nil {
+				if err := d.host.Connect(ctx, p); err != nil {
 					sse.NotifyAboutError(fmt.Sprintf("✕ Connect to %s %q", alias, p.Addrs))
 				} else {
 					sse.NotifyAboutTech(fmt.Sprintf("✓ Connect to %s %q", alias, p.Addrs))
@@ -103,7 +96,7 @@ func (d Discovery) findPeersForever() {
 
 	for {
 		select {
-		case <-d.ctx.Done():
+		case <-ctx.Done():
 			return
 		default:
 			if err := findPeers(DeviceNetworks(), DeviceNetworksIPv6()); err != nil {

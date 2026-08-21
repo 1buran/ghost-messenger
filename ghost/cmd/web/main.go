@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 
 	"github.com/1buran/ghost-messenger/ghost"
 )
@@ -22,9 +25,13 @@ func main() {
 		storagePath = filepath.Join(home, defaultStorage)
 	}
 
-	port := ghost.StartNode(storagePath)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	port := ghost.StartNodeWithContext(ctx, storagePath)
 	fmt.Printf("🚀 GHOST Web UI: http://127.0.0.1:%d\n", port)
 	fmt.Printf("🪣 Storage: %s\n", storagePath)
 
-	select {}
+	<-ctx.Done()
+	ghost.StopNode()
 }

@@ -19,9 +19,6 @@ const storageDir = "badgerdb"
 type Storage struct {
 	db *badger.DB
 
-	ctx    context.Context
-	cancel context.CancelFunc
-
 	rooms  *rooms.Repo
 	specs  *specs.Repo
 	peers  *peers.Repo
@@ -101,25 +98,27 @@ func (s Storage) IterEvents(prefix, tag, afterID []byte, fn events.IterFunc) err
 
 // Database returns the underlying BadgerDB.
 func (s Storage) Database() *badger.DB { return s.db }
-func (s Storage) runBackgroundDBCompactor() {
+func (s Storage) runBackgroundDBCompactor(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
 
 	for {
 		select {
-		case <-s.ctx.Done():
+		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			_ = s.db.RunValueLogGC(0.5)
 		}
 	}
 }
+
+// Close closes the underlying database.
 func (s Storage) Close() error {
-	s.cancel()
 	return s.db.Close()
 }
 
-func InitStore(basePath string) (*Storage, error) {
+// InitStore opens the BadgerDB store at basePath and starts the background compactor.
+func InitStore(ctx context.Context, basePath string) (*Storage, error) {
 	opts := badger.DefaultOptions(filepath.Join(basePath, storageDir)).
 		WithLogger(nil) // disable flood of log messages
 
@@ -140,9 +139,7 @@ func InitStore(basePath string) (*Storage, error) {
 	s.specs = specs.New(db)
 	s.peers = peers.New(db)
 	s.events = events.New(db)
-	s.ctx, s.cancel = context.WithCancel(context.Background())
-
-	go s.runBackgroundDBCompactor()
+	go s.runBackgroundDBCompactor(ctx)
 
 	return s, nil
 }

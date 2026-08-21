@@ -6,6 +6,7 @@ import android.net.nsd.NsdManager
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import ghost.Ghost
 
@@ -48,4 +49,10 @@ class P2PService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        Log.d("GHOST", "P2PService onDestroy, stopping Go node")
+        Ghost.stopNode()
+        super.onDestroy()
+    }
 }

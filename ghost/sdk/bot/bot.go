@@ -54,19 +54,17 @@ type Bot struct {
 	// options
 	newsEnabled, connectSubscribers bool
 
-	stopAnnounce context.CancelFunc
-
 	news   *news.Service
 	pusher *pusher.Service
 	subs   *subscriptions.Service
 }
 
-func NewBot(name, storagePath string) *Bot {
+func NewBot(ctx context.Context, name, storagePath string) *Bot {
 	b := &Bot{name: name, room: roomPrefix + name}
 
 	var err error
 	var privKey crypto.PrivKey
-	if b.id, privKey, b.h, b.roster, b.store, err = sdk.Init(storagePath); err != nil {
+	if b.id, privKey, b.h, b.roster, b.store, err = sdk.Init(ctx, storagePath); err != nil {
 		panic(err)
 	}
 
@@ -179,7 +177,7 @@ func (b *Bot) RunForever(ctx context.Context) {
 
 	b.kdht, b.rt = node.Announce(ctx, b.h)
 
-	b.KeepAnnouncing()
+	b.KeepAnnouncing(ctx)
 
 	if b.connectSubscribers {
 		b.StartSubscribersConnector()
@@ -189,10 +187,9 @@ func (b *Bot) RunForever(ctx context.Context) {
 	}
 
 	<-ctx.Done()
-	Logf("runtime", "ctx is dome, stopping...", nil)
-	if b.stopAnnounce != nil {
-		b.stopAnnounce()
-	}
+	Logf("runtime", "ctx is done, stopping...", nil)
+	_ = b.h.Close()
+	_ = b.store.Close()
 }
 
 // OnAck handles incoming Ack messages.

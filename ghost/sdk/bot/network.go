@@ -49,10 +49,7 @@ func (b *Bot) StartSubscribersConnector() {
 	}()
 }
 
-func (b *Bot) KeepAnnouncing() {
-	var ctx context.Context
-	ctx, b.stopAnnounce = context.WithCancel(context.Background())
-
+func (b *Bot) KeepAnnouncing(ctx context.Context) {
 	sdk.LogInit(fmt.Sprintf("Bot %q entered to rooms: %q", b.name,
 		[]string{node.GlobalRoom, b.room}))
 

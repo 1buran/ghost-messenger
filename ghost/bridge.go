@@ -1,6 +1,7 @@
 package ghost
 
 import (
+	"context"
 	"embed"
 	"fmt"
 	"net"
@@ -8,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/1buran/ghost-messenger/ghost/cache"
@@ -27,6 +29,10 @@ import (
 var (
 	servicePort int
 	once        sync.Once
+
+	stopNode  context.CancelFunc
+	nodeHost  host.Host
+	nodeStore *storage.Storage
 
 	// Version is the build version, overridden by ldflags at build time.
 	Version = "v0.0.1"
@@ -60,7 +66,7 @@ func logError(prefix string, err error) {
 	sse.NotifyAboutError(fmt.Sprintf("✕ %s: %v", prefix, err))
 }
 
-func startListening(storagePath string) {
+func startListening(ctx context.Context, storagePath string) {
 	sse.NotifyAboutTech("⡫ ⟨SYSTEM⟩ Boot...")
 	sse.NotifyAboutTech("⢷ Protocol " + protocol.StreamID)
 	sse.NotifyAboutTech("⡻ Version " + Version)
@@ -68,7 +74,8 @@ func startListening(storagePath string) {
 	tz, _ := time.Now().Zone()
 	sse.NotifyAboutTech("⢤ Local timezone: " + tz)
 
-	store, err := storage.InitStore(storagePath)
+	store, err := storage.InitStore(ctx, storagePath)
+	nodeStore = store
 	if err != nil {
 		logError("init store failed", err)
 	}
@@ -100,6 +107,7 @@ func startListening(storagePath string) {
 		logError("create new host failed", err)
 		return
 	} else {
+		nodeHost = h
 		sse.NotifyAboutTech(
 			fmt.Sprintf("⣟ Node started, use addresses: %q", h.Addrs()))
 	}
@@ -108,14 +116,14 @@ func startListening(storagePath string) {
 	connectToPeer = func(addr string) string { return node.ConnectToPeer(h, addr) }
 
 	dis := node.NewDiscoveryService(h, store)
-	dis.Start()
+	dis.Start(ctx)
 
 	alias := roster.Alias(id)
 	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute)
 	ident := identity.NewService(roster, dis, messenger, id, alias)
 
 	mon := ui.NewRosterMonitor(dis, roster)
-	mon.Start(id)
+	mon.Start(ctx, id)
 
 	kv := cache.NewCache[string, string]()
 	h.SetStreamHandler(protocol.StreamID,
@@ -143,8 +151,32 @@ func startListening(storagePath string) {
 	go func() { _ = http.Serve(ln, mux) }()
 }
 
-// StartNode starts the local HTTP server and returns its port for the WebView.
+// StartNode starts the node with a background context and returns the WebView port.
 func StartNode(storagePath string) int {
-	once.Do(func() { startListening(storagePath) })
+	return startNode(context.Background(), storagePath)
+}
+
+// StartNodeWithContext starts the node with the given context and returns the WebView port.
+func StartNodeWithContext(ctx context.Context, storagePath string) int {
+	return startNode(ctx, storagePath)
+}
+
+// StopNode stops the node and releases its resources.
+func StopNode() {
+	if stopNode != nil {
+		stopNode()
+	}
+	if nodeHost != nil {
+		_ = nodeHost.Close()
+	}
+	if nodeStore != nil {
+		_ = nodeStore.Close()
+	}
+}
+
+func startNode(ctx context.Context, storagePath string) int {
+	ctx, cancel := context.WithCancel(ctx)
+	stopNode = cancel
+	once.Do(func() { startListening(ctx, storagePath) })
 	return servicePort
 }

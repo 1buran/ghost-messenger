@@ -42,12 +42,12 @@ func (e *EchoBot) TestHtml(msg *protocol.GhostMessage) {
 </div>`)
 }
 
-func NewEchoBot() *EchoBot {
+func NewEchoBot(ctx context.Context) *EchoBot {
 	home, _ := os.UserHomeDir()
 	storagePath := filepath.Join(home, ".ghost-echo-bot")
 
 	echo := &EchoBot{
-		Bot: *bot.NewBot("Echo", storagePath),
+		Bot: *bot.NewBot(ctx, "Echo", storagePath),
 	}
 	echo.SetCommand("/ping", "ping bot", "", echo.Pong)
 	echo.SetCommand("/html", "test html message", "", echo.TestHtml)
@@ -56,10 +56,9 @@ func NewEchoBot() *EchoBot {
 }
 
 func main() {
-	echo := NewEchoBot()
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	echo := NewEchoBot(ctx)
 	echo.RunForever(ctx)
 }
