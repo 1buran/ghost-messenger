@@ -74,6 +74,7 @@ npm run build
 
 ## Commit & Pull Request Guidelines
 
+- Never commit or push without explicit approval from the user. Prepare the changes, show what was done, and wait for the user's go-ahead.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#specification): `type: description`, lowercase and imperative (e.g. `fix: prevent racing of requests`, `feat: add send media content`, `docs: document the public api`).
 - Keep the commit subject within 50 characters
 - Wrap the commit body at 72 characters: hard-wrap every line at a word boundary, so no body line is longer than 72 characters.
