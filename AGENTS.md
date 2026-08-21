@@ -1,0 +1,79 @@
+# AGENTS.md
+
+Instructions for AI agents working in this repository.
+
+## Language policy
+
+- All project files: code, comments, README, and this file: English only.
+
+## About the project
+
+Ghost Messenger is a decentralized messenger built on libp2p:
+
+- `ghost/` — Go module (`github.com/1buran/ghost-messenger/ghost`),
+  built into the Android library `ghost.aar` via `gomobile bind`; it
+  also runs as a web client and a bot.
+- `android/` — Android app (Kotlin).
+- `ghost/static/src` — web client (Vite + Tailwind + Alpine.js); the
+  assets are embedded into the binary via `//go:embed static/*`.
+- `main.go` at the repo root — a helper script for computing blake3 hashes
+  (not part of the main module).
+
+## Commands
+
+All Go commands run from the `ghost/` directory (that is where `go.mod` lives):
+
+```sh
+cd ghost/protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto
+cd ..
+go build ./...
+go test ./...
+golangci-lint run --fix                     # uses .golangci.yml from the repo root
+gomobile bind -v -target=android -androidapi 30 -o ../android/app/libs/ghost.aar .
+```
+
+The root `.golangci.yml` applies to the module in `ghost/`.
+
+CSS/JS build:
+
+```sh
+npm run build
+```
+
+## Go architecture
+
+- `bridge.go` — entry point for Android (`StartNode`); starts the
+  libp2p host and a local HTTP service on `127.0.0.1:0`.
+- `node/` — libp2p host setup, DHT discovery, stream handlers.
+- `storage/` — BadgerDB, repositories (`peers`, `rooms`, `events`, `specs`) and migrations.
+- `chat/`, `contacts/`, `identity/`, `cache/` — services.
+- `handlers/` — HTTP handlers for the WebView.
+- `sse/` — Server-Sent Events for the UI (technical messages, errors).
+- `protocol/` — protobuf messages (generated from `message.proto`).
+- `sdk/` — SDK for bots and the web client.
+- `types/` — domain types: `GhostID` (short internal ID) and `PeerID` (libp2p peer.ID).
+
+## Coding Style & Naming Conventions
+
+- Go 1.26; format with `gofmt` and pass `golangci-lint` (config in `.golangci.yml`) before committing.
+- Follow standard Go conventions: exported identifiers use `CamelCase`, package/file names use lowercase single words.
+- Every exported type and function requires a Godoc comment (enforced by `godoclint`).
+- Error strings are lowercase, have no trailing punctuation, and use "failed" phrasing (`"failed to X"` or `"X failed"`). Wrap the cause with `%w`: `fmt.Errorf("failed to load X: %w", err)`.
+- JSON/other non-Go files use Prettier (`printWidth: 100`).
+
+## Conventions
+
+- Wrap errors with `fmt.Errorf("...: %w", err)`.
+- Log/notify the UI through the `sse` package (`NotifyAboutTech`,
+  `NotifyAboutError`), not directly to stdout.
+- Do not mix up domain ID types: `types.GhostID` != `types.PeerID`.
+- Declare Android/Kotlin-exported functions in `bridge.go`.
+- Do not edit generated code (`*.pb.go`) by hand — change `message.proto` and
+  regenerate it with protoc.
+- Keep linter fixes minimal and behavior-preserving.
+
+## Commit & Pull Request Guidelines
+
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#specification): `type: description`, lowercase and imperative (e.g. `fix: prevent racing of requests`, `feat: add send media content`, `docs: document the public api`).
+- Keep the commit subject within 50 characters
+- Wrap the commit body at 72 characters: hard-wrap every line at a word boundary, so no body line is longer than 72 characters.
