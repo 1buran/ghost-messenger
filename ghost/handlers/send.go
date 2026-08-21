@@ -26,14 +26,14 @@ func SendImage(im *chat.Service) http.HandlerFunc {
 
 		file, _, err := r.FormFile("file")
 		if err != nil {
-			http.Error(w, err.Error(), 400)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		defer file.Close()
 
 		bytes, err := io.ReadAll(file)
 		if err != nil {
-			http.Error(w, err.Error(), 400)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		to := r.FormValue("targetID")

@@ -26,17 +26,17 @@ var (
 func (c P2PChannel) Send(ctx context.Context, msg *protocol.GhostMessage, peerID types.PeerID) error {
 	peer, err := peerID.Decode()
 	if err != nil {
-		return fmt.Errorf("%w: %v", PeerAddressError, err) // BUG: при отправке вылазит эта ошибка, но сообщение доходит
+		return fmt.Errorf("%w: %w", PeerAddressError, err) // BUG: при отправке вылазит эта ошибка, но сообщение доходит
 	}
 
 	s, err := c.host.NewStream(ctx, peer, protocol.StreamID)
 	if err != nil {
-		return fmt.Errorf("%w: %v", OpenStreamError, err)
+		return fmt.Errorf("%w: %w", OpenStreamError, err)
 	}
 	defer s.Close() // todo: check how we can keep alive it
 
 	if _, err := protocol.Write(s, msg, c.priv); err != nil {
-		return fmt.Errorf("%w: %v", WriteStreamError, err)
+		return fmt.Errorf("%w: %w", WriteStreamError, err)
 	}
 
 	return nil

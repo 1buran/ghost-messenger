@@ -50,7 +50,7 @@ func DeviceNetworks() []*net.IPNet {
 
 		mask := ip.DefaultMask()
 		networks = append(networks, &net.IPNet{
-			IP:   ip.Mask(mask), // convert IP address to Netwrok address
+			IP:   ip.Mask(mask), // convert IP address to Network address
 			Mask: mask,
 		})
 	}

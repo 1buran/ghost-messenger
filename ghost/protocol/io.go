@@ -34,11 +34,11 @@ func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender str
 	}
 
 	msg := &GhostMessage{}
-	if err := proto.Unmarshal(envelope.Payload, msg); err != nil {
+	if err := proto.Unmarshal(envelope.GetPayload(), msg); err != nil {
 		return nil, err
 	}
 
-	if !identical(peerID, msg.SenderId) {
+	if !identical(peerID, msg.GetSenderId()) {
 		return nil, ErrSenderIDMismatch
 	}
 
@@ -47,7 +47,7 @@ func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender str
 		return nil, fmt.Errorf("extract public key failed: %w", err)
 	}
 
-	if valid, err := pubKey.Verify(envelope.Payload, envelope.Sign); !valid || err != nil {
+	if valid, err := pubKey.Verify(envelope.GetPayload(), envelope.GetSign()); !valid || err != nil {
 		return nil, ErrVerificationFailed
 	}
 

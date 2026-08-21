@@ -24,7 +24,7 @@ func LogMsg(msg string) {
 func Init(storagePath string) (id types.GhostID, priv crypto.PrivKey, h host.Host, roster *contacts.Service, store *storage.Storage, err error) {
 	store, err = storage.InitStore(storagePath)
 	if err != nil {
-		return
+		return id, priv, h, roster, store, err
 	}
 	LogInit("Storage initialized")
 
@@ -32,13 +32,13 @@ func Init(storagePath string) (id types.GhostID, priv crypto.PrivKey, h host.Hos
 
 	priv, err = node.LoadOrCreateKey(store)
 	if err != nil {
-		return
+		return id, priv, h, roster, store, err
 	}
 	LogInit("Key loaded")
 
 	rid, err := peer.IDFromPrivateKey(priv)
 	if err != nil {
-		return
+		return id, priv, h, roster, store, err
 	}
 	LogInit("Peer ID extracted")
 
@@ -50,8 +50,8 @@ func Init(storagePath string) (id types.GhostID, priv crypto.PrivKey, h host.Hos
 
 	h, err = node.NewHost(priv, true)
 	if err != nil {
-		return
+		return id, priv, h, roster, store, err
 	}
 	LogInit("Node started")
-	return
+	return id, priv, h, roster, store, err
 }

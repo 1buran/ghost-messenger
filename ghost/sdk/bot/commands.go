@@ -77,7 +77,7 @@ func (b *Bot) Subscribe(msg *protocol.GhostMessage) {
 	}
 	b.subs.RegisterSubscribeNotify(subID, user)
 
-	topics, ok := strings.CutPrefix(msg.Text, "/subscribe")
+	topics, ok := strings.CutPrefix(msg.GetText(), "/subscribe")
 	if !ok {
 		return
 	}
@@ -105,7 +105,7 @@ func (b *Bot) Unsubscribe(msg *protocol.GhostMessage) {
 		return
 	}
 
-	topics, ok := strings.CutPrefix(msg.Text, "/unsubscribe")
+	topics, ok := strings.CutPrefix(msg.GetText(), "/unsubscribe")
 	if !ok {
 		return
 	}

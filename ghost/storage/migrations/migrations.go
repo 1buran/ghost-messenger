@@ -22,7 +22,7 @@ func Run(store *storage.Storage, logInfo func(string), logError func(string)) {
 	for _, m := range all {
 		applied := fmt.Sprintf("migrations:%s:applied", m.id)
 		if data, err := dbutil.Load(store.Database(), applied); err == nil && string(data) == "1" {
-			logInfo(fmt.Sprintf("✓ Data migration %s", m.id))
+			logInfo("✓ Data migration " + m.id)
 			continue
 		}
 

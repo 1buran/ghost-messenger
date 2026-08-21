@@ -129,7 +129,7 @@ func (s *Service) LoadBotSpec(bot types.GhostID) (data []byte) {
 
 func ValidateAlias(name string) error {
 	if len(name) < 5 {
-		return fmt.Errorf("alias must contains at least 5 characters")
+		return errors.New("alias must contains at least 5 characters")
 	}
 
 	if strings.HasPrefix(name, internal) {

@@ -143,21 +143,21 @@ func (b *Bot) handleStream(s network.Stream) {
 		return
 	}
 
-	if msg.Type == protocol.GhostMessage_TEXT {
+	if msg.GetType() == protocol.GhostMessage_TEXT {
 		// check for special start/stop bot commands,
-		// /start command is oneshot cmd, it renedered in menu on frontend only
+		// /start command is oneshot cmd, it rende in menu on frontend only
 		// when the client doesn't have spec or the spec is empty
 		// /stop command remove the user from roster and send to him/her unsubscribe message,
 		// the user client handle protocol.GhostMessage_UNSUBSCRIBE internally:
 		// exit from the bot room, delete bot spec etc.
 		// Stop command is always listed in bot menu like other regular commands.
-		if msg.Text == "/start" {
+		if msg.GetText() == "/start" {
 			b.roster.Add(types.PeerID(peerID.String()), false)
 			b.Meet(msg)
 		}
 
 		// check for known commands:
-		cmd := b.handlers.Get(b.known.FindString(msg.Text))
+		cmd := b.handlers.Get(b.known.FindString(msg.GetText()))
 		if cmd != nil {
 			cmd(msg)
 			return
@@ -165,7 +165,7 @@ func (b *Bot) handleStream(s network.Stream) {
 	}
 
 	// handle other type of messages:
-	replyOn := b.handlers.GetReplyFor(msg.Type)
+	replyOn := b.handlers.GetReplyFor(msg.GetType())
 	if replyOn != nil {
 		replyOn(msg)
 	}
@@ -207,19 +207,19 @@ func (b *Bot) OnAck(msg *protocol.GhostMessage) {
 	Log("ACK", "%v", msg)
 
 	// Ack on subscribe: // todo: change this to /start
-	if user, err := b.subs.SubscribeConfirmation(msg.Text); err == nil {
+	if user, err := b.subs.SubscribeConfirmation(msg.GetText()); err == nil {
 		b.im.SendText("You have been subscribed, I'll inform you about news!", user)
 		return
 	}
 
 	// Ack on unsubscribe: // todo: change this to /stop
-	if user, err := b.subs.UnsubscribeConfirmation(msg.Text); err == nil {
+	if user, err := b.subs.UnsubscribeConfirmation(msg.GetText()); err == nil {
 		b.im.SendText("You have been unsubscribed, I will not bother you anymore ;(", user)
 		return
 	}
 
 	// Ack on push:
-	b.pusher.AckProcessing(msg.Text)
+	b.pusher.AckProcessing(msg.GetText())
 }
 
 func (b *Bot) WithNews() *Bot {

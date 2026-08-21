@@ -32,7 +32,7 @@ func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 		libp2p.ConnectionManager(cm),
 		libp2p.Identity(priv),
 
-		// note: cannot used due to andorid crash:
+		// note: cannot used due to android crash:
 		// libp2p.AddrsFactory(func(addrs []multiaddr.Multiaddr) (filtered []multiaddr.Multiaddr) {
 		// 	for _, addr := range addrs {
 		// 		s := addr.String()

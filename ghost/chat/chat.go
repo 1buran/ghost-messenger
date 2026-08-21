@@ -36,15 +36,15 @@ type Service struct {
 func (s Service) SendText(text string, to types.GhostID) (string, error) {
 	safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
-	sse.NotifyAboutSend(msg.Id, template.HTML(safeText), to, s.repo.Alias(to))
-	return msg.Id, s.Send(msg, to)
+	sse.NotifyAboutSend(msg.GetId(), template.HTML(safeText), to, s.repo.Alias(to))
+	return msg.GetId(), s.Send(msg, to)
 }
 
 func (s Service) SendRawHTML(html string, to types.GhostID) (string, error) {
 	safeText := strings.ReplaceAll(html, "\n", "")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_HTML, safeText)
-	sse.NotifyAboutSend(msg.Id, safeText, to, s.repo.Alias(to))
-	return msg.Id, s.Send(msg, to)
+	sse.NotifyAboutSend(msg.GetId(), safeText, to, s.repo.Alias(to))
+	return msg.GetId(), s.Send(msg, to)
 }
 
 func (s Service) SendMeet(alias string, to types.GhostID) {
@@ -60,19 +60,19 @@ func (s Service) SendBotManifest(manifest string, to types.GhostID) {
 func (s Service) SendImage(data []byte, title string, to types.GhostID) {
 	msg := protocol.NewBlobMessage(s.fromID, protocol.GhostMessage_IMAGE, data, title)
 	bs64 := base64.StdEncoding.EncodeToString(data)
-	sse.NotifyAboutSendImage(msg.Id, bs64, title, to, s.repo.Alias(to))
+	sse.NotifyAboutSendImage(msg.GetId(), bs64, title, to, s.repo.Alias(to))
 	s.Send(msg, to)
 }
 
 func (s Service) SendSubscribe(room string, to types.GhostID) (string, error) {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_SUBSCRIBE, room)
-	return msg.Id, s.Send(msg, to)
+	return msg.GetId(), s.Send(msg, to)
 }
 
 func (s Service) SendUnsubscribe(room string, to types.GhostID) string {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_UNSUBSCRIBE, room)
 	s.Send(msg, to)
-	return msg.Id
+	return msg.GetId()
 }
 
 func (s Service) SendAck(msgID string, to types.GhostID) error {

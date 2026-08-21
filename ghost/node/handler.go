@@ -38,7 +38,7 @@ func GhostMessageStreamHandler(
 			return
 		}
 
-		if !IsUUID(msg.Id) {
+		if !IsUUID(msg.GetId()) {
 			sse.NotifyAboutError(fmt.Sprintf(
 				"🚫 Malformed packet from %s", s.Conn().RemotePeer()))
 			return
@@ -49,46 +49,46 @@ func GhostMessageStreamHandler(
 		from := roster.Alias(fromID)
 
 		// Process messages depending on their type:
-		switch msg.Type {
+		switch msg.GetType() {
 		case protocol.GhostMessage_MEET:
-			if err := contacts.ValidateAlias(msg.Text); err == nil {
-				name := strings.TrimSpace(Policy.Sanitize(msg.Text))
+			if err := contacts.ValidateAlias(msg.GetText()); err == nil {
+				name := strings.TrimSpace(Policy.Sanitize(msg.GetText()))
 				roster.SetAlias(fromID, name)
 				sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", from, name))
 			}
 		case protocol.GhostMessage_TEXT:
 			// note: incoming text is not safe, you always must do EscapeString
-			safeText := strings.ReplaceAll(html.EscapeString(msg.Text), "\n", "<br>")
+			safeText := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
 			sse.NotifyAboutRecv(from, template.HTML(safeText), fromID)
-			im.SendAck(msg.Id, fromID)
+			im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_HTML:
-			sse.NotifyAboutRecvHTML(from, msg.Text, fromID) // sanitize inside notify
-			im.SendAck(msg.Id, fromID)
+			sse.NotifyAboutRecvHTML(from, msg.GetText(), fromID) // sanitize inside notify
+			im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_IMAGE:
-			bs64 := base64.StdEncoding.EncodeToString(msg.Blob)
+			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
 			// msg.Text contains image caption/title
-			sse.NotifyAboutImage(from, bs64, msg.Text, fromID)
-			im.SendAck(msg.Id, fromID)
+			sse.NotifyAboutImage(from, bs64, msg.GetText(), fromID)
+			im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_SUBSCRIBE:
-			if IsRoomName(msg.Text) {
-				roster.JoinRoom(msg.Text)
-				im.SendAck(msg.Id, fromID)
-				sse.NotifyAboutSubscribe(fmt.Sprintf("you are subscribed to %s", msg.Text))
+			if IsRoomName(msg.GetText()) {
+				roster.JoinRoom(msg.GetText())
+				im.SendAck(msg.GetId(), fromID)
+				sse.NotifyAboutSubscribe(fmt.Sprintf("you are subscribed to %s", msg.GetText()))
 			}
 		case protocol.GhostMessage_UNSUBSCRIBE:
-			if IsRoomName(msg.Text) {
-				roster.ExitRoom(msg.Text)
+			if IsRoomName(msg.GetText()) {
+				roster.ExitRoom(msg.GetText())
 				roster.DeleteBotSpec(fromID)
-				im.SendAck(msg.Id, fromID)
-				sse.NotifyAboutUnsubscribe(fmt.Sprintf("you are unsubscribed from %s", msg.Text))
+				im.SendAck(msg.GetId(), fromID)
+				sse.NotifyAboutUnsubscribe(fmt.Sprintf("you are unsubscribed from %s", msg.GetText()))
 			}
 		case protocol.GhostMessage_ACK:
-			if IsUUID(msg.Text) {
-				sse.NotifyAboutAck(msg.Text)
+			if IsUUID(msg.GetText()) {
+				sse.NotifyAboutAck(msg.GetText())
 			}
 		case protocol.GhostMessage_SPEC:
-			if IsBase64(msg.Text) {
-				decodedText, err := base64.StdEncoding.DecodeString(msg.Text)
+			if IsBase64(msg.GetText()) {
+				decodedText, err := base64.StdEncoding.DecodeString(msg.GetText())
 				if err != nil {
 					return
 				}

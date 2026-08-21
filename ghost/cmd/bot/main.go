@@ -16,8 +16,8 @@ type EchoBot struct {
 }
 
 func (e *EchoBot) Echo(msg *protocol.GhostMessage) {
-	e.SendAck(msg.Id, msg.SenderID())
-	e.SendMessage(msg.Text, msg.SenderID())
+	e.SendAck(msg.GetId(), msg.SenderID())
+	e.SendMessage(msg.GetText(), msg.SenderID())
 }
 
 func (e *EchoBot) Pong(msg *protocol.GhostMessage) {
@@ -25,7 +25,7 @@ func (e *EchoBot) Pong(msg *protocol.GhostMessage) {
 }
 
 func (e *EchoBot) TestHtml(msg *protocol.GhostMessage) {
-	e.SendHTML(msg.SenderId,
+	e.SendHTML(msg.GetSenderId(),
 		`<div class="flex flex-col gap-2 border-l border-ghost-rust/50 pl-3 my-2">
   <div class="flex items-center gap-2 text-ghost-rust font-bold">
     <i data-lucide="terminal" class="w-4 h-4"></i>

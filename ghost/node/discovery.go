@@ -134,7 +134,7 @@ func (d Discovery) ConnectedPeers() (peers, bots []types.PeerID) { // todo: chan
 
 func isNotLoopback(addr multiaddr.Multiaddr) bool {
 	s := addr.String()
-	return !(strings.Contains(s, "/127.0.0.1/") || strings.Contains(s, "/::1/"))
+	return !strings.Contains(s, "/127.0.0.1/") && !strings.Contains(s, "/::1/")
 }
 
 func isNotUnreachable(networks []*net.IPNet) func(addrs multiaddr.Multiaddr) bool {

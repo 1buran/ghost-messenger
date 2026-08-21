@@ -35,7 +35,7 @@ func (s *Service) TrackPush(msgID, eventID string, user types.GhostID) error {
 
 func (s *Service) LastRead(user types.GhostID) ([]byte, error) {
 	cursorPos, err := dbutil.Load(s.repo.Database(), readPrefix+string(user))
-	if err != nil && err != badger.ErrKeyNotFound {
+	if err != nil && !errors.Is(err, badger.ErrKeyNotFound) {
 		return nil, err
 	}
 	return cursorPos, nil
@@ -50,7 +50,7 @@ func (s *Service) AckProcessing(ackMessage string) {
 		key := []byte(pushPrefix + ackMessage)
 		item, err := txn.Get(key)
 		if err != nil {
-			if err == badger.ErrKeyNotFound {
+			if errors.Is(err, badger.ErrKeyNotFound) {
 				return nil // this was an Ack on other message, not news push
 			}
 			return err
