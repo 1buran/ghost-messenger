@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/1buran/ghost-messenger/ghost/protocol"
-	"github.com/1buran/ghost-messenger/ghost/types"
-
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
+
+	"github.com/1buran/ghost-messenger/ghost/protocol"
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
 type P2PChannel struct {

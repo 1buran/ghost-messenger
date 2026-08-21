@@ -3,10 +3,10 @@ package node
 import (
 	"crypto/rand"
 
+	"github.com/libp2p/go-libp2p/core/crypto"
+
 	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
-
-	"github.com/libp2p/go-libp2p/core/crypto"
 )
 
 const keyName = "ghost.key"

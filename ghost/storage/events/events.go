@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"time"
 
-	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
-
 	"github.com/dgraph-io/badger/v4"
+
+	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
 )
 
 type Repo struct {

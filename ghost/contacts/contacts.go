@@ -1,12 +1,14 @@
 package contacts
 
 import (
+	"errors"
 	"fmt"
 	"iter"
 	"strings"
 
-	"github.com/1buran/ghost-messenger/ghost/types"
 	"github.com/libp2p/go-libp2p/core/peer"
+
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
 const internal = "ghost-" // note: used as placeholder, user cannot set similar

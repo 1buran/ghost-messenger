@@ -7,15 +7,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/1buran/ghost-messenger/ghost/protocol"
-	"github.com/1buran/ghost-messenger/ghost/sse"
-	"github.com/1buran/ghost-messenger/ghost/types"
 	"github.com/libp2p/go-libp2p/core/discovery"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
 	"github.com/libp2p/go-libp2p/p2p/discovery/util"
 	"github.com/multiformats/go-multiaddr"
+
+	"github.com/1buran/ghost-messenger/ghost/protocol"
+	"github.com/1buran/ghost-messenger/ghost/sse"
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
 const GlobalRoom = "ghost-messenger-global-room"

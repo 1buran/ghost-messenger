@@ -5,13 +5,13 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/dgraph-io/badger/v4"
+
 	"github.com/1buran/ghost-messenger/ghost/storage/events"
 	"github.com/1buran/ghost-messenger/ghost/storage/peers"
 	"github.com/1buran/ghost-messenger/ghost/storage/rooms"
 	"github.com/1buran/ghost-messenger/ghost/storage/specs"
 	"github.com/1buran/ghost-messenger/ghost/types"
-
-	"github.com/dgraph-io/badger/v4"
 )
 
 const storageDir = "badgerdb"

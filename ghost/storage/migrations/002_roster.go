@@ -5,9 +5,10 @@ import (
 	"log"
 	"os"
 
+	"github.com/dgraph-io/badger/v4"
+
 	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/1buran/ghost-messenger/ghost/types"
-	"github.com/dgraph-io/badger/v4"
 )
 
 func MigrateRosterUseInternalIDs(s *storage.Storage) (err error) {

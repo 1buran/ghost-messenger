@@ -5,8 +5,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/dgraph-io/badger/v4"
+
+	"github.com/1buran/ghost-messenger/ghost/storage"
 )
 
 func MigrateRosterAliasesToSubkey(s *storage.Storage) (err error) {

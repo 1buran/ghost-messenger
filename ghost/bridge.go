@@ -8,11 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/1buran/ghost-messenger/ghost/cache"
-	"github.com/1buran/ghost-messenger/ghost/storage/migrations"
-	"github.com/1buran/ghost-messenger/ghost/types"
-	"github.com/1buran/ghost-messenger/ghost/ui"
+	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/1buran/ghost-messenger/ghost/cache"
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/handlers"
@@ -21,8 +19,9 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/1buran/ghost-messenger/ghost/storage"
-
-	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/1buran/ghost-messenger/ghost/storage/migrations"
+	"github.com/1buran/ghost-messenger/ghost/types"
+	"github.com/1buran/ghost-messenger/ghost/ui"
 )
 
 var (

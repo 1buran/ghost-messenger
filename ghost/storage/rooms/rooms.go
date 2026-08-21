@@ -1,8 +1,9 @@
 package rooms
 
 import (
-	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
 	"github.com/dgraph-io/badger/v4"
+
+	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
 )
 
 const keyPrefix = "rooms:"

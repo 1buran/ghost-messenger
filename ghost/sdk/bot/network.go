@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/1buran/ghost-messenger/ghost/node"
-	"github.com/1buran/ghost-messenger/ghost/sdk"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/p2p/discovery/util"
+
+	"github.com/1buran/ghost-messenger/ghost/node"
+	"github.com/1buran/ghost-messenger/ghost/sdk"
 )
 
 func (b *Bot) StartSubscribersConnector() {

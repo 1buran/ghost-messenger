@@ -3,8 +3,9 @@ package peers
 import (
 	"encoding/base64"
 
-	"github.com/1buran/ghost-messenger/ghost/types"
 	"lukechampine.com/blake3"
+
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
 func EncryptPeerID(id types.PeerID) types.GhostID {

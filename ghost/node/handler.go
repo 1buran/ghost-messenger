@@ -8,13 +8,14 @@ import (
 	"html/template"
 	"strings"
 
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/microcosm-cc/bluemonday"
+
 	"github.com/1buran/ghost-messenger/ghost/cache"
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
-	"github.com/libp2p/go-libp2p/core/network"
-	"github.com/microcosm-cc/bluemonday"
 )
 
 var Policy = bluemonday.StrictPolicy()
@@ -73,14 +74,14 @@ func GhostMessageStreamHandler(
 			if IsRoomName(msg.GetText()) {
 				roster.JoinRoom(msg.GetText())
 				im.SendAck(msg.GetId(), fromID)
-				sse.NotifyAboutSubscribe(fmt.Sprintf("you are subscribed to %s", msg.GetText()))
+				sse.NotifyAboutSubscribe("you are subscribed to " + msg.GetText())
 			}
 		case protocol.GhostMessage_UNSUBSCRIBE:
 			if IsRoomName(msg.GetText()) {
 				roster.ExitRoom(msg.GetText())
 				roster.DeleteBotSpec(fromID)
 				im.SendAck(msg.GetId(), fromID)
-				sse.NotifyAboutUnsubscribe(fmt.Sprintf("you are unsubscribed from %s", msg.GetText()))
+				sse.NotifyAboutUnsubscribe("you are unsubscribed from " + msg.GetText())
 			}
 		case protocol.GhostMessage_ACK:
 			if IsUUID(msg.GetText()) {

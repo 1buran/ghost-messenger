@@ -3,10 +3,10 @@ package handlers
 import (
 	"net/http"
 
+	"github.com/microcosm-cc/bluemonday"
+
 	"github.com/1buran/ghost-messenger/ghost/htmlpart"
 	"github.com/1buran/ghost-messenger/ghost/identity"
-
-	"github.com/microcosm-cc/bluemonday"
 )
 
 var Policy = bluemonday.StrictPolicy()

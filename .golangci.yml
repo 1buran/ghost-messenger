@@ -1,4 +1,17 @@
 version: "2"
+formatters:
+  enable:
+    - goimports
+    - gci
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - blank
+        - localmodule
+        - blank
+        - prefix(github.com)
 linters:
   default: standard
   enable:

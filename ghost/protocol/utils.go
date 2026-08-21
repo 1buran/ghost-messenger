@@ -3,8 +3,9 @@ package protocol
 import (
 	"time"
 
-	"github.com/1buran/ghost-messenger/ghost/types"
 	"github.com/google/uuid"
+
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
 func NewTextMessage(from types.GhostID, typ GhostMessage_Type, text string) *GhostMessage {

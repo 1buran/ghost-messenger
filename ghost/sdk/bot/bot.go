@@ -7,14 +7,6 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/1buran/ghost-messenger/ghost/chat"
-	"github.com/1buran/ghost-messenger/ghost/contacts"
-	"github.com/1buran/ghost-messenger/ghost/node"
-	"github.com/1buran/ghost-messenger/ghost/protocol"
-	"github.com/1buran/ghost-messenger/ghost/sse"
-	"github.com/1buran/ghost-messenger/ghost/storage"
-	"github.com/1buran/ghost-messenger/ghost/types"
-
 	"github.com/dgraph-io/badger/v4"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/crypto"
@@ -23,11 +15,18 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
 
+	"github.com/1buran/ghost-messenger/ghost/chat"
+	"github.com/1buran/ghost-messenger/ghost/contacts"
+	"github.com/1buran/ghost-messenger/ghost/node"
+	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sdk"
 	"github.com/1buran/ghost-messenger/ghost/sdk/bot/handlers"
 	"github.com/1buran/ghost-messenger/ghost/sdk/bot/news"
 	"github.com/1buran/ghost-messenger/ghost/sdk/bot/pusher"
 	"github.com/1buran/ghost-messenger/ghost/sdk/bot/subscriptions"
+	"github.com/1buran/ghost-messenger/ghost/sse"
+	"github.com/1buran/ghost-messenger/ghost/storage"
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
 const (
