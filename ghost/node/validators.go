@@ -18,7 +18,7 @@ func IsUUID(s string) bool {
 		if i == 8 || i == 13 || i == 18 || i == 23 {
 			continue
 		}
-		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')) {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') {
 			return false
 		}
 	}
@@ -36,7 +36,7 @@ func IsRoomName(s string) bool {
 	}
 
 	for _, r := range s[len("ghost-room-"):] {
-		if !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_') {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_' {
 			return false
 		}
 	}
@@ -58,7 +58,7 @@ func IsPeerID(s string) bool {
 
 	// 3. Content: only Base58 chars (0, O, I, l, +, / not allowed).
 	for _, r := range s {
-		if !((r >= '1' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')) {
+		if (r < '1' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') {
 			return false
 		}
 		// extra check for not allowed Base58 chars
@@ -83,8 +83,8 @@ func IsBase64(s string) bool {
 	}
 
 	for _, r := range s {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
-			(r >= '0' && r <= '9') || r == '+' || r == '/' || r == '=') {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') &&
+			(r < '0' || r > '9') && r != '+' && r != '/' && r != '=' {
 			return false
 		}
 	}
@@ -103,7 +103,7 @@ func IsSpec(b []byte) bool {
 			continue
 		}
 
-		if !(bytes.HasPrefix(line, []byte("/")) && bytes.Contains(line, []byte(":"))) {
+		if !bytes.HasPrefix(line, []byte("/")) || !bytes.Contains(line, []byte(":")) {
 			return false
 		}
 	}

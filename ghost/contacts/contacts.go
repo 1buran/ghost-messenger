@@ -64,10 +64,7 @@ func (s *Service) AliasPeer(id types.PeerID) string    { return s.repo.AliasPeer
 func (s *Service) ID(node types.PeerID) types.GhostID  { return s.repo.GhostID(node) }
 
 func (s *Service) PeerAddressMatch(peerID peer.ID, rawGhostID string) bool {
-	if types.GhostID(rawGhostID) == s.repo.GhostID(types.PeerID(peerID.String())) {
-		return true
-	}
-	return false
+	return types.GhostID(rawGhostID) == s.repo.GhostID(types.PeerID(peerID.String()))
 }
 
 func (s *Service) Delete(id types.GhostID) {

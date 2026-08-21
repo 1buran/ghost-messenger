@@ -106,10 +106,7 @@ func (s *Service) Fetch(user types.GhostID) {
 		var n int
 		return func() bool {
 			n++
-			if n > limit {
-				return false
-			}
-			return true
+			return n <= limit
 		}
 	}
 
