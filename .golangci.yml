@@ -1,0 +1,48 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - containedctx
+    - copyloopvar
+    - embeddedstructfieldcheck
+    - errorlint
+    - fatcontext
+    - gocheckcompilerdirectives
+    - gocritic # print enabled checks: GL_DEBUG=gocritic golangci-lint run --enable=gocritic
+    - godoclint
+    - gomoddirectives
+    - goprintffuncname
+    - gosec
+    - iface
+    - importas
+    - intrange
+    - iotamixing
+    - misspell
+    - modernize
+    - noctx
+    - nakedret
+    - nolintlint
+    - perfsprint
+    - prealloc
+    - protogetter
+    - usestdlibvars
+    - usetesting
+  settings:
+    bodyclose:
+      check-consumption: true
+    embeddedstructfieldcheck:
+      empty-line: true
+      forbid-mutex: true
+    gocritic:
+      enabled-checks:
+        - appendCombine
+        - equalFold
+        - rangeExprCopy
+    usestdlibvars:
+      time-date-month: true
+      time-month: true
+      time-layout: true
+      crypto-hash: true
+    usetesting:
+      os-temp-dir: true
