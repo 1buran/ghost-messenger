@@ -30,9 +30,6 @@ import (
 )
 
 const (
-	newsHTMLPrefix = "news:html:" // user news in html format
-	newsTextPrefix = "news:text:" // user news in text format
-
 	roomPrefix = "ghost-room-bot-"
 )
 

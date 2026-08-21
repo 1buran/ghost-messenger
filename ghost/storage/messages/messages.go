@@ -4,7 +4,7 @@ import (
 	"github.com/dgraph-io/badger/v4"
 )
 
-const keyPrefix = "msg:"
+// const keyPrefix = "msg:"
 
 type Repo struct {
 	db *badger.DB
