@@ -96,7 +96,7 @@ func NewBot(name, storagePath string) *Bot {
 	return b
 }
 
-// Configure bot command handlers, replies:
+// SetCommand registers a bot command handler.
 func (b *Bot) SetCommand(cmd, desc, arg string, action handlers.Action) {
 	b.handlers.Set(cmd, desc, arg, action)
 	b.known = b.handlers.Regex()
@@ -167,8 +167,8 @@ func (b *Bot) handleStream(s network.Stream) {
 	}
 }
 
-// Returns access to underlayed storage based on BadgerDB.
-// Use it for bot needs: task queue, scrapped site results etc.
+// Database returns the underlying BadgerDB storage.
+// Use it for bot needs: task queues, scraped site results, etc.
 func (b *Bot) Database() *badger.DB { return b.store.Database() }
 
 func (b *Bot) RunForever(ctx context.Context) {
@@ -195,9 +195,9 @@ func (b *Bot) RunForever(ctx context.Context) {
 	}
 }
 
-// Default handler of Ack messages.
-// The bot don't care about read confirmation/acknowloedge,
-// except the key when that is really needed, for example track the progress of read news.
+// OnAck handles incoming Ack messages.
+// The bot does not care about read confirmations except when tracking
+// the progress of read news.
 func (b *Bot) OnAck(msg *protocol.GhostMessage) {
 
 	Log("ACK", "%v", msg)
@@ -252,17 +252,14 @@ func (b *Bot) StartNews() {
 	}()
 }
 
-// Publish news.
-// The process of publishing is intended simple: save the news to database and forget,
-// other separate goroutines may fetch the news from database (see FetchNews)
-// and send them to users.
+// PublishNews saves news to the database and returns its event ID.
+// Other goroutines may fetch the news later (see FetchNews) and send it to users.
 func (b *Bot) PublishNews(topic string, content []byte, html bool) (string, error) {
 	return b.news.Publish(topic, content, html)
 }
 
-// Publish news with TTL.
-// Rationale: usually the keeping of all news forever no needed, it is wasted space resource,
-// good value for TTL is 30 days.
+// PublishNewsWithTTL saves news with a time-to-live and returns its event ID.
+// A good default TTL is 30 days; keeping all news forever wastes storage space.
 func (b *Bot) PublishNewsWithTTL(topic string, content []byte, html bool, ttl time.Duration) (id string, err error) {
 	return b.news.PublishWithTTL(topic, content, html, ttl)
 }

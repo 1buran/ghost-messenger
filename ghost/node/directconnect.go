@@ -10,9 +10,9 @@ import (
 	"github.com/multiformats/go-multiaddr"
 )
 
-// ConnectToPeer connects to given multiaddr.
-// This is direct connect used for connection of androids that found each other
-// with Android NSD Service.
+// ConnectToPeer asynchronously connects to the given multiaddr and returns a status message.
+// It is used for direct connections between devices that discovered each other
+// via Android NSD.
 func ConnectToPeer(h host.Host, addr string) string {
 	if h == nil {
 		return "Node not initialized"

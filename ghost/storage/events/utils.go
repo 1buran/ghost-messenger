@@ -17,7 +17,7 @@ func ExtractTsFromEventID(id []byte) []byte {
 	return []byte{}
 }
 
-// Expect format: prefix and tag with colon ends.
+// NewEventID builds an event ID from prefix, tag, and a generated unique suffix.
 func NewEventID(prefix, tag string) string {
 	return prefix + tag + GenerateID()
 }

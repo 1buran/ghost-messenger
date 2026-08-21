@@ -4,8 +4,10 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
-type GhostID string // internal short ID, length: 11
+// GhostID is the internal short ID of a contact (length: 11).
+type GhostID string
 
-type PeerID string // lib2p2 peer.ID string representation, length: 52
+// PeerID is the libp2p peer ID string representation (length: 52).
+type PeerID string
 
 func (p PeerID) Decode() (peer.ID, error) { return peer.Decode(string(p)) }

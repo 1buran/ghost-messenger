@@ -9,7 +9,7 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/storage/events"
 )
 
-// Print help.
+// Help sends the list of bot commands to the message sender.
 func (b *Bot) Help(msg *protocol.GhostMessage) {
 	var buf strings.Builder
 	buf.Grow(512)
@@ -20,13 +20,13 @@ func (b *Bot) Help(msg *protocol.GhostMessage) {
 	_, _ = b.im.SendText(buf.String(), msg.SenderID())
 }
 
-// Meet with user: save it in bot roster and send to her/him bot manifest.
+// Meet sends a MEET message and the bot manifest to the message sender.
 func (b *Bot) Meet(msg *protocol.GhostMessage) {
 	b.im.SendMeet(b.name, msg.SenderID())
 	b.SendManifest(msg.SenderID())
 }
 
-// Print user subscriptions.
+// Subscriptions sends the user's subscriptions to the message sender.
 func (b *Bot) Subscriptions(msg *protocol.GhostMessage) {
 	var buf strings.Builder
 	buf.Grow(512)
@@ -45,8 +45,7 @@ func (b *Bot) Subscriptions(msg *protocol.GhostMessage) {
 	_, _ = b.im.SendText(buf.String(), msg.SenderID())
 }
 
-// Stop bot: remove user from bot roster.
-// The bot will forget about user and never send to here/him any newsletter.
+// Stop removes the sender from the bot roster and unsubscribes them from all topics.
 func (b *Bot) Stop(msg *protocol.GhostMessage) {
 	user := msg.SenderID()
 
@@ -61,7 +60,7 @@ func (b *Bot) Stop(msg *protocol.GhostMessage) {
 	}
 }
 
-// Subscribe on topic.
+// Subscribe subscribes the sender to the topics in the message.
 func (b *Bot) Subscribe(msg *protocol.GhostMessage) {
 	user := msg.SenderID()
 	if !b.roster.Saved(user) { // unknown sender, do nothing
@@ -98,7 +97,7 @@ func (b *Bot) Subscribe(msg *protocol.GhostMessage) {
 	}
 }
 
-// Unsubscribe from topic.
+// Unsubscribe unsubscribes the sender from the topics in the message.
 func (b *Bot) Unsubscribe(msg *protocol.GhostMessage) {
 	user := msg.SenderID()
 	if !b.roster.Saved(user) {

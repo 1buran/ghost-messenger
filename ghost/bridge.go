@@ -28,7 +28,8 @@ var (
 	servicePort int
 	once        sync.Once
 
-	Version = "v0.0.1" // will be changed by go build with ldflags
+	// Version is the build version, overridden by ldflags at build time.
+	Version = "v0.0.1"
 )
 
 //go:embed static/*
@@ -41,9 +42,13 @@ var (
 	connectToPeer = func(addr string) string { return "Node not ready" }
 )
 
-// Kotlin (android) use it, it should be exportable real functions, not vars:
-func GetP2PPort() int                  { return getP2PPort() }
-func GetPeerID() string                { return getPeerID() }
+// GetP2PPort returns the libp2p TCP port.
+func GetP2PPort() int { return getP2PPort() }
+
+// GetPeerID returns the current node ID.
+func GetPeerID() string { return getPeerID() }
+
+// ConnectToPeer connects to the given multiaddr and returns a status message.
 func ConnectToPeer(addr string) string { return connectToPeer(addr) }
 
 func init() {
@@ -138,7 +143,7 @@ func startListening(storagePath string) {
 	go func() { _ = http.Serve(ln, mux) }()
 }
 
-// StartNode strt server and return port for WebView
+// StartNode starts the local HTTP server and returns its port for the WebView.
 func StartNode(storagePath string) int {
 	once.Do(func() { startListening(storagePath) })
 	return servicePort

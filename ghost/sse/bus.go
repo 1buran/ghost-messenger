@@ -26,7 +26,8 @@ const (
 	SubsMsg SSEMessageType = "Subs"
 	UnsbMsg SSEMessageType = "Unsub"
 	SpecMsg SSEMessageType = "Spec"
-	AcknMsg SSEMessageType = "Ack" // Acknowledge, message sending confirmation indicator
+	// AcknMsg marks a message acknowledgment.
+	AcknMsg SSEMessageType = "Ack"
 
 	RosterMsg SSEMessageType = "Roster"
 )

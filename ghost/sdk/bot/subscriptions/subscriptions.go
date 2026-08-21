@@ -39,28 +39,28 @@ func (s *Service) Subscriptions(user types.GhostID) (subscriptions [][]byte, err
 	return
 }
 
-// Delete all subscriptions.
+// DeleteAllSubscriptions removes all subscriptions of the user.
 func (s *Service) DeleteAllSubscriptions(user types.GhostID) error {
 	return dbutil.DeleteAll(s.repo.Database(), []byte(subscriptionsPrefix+user))
 }
 
-// Register subscribe notify.
+// RegisterSubscribeNotify stores a pending subscribe notification for msgID.
 func (s *Service) RegisterSubscribeNotify(msgID string, user types.GhostID) error {
 	return dbutil.Save(s.repo.Database(), subscribePrefix+msgID, []byte(user))
 }
 
-// Register unsubscribe notify.
+// RegisterUnsubscribeNotify stores a pending unsubscribe notification for msgID.
 func (s *Service) RegisterUnsubscribeNotify(msgID string, user types.GhostID) error {
 	return dbutil.Save(s.repo.Database(), unsubscribePrefix+msgID, []byte(user))
 }
 
-// Subscribe on topic.
+// Subscribe saves a subscription of the user to the topic.
 func (s *Service) Subscribe(user types.GhostID, topic string) error {
 	key := subscriptionsPrefix + string(user) + ":" + topic // follow:123Qs...:breaking news!
 	return dbutil.Save(s.repo.Database(), key, []byte("1"))
 }
 
-// Unsubscribe from topic.
+// Unsubscribe removes the user's subscription to the topic.
 func (s *Service) Unsubscribe(user types.GhostID, topic string) error {
 	key := subscriptionsPrefix + string(user) + ":" + topic // follow:123Qs...:breaking news!
 	return dbutil.Delete(s.repo.Database(), key)

@@ -15,7 +15,7 @@ import (
 )
 
 type Channel interface {
-	// Send method should send message to channel and return error or send back Ack
+	// Send sends msg to the given peer and returns an error if delivery failed.
 	Send(ctx context.Context, msg *protocol.GhostMessage, to types.PeerID) error
 }
 

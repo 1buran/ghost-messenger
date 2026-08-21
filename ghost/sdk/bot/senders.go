@@ -7,19 +7,22 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
-// Expose chat API sender and custom bot senders:
+// SendMessage sends a text message to the contact.
 func (b *Bot) SendMessage(msg string, to types.GhostID) (string, error) {
 	return b.im.SendText(msg, to)
 }
 
+// SendAck sends an acknowledgment for the message.
 func (b *Bot) SendAck(msgID string, to types.GhostID) error {
 	return b.im.SendAck(msgID, to)
 }
 
+// SendHTML sends an HTML message to the contact.
 func (b *Bot) SendHTML(html string, to types.GhostID) (string, error) {
 	return b.im.SendRawHTML(html, to)
 }
 
+// SendManifest sends the bot command manifest to the contact.
 func (b *Bot) SendManifest(to types.GhostID) {
 	var manifest bytes.Buffer
 	manifest.Grow(512)

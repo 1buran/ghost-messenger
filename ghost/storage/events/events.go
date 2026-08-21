@@ -15,8 +15,7 @@ type Repo struct {
 
 func New(db *badger.DB) *Repo { return &Repo{db: db} }
 
-// TrackEvent tracks event in db by given key prefix.
-// Expected format of prefix: tag plus colon e.g. "event:".
+// Track saves an event under a new event ID built from prefix and tag.
 func (r Repo) Track(prefix, tag string, data []byte) (id string, err error) {
 	id = NewEventID(prefix, tag)
 	err = dbutil.Save(r.db, id, data)
@@ -31,11 +30,15 @@ func (r Repo) TrackWithTTL(prefix, tag string, data []byte, ttl time.Duration) (
 
 type IterFunc func(id, data []byte) bool
 
-// IterEvents iterated over tracked events.
-// Expected input format:
-// - prefix: key prefix for scan, ends with colon e.g. "news:html:"
-// - tag: tag or topic name, ends with colon e.g. "topic:"
-// - afterID: unix timestamp in nanoseconds + random bytes e.g. "1775828208523200981-f2f1"
+// Iter iterates over tracked events whose keys start with prefix+tag,
+// starting after the event identified by afterID.
+//
+// Expected formats:
+//   - prefix: key prefix ending with a colon, e.g. "news:html:"
+//   - tag: tag or topic name ending with a colon, e.g. "topic:"
+//   - afterID: event ID, e.g. "1775828208523200981-f2f1"
+//
+// Iteration stops when fn returns false.
 func (r Repo) Iter(prefix, tag, afterID []byte, fn IterFunc) error {
 	return r.db.View(func(txn *badger.Txn) error {
 		it := txn.NewIterator(badger.DefaultIteratorOptions)

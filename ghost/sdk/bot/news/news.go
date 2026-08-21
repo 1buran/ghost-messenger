@@ -68,22 +68,19 @@ func (s *Service) Prefix(html bool) string {
 	return textPrefix
 }
 
-// Publish news.
-// The process of publishing is intended simple: save the news to database and forget,
-// other separate goroutines may fetch the news from database (see FetchNews)
-// and send them to users.
+// Publish saves news to the database and returns its event ID.
+// Other goroutines may fetch the news later (see Fetch) and send it to users.
 func (s *Service) Publish(topic string, content []byte, html bool) (string, error) {
 	return s.events.TrackEvent(s.Prefix(html), topic+":", content)
 }
 
-// Publish news with TTL.
-// Rationale: usually the keeping of all news forever no needed, it is wasted space resource,
-// good value for TTL is 30 days.
+// PublishWithTTL saves news with a time-to-live and returns its event ID.
+// A good default TTL is 30 days; keeping all news forever wastes storage space.
 func (s *Service) PublishWithTTL(topic string, content []byte, html bool, ttl time.Duration) (id string, err error) {
 	return s.events.TrackEventWithTTL(s.Prefix(html), topic+":", content, ttl)
 }
 
-// Fetch personal news stream.
+// Fetch delivers the user's unread news to them.
 func (s *Service) Fetch(user types.GhostID) {
 	tag := "fetch news"
 	s.Log(tag, "peer: %s", user)
