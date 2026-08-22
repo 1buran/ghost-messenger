@@ -28,11 +28,15 @@ cd ghost/protocol && protoc --go_out=. --go_opt=paths=source_relative message.pr
 cd ..
 go build ./...
 go test ./...
-golangci-lint run --fix                     # uses .golangci.yml from the repo root
+golangci-lint run --fix                     # uses .golangci.yml from the repo root; must report 0 issues before commit
 gomobile bind -v -target=android -androidapi 30 -o ../android/app/libs/ghost.aar .
 ```
 
 The root `.golangci.yml` applies to the module in `ghost/`.
+
+`gofmt` and `go vet` are covered by golangci-lint; run them directly only for spot checks.
+
+CI runs the same lint on pushes to `main` and on pull requests (`.github/workflows/golangci-lint.yml`).
 
 CSS/JS build:
 
@@ -75,6 +79,7 @@ npm run build
 ## Commit & Pull Request Guidelines
 
 - Never commit or push without explicit approval from the user. Prepare the changes, show what was done, and wait for the user's go-ahead.
+- Before committing Go changes, run `golangci-lint run --fix` from `ghost/` and make sure it reports 0 issues; it uses the project `.golangci.yml` and covers `gofmt`/`go vet`.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#specification): `type: description`, lowercase and imperative (e.g. `fix: prevent racing of requests`, `feat: add send media content`, `docs: document the public api`).
 - Keep the commit subject within 50 characters
 - Wrap the commit body at 72 characters: hard-wrap every line at a word boundary, so no body line is longer than 72 characters.
