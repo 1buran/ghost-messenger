@@ -65,6 +65,7 @@ func NewBot(ctx context.Context, name, storagePath string) *Bot {
 	var err error
 	var privKey crypto.PrivKey
 	if b.id, privKey, b.h, b.roster, b.store, err = sdk.Init(ctx, storagePath); err != nil {
+		// todo: don't panic in an SDK constructor; return (*Bot, error) instead.
 		panic(err)
 	}
 
@@ -176,6 +177,8 @@ func (b *Bot) RunForever(ctx context.Context) {
 	b.h.SetStreamHandler(protocol.StreamID, b.handleStream)
 
 	b.kdht, b.rt = node.Announce(ctx, b.h)
+	// todo: Announce may return nil rt on DHT init failure; nil-check before
+	// KeepAnnouncing/StartSubscribersConnector or they will panic.
 
 	b.KeepAnnouncing(ctx)
 
@@ -241,10 +244,13 @@ func (b *Bot) StartNews() {
 				}
 				if b.h.Network().Connectedness(p) == network.Connected {
 					Logf(tag, "peer %s connected, push news", contact.ID)
+					// todo: one goroutine per connected peer per minute with no
+					// concurrency limit and no ctx cancellation; add a semaphore
+					// and make the loop stop on ctx.Done().
 					go b.news.Fetch(contact.ID)
 				}
 			}
-			time.Sleep(time.Minute)
+			time.Sleep(time.Minute) // todo: not interruptible by ctx
 		}
 	}()
 }

@@ -30,6 +30,8 @@ func ConnectToPeer(h host.Host, addr string) string {
 	}
 
 	go func() {
+		// todo: context.Background is not tied to the node lifecycle; use the
+		// node ctx and log through the sse package instead of fmt.Printf.
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := h.Connect(ctx, *info); err != nil {

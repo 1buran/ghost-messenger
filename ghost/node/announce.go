@@ -136,6 +136,9 @@ func Announce(ctx context.Context, h host.Host) (kademlia *dht.IpfsDHT, rt *rout
 	kademlia, err = dht.New(ctx, h, dht.Mode(dht.ModeClient))
 	if err != nil {
 		sse.NotifyAboutError("✕ Create DHT failed: " + err.Error())
+		// todo: returning (nil, nil) means callers (node.Discovery.Start,
+		// bot.RunForever) get a nil routing discovery and will panic on
+		// util.Advertise/FindPeers. Return the error or make callers check.
 		return
 	}
 	sse.NotifyAboutTech("✓ Create DHT instance")

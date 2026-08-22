@@ -17,6 +17,8 @@ func (b *Bot) StartSubscribersConnector() {
 
 	go func() {
 		// note: do not use context timeout!
+		// todo: context.Background is never cancelled, so this goroutine leaks
+		// past bot shutdown; pass the bot ctx (or a derived ctx) here.
 		ctx := context.Background()
 		tag := "subscribers"
 		for {
@@ -50,6 +52,7 @@ func (b *Bot) StartSubscribersConnector() {
 }
 
 func (b *Bot) KeepAnnouncing(ctx context.Context) {
+	// todo: advertises only once; periodically re-advertise while the bot runs.
 	sdk.LogInit(fmt.Sprintf("Bot %q entered to rooms: %q", b.name,
 		[]string{node.GlobalRoom, b.room}))
 

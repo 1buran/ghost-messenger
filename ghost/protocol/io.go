@@ -24,6 +24,8 @@ func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender str
 	}
 	length := binary.BigEndian.Uint32(lengthBuf)
 
+	// todo: cap the message size before allocating (e.g. 8 MiB). A malicious
+	// peer can send length=0xffffffff and make([]byte, length) will OOM the node.
 	data := make([]byte, length)
 	if _, err := io.ReadFull(r, data); err != nil {
 		return nil, err
@@ -90,6 +92,8 @@ func Write(w io.Writer, msg *GhostMessage, priv crypto.PrivKey) (int, error) {
 	}
 
 	// write the message
+	// todo: check for short writes (nn < len(data) with err == nil) for
+	// correctness with custom writers.
 	nn, err := w.Write(data)
 	n += nn
 	return n, err

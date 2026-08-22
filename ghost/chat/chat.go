@@ -41,6 +41,9 @@ func (s Service) SendText(text string, to types.GhostID) (string, error) {
 }
 
 func (s Service) SendRawHTML(html string, to types.GhostID) (string, error) {
+	// todo: outgoing HTML is sent unsanitized (recipients sanitize it, but the
+	// local UI shows the raw html too); sanitize or clearly document the trust
+	// boundary for bot HTML.
 	safeText := strings.ReplaceAll(html, "\n", "")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_HTML, safeText)
 	sse.NotifyAboutSend(msg.GetId(), safeText, to, s.repo.Alias(to))

@@ -10,7 +10,10 @@ import (
 )
 
 var (
-	SSEMEssageBus = make(chan SSEMessage, 100)
+	SSEMEssageBus = make(chan SSEMessage, 100) // todo: blocking send into a shared channel is dangerous: once the buffer
+	// fills (no /events consumer, WebView closed) every NotifyAbout* blocks and
+	// freezes stream handlers and HTTP handlers. Use a non-blocking send with a
+	// drop policy, or a per-client subscription/broadcast model.
 )
 
 type SSEMessageType string
@@ -90,6 +93,8 @@ func NotifyAboutImage(from, bs64, title string, peer types.GhostID) {
 }
 
 func NotifyAboutSendImage(msgID, bs64, title string, to types.GhostID, alias string) {
+	// todo: this outgoing image uses RecvMsg instead of SendMsg, so the UI
+	// renders the sent image as an incoming message.
 	SSEMEssageBus <- SSEMessage{
 		Type: RecvMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias)}
 }

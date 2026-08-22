@@ -38,11 +38,15 @@ func NewDiscoveryService(h host.Host, repo Repository) *Discovery {
 
 func (d *Discovery) Start(ctx context.Context) {
 	_, d.routing = Announce(ctx, d.host)
+	// todo: Announce may return nil routing on DHT init failure; nil-check
+	// before starting the goroutines below (they would panic).
 	go d.KeepAnnouncing(ctx)
 	go d.findPeersForever(ctx)
 }
 
 func (d Discovery) KeepAnnouncing(ctx context.Context) {
+	// todo: despite the name this advertises only once; rooms should be
+	// re-advertised periodically (e.g. every 10-30 min) while the node runs.
 	rooms, err := d.repo.LoadRooms()
 	if err != nil {
 		sse.NotifyAboutError(fmt.Sprintf("✕ Announcing error: %s", err))
@@ -104,7 +108,7 @@ func (d Discovery) findPeersForever(ctx context.Context) {
 				continue
 			}
 		}
-		time.Sleep(time.Minute)
+		time.Sleep(time.Minute) // todo: sleep is not interruptible by ctx; use a timer/ticker in the select above
 	}
 }
 
@@ -112,6 +116,7 @@ func (d Discovery) ConnectedPeers() (peers, bots []types.PeerID) { // todo: chan
 	for _, peer := range d.host.Network().Peers() {
 		protocols, err := d.host.Peerstore().GetProtocols(peer)
 		if err != nil {
+			// todo: use sse.NotifyAboutError instead of fmt.Printf (project convention)
 			fmt.Printf("GHOST: GetProtocols error: %s", err.Error())
 		}
 		for _, proto := range protocols {
@@ -134,6 +139,8 @@ func isNotLoopback(addr multiaddr.Multiaddr) bool {
 func isNotUnreachable(networks []*net.IPNet) func(addrs multiaddr.Multiaddr) bool {
 	return func(addr multiaddr.Multiaddr) bool {
 		var ipStr string
+		// todo: parse via addr.ValueForProtocol(multiaddr.P_IP4) instead of
+		// fragile strings.Split over the string form.
 		parts := strings.Split(addr.String(), "/")
 		for i, p := range parts {
 			if p == "ip4" && i+1 < len(parts) {

@@ -36,7 +36,7 @@ func (r *RosterMonitor) Start(ctx context.Context, ignoreMyID types.GhostID) {
 			default:
 				r.update(ignoreMyID)
 			}
-			time.Sleep(15 * time.Second)
+			time.Sleep(15 * time.Second) // todo: not interruptible by ctx; use a timer/ticker in the select above
 		}
 	}()
 }

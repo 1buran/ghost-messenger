@@ -45,6 +45,8 @@ func (r Repo) Iter(prefix, tag, afterID []byte, fn IterFunc) error {
 		defer it.Close()
 
 		prefix = append(prefix, tag...) // news:html:topic:
+		// todo: append may mutate the caller's prefix slice (when cap allows);
+		// build a fresh slice instead.
 		after := ExtractTsFromEventID(afterID)
 		offset := make([]byte, 0, len(prefix)+len(after))
 		offset = append(offset, prefix...)
@@ -59,7 +61,7 @@ func (r Repo) Iter(prefix, tag, afterID []byte, fn IterFunc) error {
 				continue
 			}
 
-			val, _ := item.ValueCopy(nil)
+			val, _ := item.ValueCopy(nil) // todo: don't ignore the copy error; a failed copy sends nil data downstream
 			if !fn(id, val) {
 				break
 			}

@@ -10,6 +10,8 @@ import (
 
 func Send(im *chat.Service) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// todo: check r.Method (GET currently mutates state) and validate
+		// targetID: empty/unknown IDs still spawn a send attempt.
 		text := r.FormValue("msgText")
 		to := r.FormValue("targetID")
 		// not wait, the result will come back through SSE
@@ -32,6 +34,8 @@ func SendImage(im *chat.Service) http.HandlerFunc {
 		defer func() { _ = file.Close() }()
 
 		bytes, err := io.ReadAll(file)
+		// todo: io.ReadAll loads the whole image into memory with no size cap;
+		// use http.MaxBytesReader (e.g. 8 MiB) to prevent OOM from a huge upload.
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return

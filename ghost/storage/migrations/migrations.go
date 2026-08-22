@@ -21,6 +21,9 @@ func Run(store *storage.Storage, logInfo func(string), logError func(string)) {
 
 	for _, m := range all {
 		applied := fmt.Sprintf("migrations:%s:applied", m.id)
+		// todo: guard against store == nil (InitStore error) and don't ignore
+		// the error when saving the applied marker: a failed marker write makes
+		// the migration re-run on every start (must be idempotent then).
 		if data, err := dbutil.Load(store.Database(), applied); err == nil && string(data) == "1" {
 			logInfo("✓ Data migration " + m.id)
 			continue

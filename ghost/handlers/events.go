@@ -23,6 +23,9 @@ func Events(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case msg := <-sse.SSEMEssageBus:
+			// todo: this shared channel is consumed by every /events client, so
+			// with 2+ connected UIs each client receives only a random subset of
+			// messages. Move to a pub/sub broker with per-client queues.
 			// HTMX expects format "data: ..."
 			if _, err := w.Write(msg.Bytes()); err != nil {
 				return // connection is closed

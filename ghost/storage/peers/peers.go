@@ -43,6 +43,8 @@ func (r Repo) Alias(id types.GhostID) string {
 	if errors.Is(err, badger.ErrKeyNotFound) {
 		return internal + string(id)
 	}
+	// todo: a read error other than ErrKeyNotFound silently returns an empty
+	// alias; log/notify and decide whether to fall back to the internal name.
 	return string(alias)
 }
 
@@ -69,6 +71,8 @@ func (r Repo) Delete(id types.GhostID) error {
 
 func (r Repo) BotFlag(id types.GhostID) bool {
 	// todo: use cache
+	// todo: any error other than ErrKeyNotFound is treated as "is a bot";
+	// only return true when the key was actually read successfully.
 	if _, err := dbutil.Load(
 		r.db, r.KeyBot(id),
 	); errors.Is(err, badger.ErrKeyNotFound) {
@@ -98,6 +102,7 @@ func (r Repo) Load(fn LoadFunc) error {
 			id := types.GhostID(key[preln : len(key)-aliasln])
 			val, err := item.ValueCopy(nil)
 			if err != nil {
+				// todo: use sse.NotifyAboutError instead of fmt.Printf (project convention)
 				fmt.Printf("GHOST: skip corrupted peer key %s: %s\n", key, err)
 				continue
 			}

@@ -52,6 +52,8 @@ func Init(ctx context.Context, storagePath string) (id types.GhostID, priv crypt
 
 	h, err = node.NewHost(priv, true)
 	if err != nil {
+		// todo: close the already-opened store before returning, otherwise the
+		// caller gets a leaked BadgerDB handle on the error path.
 		return id, priv, h, roster, store, err
 	}
 	LogInit("Node started")

@@ -49,7 +49,7 @@ func (h *Handlers) Regex() *regexp.Regexp {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
-	return regexp.MustCompile(`^(` + strings.Join(slices.Sorted(maps.Keys(h.cmd)), "|") + `)`)
+	return regexp.MustCompile(`^(` + strings.Join(slices.Sorted(maps.Keys(h.cmd)), "|") + `)`) // todo: "/subscribe" matches "/subscriptions" too, so the shorter command wins; sort by length desc or add a word boundary
 }
 
 func (h *Handlers) Get(cmd string) Action {

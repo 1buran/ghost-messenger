@@ -12,6 +12,11 @@ import (
 const keyName = "ghost.key"
 
 func LoadOrCreateKey(store *storage.Storage) (priv crypto.PrivKey, err error) {
+	// todo: distinguish badger.ErrKeyNotFound from other read errors. A corrupted
+	// DB or a read failure currently falls through and silently generates a new
+	// identity, so the node loses its old peer ID (and contacts lose it too).
+	// todo: the private key is stored unencrypted in BadgerDB; consider
+	// encrypting it at rest (Android Keystore/encrypted storage).
 	if data, err := dbutil.Load(store.Database(), keyName); err == nil { // key already generated and saved
 		return crypto.UnmarshalPrivateKey(data)
 	}

@@ -25,6 +25,10 @@ func (e *EchoBot) Pong(msg *protocol.GhostMessage) {
 }
 
 func (e *EchoBot) TestHtml(msg *protocol.GhostMessage) {
+	// todo: SendHTML args are swapped: the first arg is the HTML content and
+	// the second is the recipient GhostID; here msg.GetSenderId() is sent as
+	// the HTML text and the HTML literal is used as the peer ID. Should be
+	// e.SendHTML(`<div ...>`, msg.SenderID()).
 	_, _ = e.SendHTML(msg.GetSenderId(),
 		`<div class="flex flex-col gap-2 border-l border-ghost-rust/50 pl-3 my-2">
   <div class="flex items-center gap-2 text-ghost-rust font-bold">
