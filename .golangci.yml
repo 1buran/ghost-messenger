@@ -5,13 +5,12 @@ formatters:
     - gci
   settings:
     gci:
+      custom-order: true
       sections:
         - standard
         - default
-        - blank
-        - localmodule
-        - blank
         - prefix(github.com)
+        - localmodule
 linters:
   default: standard
   enable:
