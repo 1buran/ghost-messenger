@@ -77,8 +77,12 @@ func Write(w io.Writer, msg *GhostMessage, priv crypto.PrivKey) (int, error) {
 		return 0, err
 	}
 
+	if uint64(len(data)) > uint64(^uint32(0)) {
+		return 0, fmt.Errorf("message too large: %d bytes", len(data))
+	}
+
 	lengthBuf := make([]byte, 4)
-	binary.BigEndian.PutUint32(lengthBuf, uint32(len(data)))
+	binary.BigEndian.PutUint32(lengthBuf, uint32(len(data))) //nolint:gosec // length is bounded by the check above
 
 	var n int
 	if n, err = w.Write(lengthBuf); err != nil {

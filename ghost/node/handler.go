@@ -60,7 +60,7 @@ func GhostMessageStreamHandler(
 		case protocol.GhostMessage_TEXT:
 			// note: incoming text is not safe, you always must do EscapeString
 			safeText := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
-			sse.NotifyAboutRecv(from, template.HTML(safeText), fromID)
+			sse.NotifyAboutRecv(from, template.HTML(safeText), fromID) //nolint:gosec // safeText is escaped with html.EscapeString
 			_ = im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_HTML:
 			sse.NotifyAboutRecvHTML(from, msg.GetText(), fromID) // sanitize inside notify

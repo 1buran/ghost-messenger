@@ -81,7 +81,7 @@ func NotifyAboutRecv(from string, text any, peer types.GhostID) {
 
 func NotifyAboutRecvHTML(from, text string, peer types.GhostID) {
 	SSEMEssageBus <- SSEMessage{
-		Type: RecvMsg, Text: htmlpart.MessageFrom(template.HTML(Sanitize(text)), peer, from)}
+		Type: RecvMsg, Text: htmlpart.MessageFrom(template.HTML(Sanitize(text)), peer, from)} //nolint:gosec // text is sanitized with bluemonday
 }
 
 func NotifyAboutImage(from, bs64, title string, peer types.GhostID) {

@@ -88,7 +88,7 @@ func (r *RosterMonitor) update(ignored types.GhostID) {
 			html = htmlpart.ContactUser(contact.ID, contact.Alias, online[contact.ID])
 		}
 
-		h.Write(html)
+		_, _ = h.Write(html)
 		buf.Write(html)
 	}
 

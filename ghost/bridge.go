@@ -149,7 +149,11 @@ func startListening(ctx context.Context, storagePath string) {
 
 	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))
 
-	go func() { _ = http.Serve(ln, mux) }()
+	server := &http.Server{
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	go func() { _ = server.Serve(ln) }()
 }
 
 // StartNode starts the node with a background context and returns the WebView port.

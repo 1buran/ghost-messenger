@@ -36,7 +36,7 @@ type Service struct {
 func (s Service) SendText(text string, to types.GhostID) (string, error) {
 	safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
-	sse.NotifyAboutSend(msg.GetId(), template.HTML(safeText), to, s.repo.Alias(to))
+	sse.NotifyAboutSend(msg.GetId(), template.HTML(safeText), to, s.repo.Alias(to)) //nolint:gosec // safeText is escaped with html.EscapeString
 	return msg.GetId(), s.Send(msg, to)
 }
 

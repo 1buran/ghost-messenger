@@ -7,7 +7,7 @@ import (
 )
 
 func GenerateID() string {
-	return fmt.Sprintf("%d-%04x", time.Now().UnixNano(), rand.Uint32()&0xFFFF)
+	return fmt.Sprintf("%d-%04x", time.Now().UnixNano(), rand.Uint32()&0xFFFF) //nolint:gosec // not security-sensitive: only adds uniqueness to event IDs
 }
 
 func ExtractTsFromEventID(id []byte) []byte {
