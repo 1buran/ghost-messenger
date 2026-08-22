@@ -78,6 +78,11 @@ npm run build
 - Clean architecture: domain rules stay independent of transport and
   storage; wire all dependencies in a composition root (`bridge.go`,
   `cmd/*/main.go`).
+- Actor models (`core.Model`): `Update` is a pure state transition and
+  must not do I/O; all side effects go through the returned
+  `core.Effect`. An effect returns a `core.Msg` only when someone reacts
+  to the result; use fire-and-forget (`nil`) otherwise. `Update` must
+  never call `core.Dispatcher.Send` synchronously.
 
 ## Coding Style & Naming Conventions
 
