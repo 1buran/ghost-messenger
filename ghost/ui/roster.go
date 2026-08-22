@@ -10,21 +10,26 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/htmlpart"
 	"github.com/1buran/ghost-messenger/ghost/node"
-	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
+
+// Notifier is the UI notification contract used by the roster monitor.
+type Notifier interface {
+	NotifyContactsUpdate(text []byte)
+}
 
 type RosterMonitor struct {
 	dis    *node.Discovery
 	roster *contacts.Service
+	notify Notifier
 
 	lastUpdate uint64 // hash of last update
 
 	apr bool // add new peer to roster
 }
 
-func NewRosterMonitor(d *node.Discovery, r *contacts.Service) *RosterMonitor {
-	return &RosterMonitor{dis: d, roster: r, apr: true}
+func NewRosterMonitor(d *node.Discovery, r *contacts.Service, notifier Notifier) *RosterMonitor {
+	return &RosterMonitor{dis: d, roster: r, notify: notifier, apr: true}
 }
 
 func (r *RosterMonitor) Start(ctx context.Context, ignoreMyID types.GhostID) {
@@ -97,7 +102,7 @@ func (r *RosterMonitor) update(ignored types.GhostID) {
 		if hash != r.lastUpdate {
 			res := make([]byte, buf.Len())
 			copy(res, buf.Bytes())
-			sse.NotifyAboutContactsUpdate(res)
+			r.notify.NotifyContactsUpdate(res)
 			r.lastUpdate = hash
 		}
 	}

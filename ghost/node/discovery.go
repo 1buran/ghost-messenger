@@ -15,7 +15,6 @@ import (
 	"github.com/multiformats/go-multiaddr"
 
 	"github.com/1buran/ghost-messenger/ghost/protocol"
-	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
@@ -30,14 +29,15 @@ type Discovery struct {
 	host    host.Host
 	routing *routing.RoutingDiscovery
 	repo    Repository
+	notify  Notifier
 }
 
-func NewDiscoveryService(h host.Host, repo Repository) *Discovery {
-	return &Discovery{host: h, repo: repo}
+func NewDiscoveryService(h host.Host, repo Repository, notifier Notifier) *Discovery {
+	return &Discovery{host: h, repo: repo, notify: notifier}
 }
 
 func (d *Discovery) Start(ctx context.Context) {
-	_, d.routing = Announce(ctx, d.host)
+	_, d.routing = Announce(ctx, d.host, d.notify)
 	// todo: Announce may return nil routing on DHT init failure; nil-check
 	// before starting the goroutines below (they would panic).
 	go d.KeepAnnouncing(ctx)
@@ -49,9 +49,9 @@ func (d Discovery) KeepAnnouncing(ctx context.Context) {
 	// re-advertised periodically (e.g. every 10-30 min) while the node runs.
 	rooms, err := d.repo.LoadRooms()
 	if err != nil {
-		sse.NotifyAboutError(fmt.Sprintf("✕ Announcing error: %s", err))
+		d.notify.NotifyError(fmt.Sprintf("✕ Announcing error: %s", err))
 	} else {
-		sse.NotifyAboutTech(fmt.Sprintf("⚞ Announcing rooms: %q", rooms))
+		d.notify.NotifyTech(fmt.Sprintf("⚞ Announcing rooms: %q", rooms))
 		for _, room := range rooms {
 			util.Advertise(ctx, d.routing, room)
 		}
@@ -59,7 +59,7 @@ func (d Discovery) KeepAnnouncing(ctx context.Context) {
 }
 
 func (d Discovery) findPeersForever(ctx context.Context) {
-	sse.NotifyAboutTech("⡽ ⟨SYSTEM⟩ SEARCHING_FOR_PEERS...")
+	d.notify.NotifyTech("⡽ ⟨SYSTEM⟩ SEARCHING_FOR_PEERS...")
 
 	findPeers := func(networks, networks6 []*net.IPNet) error {
 		peers, err := d.routing.FindPeers(ctx, GlobalRoom, discovery.Limit(100))
@@ -87,12 +87,12 @@ func (d Discovery) findPeersForever(ctx context.Context) {
 			alias := d.repo.AliasPeer(types.PeerID(p.ID.String()))
 			if len(p.Addrs) > 0 {
 				if err := d.host.Connect(ctx, p); err != nil {
-					sse.NotifyAboutError(fmt.Sprintf("✕ Connect to %s %q", alias, p.Addrs))
+					d.notify.NotifyError(fmt.Sprintf("✕ Connect to %s %q", alias, p.Addrs))
 				} else {
-					sse.NotifyAboutTech(fmt.Sprintf("✓ Connect to %s %q", alias, p.Addrs))
+					d.notify.NotifyTech(fmt.Sprintf("✓ Connect to %s %q", alias, p.Addrs))
 				}
 			} else {
-				sse.NotifyAboutTech(fmt.Sprintf("◯ Peer %s is offline", alias))
+				d.notify.NotifyTech(fmt.Sprintf("◯ Peer %s is offline", alias))
 			}
 		}
 		return nil
@@ -104,7 +104,7 @@ func (d Discovery) findPeersForever(ctx context.Context) {
 			return
 		default:
 			if err := findPeers(DeviceNetworks(ctx), DeviceNetworksIPv6(ctx)); err != nil {
-				sse.NotifyAboutError("✕ find peers error: " + err.Error())
+				d.notify.NotifyError("✕ find peers error: " + err.Error())
 				continue
 			}
 		}
@@ -116,7 +116,7 @@ func (d Discovery) ConnectedPeers() (peers, bots []types.PeerID) { // todo: chan
 	for _, peer := range d.host.Network().Peers() {
 		protocols, err := d.host.Peerstore().GetProtocols(peer)
 		if err != nil {
-			// todo: use sse.NotifyAboutError instead of fmt.Printf (project convention)
+			// todo: use d.notify.NotifyError instead of fmt.Printf (project convention)
 			fmt.Printf("GHOST: GetProtocols error: %s", err.Error())
 		}
 		for _, proto := range protocols {

@@ -69,7 +69,7 @@ func NewBot(ctx context.Context, name, storagePath string) *Bot {
 		panic(err)
 	}
 
-	b.im = chat.NewService(b.id, b.name, node.NewP2PChannel(b.h, privKey), b.roster, time.Minute)
+	b.im = chat.NewService(b.id, b.name, node.NewP2PChannel(b.h, privKey), b.roster, time.Minute, sse.NewBus())
 
 	// basic commands:
 	handlers := handlers.NewHandlers()
@@ -176,7 +176,7 @@ func (b *Bot) RunForever(ctx context.Context) {
 	b.h.SetStreamHandler(protocol.BotID, b.handleStream)
 	b.h.SetStreamHandler(protocol.StreamID, b.handleStream)
 
-	b.kdht, b.rt = node.Announce(ctx, b.h)
+	b.kdht, b.rt = node.Announce(ctx, b.h, sse.NewBus())
 	// todo: Announce may return nil rt on DHT init failure; nil-check before
 	// KeepAnnouncing/StartSubscribersConnector or they will panic.
 

@@ -16,8 +16,22 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/domain"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
-	"github.com/1buran/ghost-messenger/ghost/sse"
+	"github.com/1buran/ghost-messenger/ghost/types"
 )
+
+// MessageNotifier is the UI notification contract used by the stream handler.
+type MessageNotifier interface {
+	NotifyError(text string)
+	NotifyRecv(from string, text any, peer types.GhostID)
+	NotifyRecvHTML(from, text string, peer types.GhostID)
+	NotifyImage(from, bs64, title string, peer types.GhostID)
+	NotifyMeet(text string)
+	NotifySubscribe(text string)
+	NotifyUnsubscribe(text string)
+	NotifyAck(messageID string)
+	NotifySpec(bs64 []byte)
+	NotifyInfo(text string)
+}
 
 var Policy = bluemonday.StrictPolicy()
 
@@ -25,6 +39,7 @@ func GhostMessageStreamHandler(
 	roster *contacts.Service,
 	im chat.Service,
 	kv *cache.Cache[string, string], // todo: kv is unused here; either use it for dedup/seen message IDs or drop the parameter
+	notifier MessageNotifier,
 ) func(s network.Stream) {
 	return func(s network.Stream) {
 		defer func() { _ = s.Close() }()
@@ -33,15 +48,15 @@ func GhostMessageStreamHandler(
 		if err != nil {
 			if errors.Is(err, protocol.ErrVerificationFailed) ||
 				errors.Is(err, protocol.ErrSenderIDMismatch) {
-				sse.NotifyAboutError("❌ message is invalid or fake: " + err.Error())
+				notifier.NotifyError("❌ message is invalid or fake: " + err.Error())
 				return
 			}
-			sse.NotifyAboutError("read message from stream failed: " + err.Error())
+			notifier.NotifyError("read message from stream failed: " + err.Error())
 			return
 		}
 
 		if !domain.IsUUID(msg.GetId()) {
-			sse.NotifyAboutError(fmt.Sprintf(
+			notifier.NotifyError(fmt.Sprintf(
 				"🚫 Malformed packet from %s", s.Conn().RemotePeer()))
 			return
 		}
@@ -56,37 +71,37 @@ func GhostMessageStreamHandler(
 			if err := domain.ValidateAlias(msg.GetText()); err == nil {
 				name := strings.TrimSpace(Policy.Sanitize(msg.GetText()))
 				roster.SetAlias(fromID, name)
-				sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", from, name))
+				notifier.NotifyMeet(fmt.Sprintf("%s changed name to %s", from, name))
 			}
 		case protocol.GhostMessage_TEXT:
 			// note: incoming text is not safe, you always must do EscapeString
 			safeText := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
-			sse.NotifyAboutRecv(from, template.HTML(safeText), fromID) //nolint:gosec // safeText is escaped with html.EscapeString
+			notifier.NotifyRecv(from, template.HTML(safeText), fromID) //nolint:gosec // safeText is escaped with html.EscapeString
 			_ = im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_HTML:
-			sse.NotifyAboutRecvHTML(from, msg.GetText(), fromID) // sanitize inside notify
+			notifier.NotifyRecvHTML(from, msg.GetText(), fromID) // sanitize inside notify
 			_ = im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
 			// msg.Text contains image caption/title
-			sse.NotifyAboutImage(from, bs64, msg.GetText(), fromID)
+			notifier.NotifyImage(from, bs64, msg.GetText(), fromID)
 			_ = im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_SUBSCRIBE:
 			if domain.IsRoomName(msg.GetText()) {
 				roster.JoinRoom(msg.GetText())
 				_ = im.SendAck(msg.GetId(), fromID)
-				sse.NotifyAboutSubscribe("you are subscribed to " + msg.GetText())
+				notifier.NotifySubscribe("you are subscribed to " + msg.GetText())
 			}
 		case protocol.GhostMessage_UNSUBSCRIBE:
 			if domain.IsRoomName(msg.GetText()) {
 				roster.ExitRoom(msg.GetText())
 				roster.DeleteBotSpec(fromID)
 				_ = im.SendAck(msg.GetId(), fromID)
-				sse.NotifyAboutUnsubscribe("you are unsubscribed from " + msg.GetText())
+				notifier.NotifyUnsubscribe("you are unsubscribed from " + msg.GetText())
 			}
 		case protocol.GhostMessage_ACK:
 			if domain.IsUUID(msg.GetText()) {
-				sse.NotifyAboutAck(msg.GetText())
+				notifier.NotifyAck(msg.GetText())
 			}
 		case protocol.GhostMessage_SPEC:
 			if domain.IsBase64(msg.GetText()) {
@@ -102,8 +117,8 @@ func GhostMessageStreamHandler(
 					base64.StdEncoding.Encode(encoded, spec)
 					roster.UpdateBotSpec(fromID, encoded)
 
-					sse.NotifyAboutSpec(encoded)
-					sse.NotifyAboutInfo("received bot specification")
+					notifier.NotifySpec(encoded)
+					notifier.NotifyInfo("received bot specification")
 				}
 			}
 		}

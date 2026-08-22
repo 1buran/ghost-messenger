@@ -57,6 +57,28 @@ npm run build
 - `sdk/` — SDK for bots and the web client.
 - `types/` — domain types: `GhostID` (short internal ID) and `PeerID` (libp2p peer.ID).
 
+## Design Principles
+
+- KISS: prefer the simplest design that works; avoid frameworks and
+  avoid layered folder structures (`domain/app/infra`) added for their
+  own sake.
+- Decoupling: depend on narrow interfaces declared in the consumer
+  package, not on concrete types or on one shared fat interface.
+  `sse.Bus` is a transport implementation; services receive only the
+  methods they need (`chat.Notifier`, `node.Notifier`,
+  `node.MessageNotifier`, `ui.Notifier`, `handlers.InfoNotifier`).
+- SOLID, Go style:
+  - SRP: one package/type = one responsibility (domain rules in
+    `domain/`, transport in `sse/`, storage in `storage/`).
+  - OCP/LSP: extend through interfaces and composition; avoid type
+    switches over concrete types.
+  - ISP: keep interfaces small and consumer-side.
+  - DIP: services must not import infrastructure packages (libp2p,
+    BadgerDB, HTTP, SSE); inject dependencies via constructors.
+- Clean architecture: domain rules stay independent of transport and
+  storage; wire all dependencies in a composition root (`bridge.go`,
+  `cmd/*/main.go`).
+
 ## Coding Style & Naming Conventions
 
 - Go 1.26; format with `gofmt` and pass `golangci-lint` (config in `.golangci.yml`) before committing.
@@ -68,8 +90,8 @@ npm run build
 ## Conventions
 
 - Wrap errors with `fmt.Errorf("...: %w", err)`.
-- Log/notify the UI through the `sse` package (`NotifyAboutTech`,
-  `NotifyAboutError`), not directly to stdout.
+- Log/notify the UI through the injected notifier (e.g. `sse.Bus`
+  methods `NotifyTech`, `NotifyError`), not directly to stdout.
 - Do not mix up domain ID types: `types.GhostID` != `types.PeerID`.
 - Declare Android/Kotlin-exported functions in `bridge.go`.
 - Do not edit generated code (`*.pb.go`) by hand — change `message.proto` and

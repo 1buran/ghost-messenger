@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/protocol"
-	"github.com/1buran/ghost-messenger/ghost/sse"
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
@@ -24,10 +23,19 @@ type Repository interface {
 	Alias(id types.GhostID) string
 }
 
+// Notifier is the UI notification contract this service actually uses.
+type Notifier interface {
+	NotifySend(msgID string, text any, to types.GhostID, alias string)
+	NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string)
+	NotifyError(text string)
+	NotifyAlert(text string)
+}
+
 type Service struct {
 	channel Channel
 	timeout time.Duration
 	repo    Repository
+	notify  Notifier
 
 	from   string
 	fromID types.GhostID
@@ -36,7 +44,7 @@ type Service struct {
 func (s Service) SendText(text string, to types.GhostID) (string, error) {
 	safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
-	sse.NotifyAboutSend(msg.GetId(), template.HTML(safeText), to, s.repo.Alias(to)) //nolint:gosec // safeText is escaped with html.EscapeString
+	s.notify.NotifySend(msg.GetId(), template.HTML(safeText), to, s.repo.Alias(to)) //nolint:gosec // safeText is escaped with html.EscapeString
 	return msg.GetId(), s.Send(msg, to)
 }
 
@@ -46,7 +54,7 @@ func (s Service) SendRawHTML(html string, to types.GhostID) (string, error) {
 	// boundary for bot HTML.
 	safeText := strings.ReplaceAll(html, "\n", "")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_HTML, safeText)
-	sse.NotifyAboutSend(msg.GetId(), safeText, to, s.repo.Alias(to))
+	s.notify.NotifySend(msg.GetId(), safeText, to, s.repo.Alias(to))
 	return msg.GetId(), s.Send(msg, to)
 }
 
@@ -63,7 +71,7 @@ func (s Service) SendBotManifest(manifest string, to types.GhostID) {
 func (s Service) SendImage(data []byte, title string, to types.GhostID) {
 	msg := protocol.NewBlobMessage(s.fromID, protocol.GhostMessage_IMAGE, data, title)
 	bs64 := base64.StdEncoding.EncodeToString(data)
-	sse.NotifyAboutSendImage(msg.GetId(), bs64, title, to, s.repo.Alias(to))
+	s.notify.NotifySendImage(msg.GetId(), bs64, title, to, s.repo.Alias(to))
 	_ = s.Send(msg, to)
 }
 
@@ -89,16 +97,16 @@ func (s Service) Send(msg *protocol.GhostMessage, to types.GhostID) (err error) 
 
 	peer := s.repo.PeerID(to)
 	if err = s.channel.Send(ctx, msg, peer); err != nil {
-		sse.NotifyAboutError(err.Error())
+		s.notify.NotifyError(err.Error())
 		if alert := errors.Unwrap(err); alert != nil {
-			sse.NotifyAboutAlert(alert.Error())
+			s.notify.NotifyAlert(alert.Error())
 		} else {
-			sse.NotifyAboutAlert(err.Error())
+			s.notify.NotifyAlert(err.Error())
 		}
 	}
 	return
 }
 
-func NewService(id types.GhostID, alias string, channel Channel, repo Repository, timeout time.Duration) Service {
-	return Service{from: alias, fromID: id, channel: channel, repo: repo, timeout: timeout}
+func NewService(id types.GhostID, alias string, channel Channel, repo Repository, timeout time.Duration, notifier Notifier) Service {
+	return Service{from: alias, fromID: id, channel: channel, repo: repo, timeout: timeout, notify: notifier}
 }

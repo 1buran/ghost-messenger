@@ -9,12 +9,23 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
-var (
-	SSEMEssageBus = make(chan SSEMessage, 100) // todo: blocking send into a shared channel is dangerous: once the buffer
-	// fills (no /events consumer, WebView closed) every NotifyAbout* blocks and
-	// freezes stream handlers and HTTP handlers. Use a non-blocking send with a
-	// drop policy, or a per-client subscription/broadcast model.
-)
+// SSEMEssageBus is the shared event channel. // todo: replace the shared
+// channel with per-client subscriptions in the Bus so multiple /events
+// clients don't steal messages from each other, and make sends non-blocking
+// (currently a full buffer freezes stream handlers and HTTP handlers).
+var SSEMEssageBus = make(chan SSEMessage, 100)
+
+// Bus is the SSE implementation of the UI notification contracts declared by
+// consumer packages (chat.Notifier, node.Notifier, ui.Notifier, ...). It
+// currently forwards every event into the shared SSEMEssageBus channel.
+type Bus struct {
+	ch chan SSEMessage
+}
+
+// NewBus returns a Bus that publishes to the shared SSE channel.
+func NewBus() *Bus {
+	return &Bus{ch: SSEMEssageBus}
+}
 
 type SSEMessageType string
 
@@ -70,68 +81,68 @@ func (m SSEMessage) Bytes() []byte {
 	return res
 }
 
-func NotifyAboutError(text string) {
-	SSEMEssageBus <- SSEMessage{Type: ErroMsg, Text: htmlpart.MessageError(text)}
+func (b *Bus) NotifyError(text string) {
+	b.ch <- SSEMessage{Type: ErroMsg, Text: htmlpart.MessageError(text)}
 }
 
-func NotifyAboutTech(text string) {
-	SSEMEssageBus <- SSEMessage{Type: TechMsg, Text: htmlpart.MessageTech(text)}
+func (b *Bus) NotifyTech(text string) {
+	b.ch <- SSEMessage{Type: TechMsg, Text: htmlpart.MessageTech(text)}
 }
 
-func NotifyAboutRecv(from string, text any, peer types.GhostID) {
-	SSEMEssageBus <- SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(text, peer, from)}
+func (b *Bus) NotifyRecv(from string, text any, peer types.GhostID) {
+	b.ch <- SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(text, peer, from)}
 }
 
-func NotifyAboutRecvHTML(from, text string, peer types.GhostID) {
-	SSEMEssageBus <- SSEMessage{
+func (b *Bus) NotifyRecvHTML(from, text string, peer types.GhostID) {
+	b.ch <- SSEMessage{
 		Type: RecvMsg, Text: htmlpart.MessageFrom(template.HTML(Sanitize(text)), peer, from)} //nolint:gosec // text is sanitized with bluemonday
 }
 
-func NotifyAboutImage(from, bs64, title string, peer types.GhostID) {
-	SSEMEssageBus <- SSEMessage{
+func (b *Bus) NotifyImage(from, bs64, title string, peer types.GhostID) {
+	b.ch <- SSEMessage{
 		Type: RecvMsg, Text: htmlpart.MessageImageFrom(bs64, title, peer, from)}
 }
 
-func NotifyAboutSendImage(msgID, bs64, title string, to types.GhostID, alias string) {
+func (b *Bus) NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string) {
 	// todo: this outgoing image uses RecvMsg instead of SendMsg, so the UI
 	// renders the sent image as an incoming message.
-	SSEMEssageBus <- SSEMessage{
+	b.ch <- SSEMessage{
 		Type: RecvMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias)}
 }
 
-func NotifyAboutSend(msgID string, text any, to types.GhostID, alias string) {
-	SSEMEssageBus <- SSEMessage{
+func (b *Bus) NotifySend(msgID string, text any, to types.GhostID, alias string) {
+	b.ch <- SSEMessage{
 		Type: SendMsg, Text: htmlpart.MessageTo(msgID, text, to, alias)}
 }
 
-func NotifyAboutMeet(text string) {
-	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: htmlpart.MessageMeet(text)}
+func (b *Bus) NotifyMeet(text string) {
+	b.ch <- SSEMessage{Type: MeetMsg, Text: htmlpart.MessageMeet(text)}
 }
 
-func NotifyAboutSubscribe(text string) {
-	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: htmlpart.MessageSubscribe(text)}
+func (b *Bus) NotifySubscribe(text string) {
+	b.ch <- SSEMessage{Type: MeetMsg, Text: htmlpart.MessageSubscribe(text)}
 }
 
-func NotifyAboutUnsubscribe(text string) {
-	SSEMEssageBus <- SSEMessage{Type: MeetMsg, Text: htmlpart.MessageUnsubscribe(text)}
+func (b *Bus) NotifyUnsubscribe(text string) {
+	b.ch <- SSEMessage{Type: MeetMsg, Text: htmlpart.MessageUnsubscribe(text)}
 }
 
-func NotifyAboutContactsUpdate(text []byte) {
-	SSEMEssageBus <- SSEMessage{Type: RosterMsg, Text: text}
+func (b *Bus) NotifyContactsUpdate(text []byte) {
+	b.ch <- SSEMessage{Type: RosterMsg, Text: text}
 }
 
-func NotifyAboutAlert(text string) {
-	SSEMEssageBus <- SSEMessage{Type: AlrtMsg, Text: htmlpart.MessageAlert(text)}
+func (b *Bus) NotifyAlert(text string) {
+	b.ch <- SSEMessage{Type: AlrtMsg, Text: htmlpart.MessageAlert(text)}
 }
 
-func NotifyAboutInfo(text string) {
-	SSEMEssageBus <- SSEMessage{Type: InfoMsg, Text: htmlpart.MessageInfo(text)}
+func (b *Bus) NotifyInfo(text string) {
+	b.ch <- SSEMessage{Type: InfoMsg, Text: htmlpart.MessageInfo(text)}
 }
 
-func NotifyAboutAck(messageID string) {
-	SSEMEssageBus <- SSEMessage{Type: AcknMsg, Text: []byte(messageID)}
+func (b *Bus) NotifyAck(messageID string) {
+	b.ch <- SSEMessage{Type: AcknMsg, Text: []byte(messageID)}
 }
 
-func NotifyAboutSpec(bs64 []byte) {
-	SSEMEssageBus <- SSEMessage{Type: SpecMsg, Text: bs64}
+func (b *Bus) NotifySpec(bs64 []byte) {
+	b.ch <- SSEMessage{Type: SpecMsg, Text: bs64}
 }

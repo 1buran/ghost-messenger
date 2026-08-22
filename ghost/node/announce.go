@@ -11,9 +11,13 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
-
-	"github.com/1buran/ghost-messenger/ghost/sse"
 )
+
+// Notifier is the UI notification contract used by the DHT/discovery code.
+type Notifier interface {
+	NotifyError(text string)
+	NotifyTech(text string)
+}
 
 type state int32
 
@@ -28,17 +32,21 @@ type dhtConn struct {
 	kademlia        *dht.IpfsDHT
 	dial, bootstrap chan struct{}
 	status          atomic.Int32
+	notify          Notifier
 }
 
-func NewDHTConnector(kademlia *dht.IpfsDHT) *dhtConn {
+func NewDHTConnector(kademlia *dht.IpfsDHT, notifier Notifier) *dhtConn {
 	return &dhtConn{
 		kademlia:  kademlia,
 		dial:      make(chan struct{}),
 		bootstrap: make(chan struct{}),
+		notify:    notifier,
 	}
 }
 
-func (con *dhtConn) FireReady()     { sse.NotifyAboutTech("⢿ [READY] NETWORK_ESTABLISHED") }
+func (con *dhtConn) FireReady() {
+	con.notify.NotifyTech("⢿ [READY] NETWORK_ESTABLISHED")
+}
 func (con *dhtConn) FireDial()      { con.dial <- struct{}{} }
 func (con *dhtConn) FireBootstrap() { con.bootstrap <- struct{}{} }
 func (con *dhtConn) CheckConnectivity(ctx context.Context, interval time.Duration) {
@@ -75,7 +83,7 @@ func (con *dhtConn) WaitDial(ctx context.Context) {
 		for {
 			select {
 			case <-con.dial:
-				sse.NotifyAboutTech("⡻ Routing is empty, connect to bootstrap relays required")
+				con.notify.NotifyTech("⡻ Routing is empty, connect to bootstrap relays required")
 			case <-ctx.Done():
 				return
 			}
@@ -84,7 +92,7 @@ func (con *dhtConn) WaitDial(ctx context.Context) {
 			for _, addr := range dht.DefaultBootstrapPeers {
 				pi, err := peer.AddrInfoFromP2pAddr(addr)
 				if err != nil {
-					sse.NotifyAboutError("✕ peer.AddrInfoFromP2pAddr error: " + err.Error())
+					con.notify.NotifyError("✕ peer.AddrInfoFromP2pAddr error: " + err.Error())
 					continue
 				}
 
@@ -92,9 +100,9 @@ func (con *dhtConn) WaitDial(ctx context.Context) {
 				p := *pi
 				wg.Go(func() {
 					if err := con.kademlia.Host().Connect(ctx, p); err != nil {
-						sse.NotifyAboutError("✕ Dial to public DHT relay failed: " + err.Error())
+						con.notify.NotifyError("✕ Dial to public DHT relay failed: " + err.Error())
 					} else {
-						sse.NotifyAboutTech(fmt.Sprintf("✓ Dial to public DHT relay: %q", p.ID))
+						con.notify.NotifyTech(fmt.Sprintf("✓ Dial to public DHT relay: %q", p.ID))
 						con.FireBootstrap()
 					}
 				})
@@ -119,9 +127,9 @@ func (con *dhtConn) WaitBootstrap(ctx context.Context) {
 			case <-ticker.C:
 				if run {
 					if err := con.kademlia.Bootstrap(ctx); err != nil {
-						sse.NotifyAboutError("✕ Bootstrap error: " + err.Error())
+						con.notify.NotifyError("✕ Bootstrap error: " + err.Error())
 					} else {
-						sse.NotifyAboutTech("✓ Bootstrap DHT public relays")
+						con.notify.NotifyTech("✓ Bootstrap DHT public relays")
 					}
 					con.status.Store(int32(bootstapped))
 					run = false
@@ -131,21 +139,21 @@ func (con *dhtConn) WaitBootstrap(ctx context.Context) {
 	}()
 }
 
-func Announce(ctx context.Context, h host.Host) (kademlia *dht.IpfsDHT, rt *routing.RoutingDiscovery) {
+func Announce(ctx context.Context, h host.Host, notifier Notifier) (kademlia *dht.IpfsDHT, rt *routing.RoutingDiscovery) {
 	var err error
 	kademlia, err = dht.New(ctx, h, dht.Mode(dht.ModeClient))
 	if err != nil {
-		sse.NotifyAboutError("✕ Create DHT failed: " + err.Error())
+		notifier.NotifyError("✕ Create DHT failed: " + err.Error())
 		// todo: returning (nil, nil) means callers (node.Discovery.Start,
 		// bot.RunForever) get a nil routing discovery and will panic on
 		// util.Advertise/FindPeers. Return the error or make callers check.
 		return
 	}
-	sse.NotifyAboutTech("✓ Create DHT instance")
+	notifier.NotifyTech("✓ Create DHT instance")
 
 	rt = routing.NewRoutingDiscovery(kademlia)
 
-	dhtc := NewDHTConnector(kademlia)
+	dhtc := NewDHTConnector(kademlia, notifier)
 	dhtc.CheckConnectivity(ctx, time.Minute)
 	dhtc.WaitDial(ctx)
 	dhtc.WaitBootstrap(ctx)

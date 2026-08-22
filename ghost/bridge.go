@@ -65,41 +65,42 @@ func init() {
 	fixTimezone()
 }
 
-func logError(prefix string, err error) {
+func logError(bus *sse.Bus, prefix string, err error) {
 	// todo: use a real logger instead of fmt.Printf so the output is consistent
 	// with the rest of the app (AGENTS.md says to use the sse package).
 	fmt.Printf("GHOST: %s: %v\n", prefix, err)
-	sse.NotifyAboutError(fmt.Sprintf("✕ %s: %v", prefix, err))
+	bus.NotifyError(fmt.Sprintf("✕ %s: %v", prefix, err))
 }
 
 func startListening(ctx context.Context, storagePath string) {
-	sse.NotifyAboutTech("⡫ ⟨SYSTEM⟩ Boot...")
-	sse.NotifyAboutTech("⢷ Protocol " + protocol.StreamID)
-	sse.NotifyAboutTech("⡻ Version " + Version)
+	bus := sse.NewBus()
+	bus.NotifyTech("⡫ ⟨SYSTEM⟩ Boot...")
+	bus.NotifyTech("⢷ Protocol " + protocol.StreamID)
+	bus.NotifyTech("⡻ Version " + Version)
 
 	tz, _ := time.Now().Zone()
-	sse.NotifyAboutTech("⢤ Local timezone: " + tz)
+	bus.NotifyTech("⢤ Local timezone: " + tz)
 
 	store, err := storage.InitStore(ctx, storagePath)
 	nodeStore = store
 	if err != nil {
-		logError("init store failed", err)
+		logError(bus, "init store failed", err)
 		// todo: return here (or stop). store is nil on error and
 		// migrations.Run(store, ...) below will panic on store.Database().
 	}
 
-	migrations.Run(store, sse.NotifyAboutTech, sse.NotifyAboutError)
+	migrations.Run(store, bus.NotifyTech, bus.NotifyError)
 
 	priv, err := node.LoadOrCreateKey(store)
 	if err != nil {
-		logError("load or create key failed", err)
+		logError(bus, "load or create key failed", err)
 	} else {
-		sse.NotifyAboutTech("⡷ Key loaded")
+		bus.NotifyTech("⡷ Key loaded")
 	}
 
 	rid, err := peer.IDFromPrivateKey(priv)
 	if err != nil {
-		logError("get id from priv key failed", err)
+		logError(bus, "get id from priv key failed", err)
 	}
 
 	id := store.GhostID(types.PeerID(rid.String()))
@@ -108,34 +109,34 @@ func startListening(ctx context.Context, storagePath string) {
 	roster := contacts.NewService(store)
 	roster.JoinRoom(node.GlobalRoom)
 
-	sse.NotifyAboutTech("✓ DHT enabled")
+	bus.NotifyTech("✓ DHT enabled")
 
 	h, err := node.NewHost(priv, true)
 	if err != nil {
-		logError("create new host failed", err)
+		logError(bus, "create new host failed", err)
 		return
 	} else {
 		nodeHost = h
-		sse.NotifyAboutTech(
+		bus.NotifyTech(
 			fmt.Sprintf("⣟ Node started, use addresses: %q", h.Addrs()))
 	}
 
 	getP2PPort = func() int { return node.ExtractPort(h) }
 	connectToPeer = func(addr string) string { return node.ConnectToPeer(h, addr) }
 
-	dis := node.NewDiscoveryService(h, store)
+	dis := node.NewDiscoveryService(h, store, bus)
 	dis.Start(ctx)
 
 	alias := roster.Alias(id)
-	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute)
+	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute, bus)
 	ident := identity.NewService(roster, dis, messenger, id, alias)
 
-	mon := ui.NewRosterMonitor(dis, roster)
+	mon := ui.NewRosterMonitor(dis, roster, bus)
 	mon.Start(ctx, id)
 
 	kv := cache.NewCache[string, string]()
 	h.SetStreamHandler(protocol.StreamID,
-		node.GhostMessageStreamHandler(roster, messenger, kv))
+		node.GhostMessageStreamHandler(roster, messenger, kv, bus))
 
 	// Listening on random port:
 	var lc net.ListenConfig
@@ -152,7 +153,7 @@ func startListening(ctx context.Context, storagePath string) {
 	mux.HandleFunc("/ping", handlers.Ping)
 	mux.HandleFunc("/send", handlers.Send(&messenger))
 	mux.HandleFunc("/send-image", handlers.SendImage(&messenger))
-	mux.HandleFunc("/events", handlers.Events)
+	mux.HandleFunc("/events", handlers.Events(bus))
 	mux.HandleFunc("/set-alias", handlers.Alias(ident, domain.ValidateAlias))
 
 	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))

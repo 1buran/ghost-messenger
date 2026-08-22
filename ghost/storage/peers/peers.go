@@ -102,7 +102,7 @@ func (r Repo) Load(fn LoadFunc) error {
 			id := types.GhostID(key[preln : len(key)-aliasln])
 			val, err := item.ValueCopy(nil)
 			if err != nil {
-				// todo: use sse.NotifyAboutError instead of fmt.Printf (project convention)
+				// todo: log/notify through an injected notifier instead of fmt.Printf (project convention)
 				fmt.Printf("GHOST: skip corrupted peer key %s: %s\n", key, err)
 				continue
 			}
