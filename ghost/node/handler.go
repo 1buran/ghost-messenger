@@ -14,6 +14,7 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/cache"
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
+	"github.com/1buran/ghost-messenger/ghost/domain"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
 )
@@ -23,7 +24,7 @@ var Policy = bluemonday.StrictPolicy()
 func GhostMessageStreamHandler(
 	roster *contacts.Service,
 	im chat.Service,
-	kv *cache.Cache[string, string],
+	kv *cache.Cache[string, string], // todo: kv is unused here; either use it for dedup/seen message IDs or drop the parameter
 ) func(s network.Stream) {
 	return func(s network.Stream) {
 		defer func() { _ = s.Close() }()
@@ -39,7 +40,7 @@ func GhostMessageStreamHandler(
 			return
 		}
 
-		if !IsUUID(msg.GetId()) {
+		if !domain.IsUUID(msg.GetId()) {
 			sse.NotifyAboutError(fmt.Sprintf(
 				"🚫 Malformed packet from %s", s.Conn().RemotePeer()))
 			return
@@ -52,7 +53,7 @@ func GhostMessageStreamHandler(
 		// Process messages depending on their type:
 		switch msg.GetType() {
 		case protocol.GhostMessage_MEET:
-			if err := contacts.ValidateAlias(msg.GetText()); err == nil {
+			if err := domain.ValidateAlias(msg.GetText()); err == nil {
 				name := strings.TrimSpace(Policy.Sanitize(msg.GetText()))
 				roster.SetAlias(fromID, name)
 				sse.NotifyAboutMeet(fmt.Sprintf("%s changed name to %s", from, name))
@@ -71,31 +72,31 @@ func GhostMessageStreamHandler(
 			sse.NotifyAboutImage(from, bs64, msg.GetText(), fromID)
 			_ = im.SendAck(msg.GetId(), fromID)
 		case protocol.GhostMessage_SUBSCRIBE:
-			if IsRoomName(msg.GetText()) {
+			if domain.IsRoomName(msg.GetText()) {
 				roster.JoinRoom(msg.GetText())
 				_ = im.SendAck(msg.GetId(), fromID)
 				sse.NotifyAboutSubscribe("you are subscribed to " + msg.GetText())
 			}
 		case protocol.GhostMessage_UNSUBSCRIBE:
-			if IsRoomName(msg.GetText()) {
+			if domain.IsRoomName(msg.GetText()) {
 				roster.ExitRoom(msg.GetText())
 				roster.DeleteBotSpec(fromID)
 				_ = im.SendAck(msg.GetId(), fromID)
 				sse.NotifyAboutUnsubscribe("you are unsubscribed from " + msg.GetText())
 			}
 		case protocol.GhostMessage_ACK:
-			if IsUUID(msg.GetText()) {
+			if domain.IsUUID(msg.GetText()) {
 				sse.NotifyAboutAck(msg.GetText())
 			}
 		case protocol.GhostMessage_SPEC:
-			if IsBase64(msg.GetText()) {
+			if domain.IsBase64(msg.GetText()) {
 				decodedText, err := base64.StdEncoding.DecodeString(msg.GetText())
 				if err != nil {
 					return
 				}
 
 				spec := Policy.SanitizeBytes(decodedText)
-				if IsSpec(spec) {
+				if domain.IsSpec(spec) {
 					// encode back to base64, clean sanitized text:
 					encoded := make([]byte, base64.StdEncoding.EncodedLen(len(spec)))
 					base64.StdEncoding.Encode(encoded, spec)

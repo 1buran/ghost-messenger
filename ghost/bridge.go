@@ -18,6 +18,7 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/cache"
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
+	"github.com/1buran/ghost-messenger/ghost/domain"
 	"github.com/1buran/ghost-messenger/ghost/handlers"
 	"github.com/1buran/ghost-messenger/ghost/identity"
 	"github.com/1buran/ghost-messenger/ghost/node"
@@ -65,6 +66,8 @@ func init() {
 }
 
 func logError(prefix string, err error) {
+	// todo: use a real logger instead of fmt.Printf so the output is consistent
+	// with the rest of the app (AGENTS.md says to use the sse package).
 	fmt.Printf("GHOST: %s: %v\n", prefix, err)
 	sse.NotifyAboutError(fmt.Sprintf("✕ %s: %v", prefix, err))
 }
@@ -81,6 +84,8 @@ func startListening(ctx context.Context, storagePath string) {
 	nodeStore = store
 	if err != nil {
 		logError("init store failed", err)
+		// todo: return here (or stop). store is nil on error and
+		// migrations.Run(store, ...) below will panic on store.Database().
 	}
 
 	migrations.Run(store, sse.NotifyAboutTech, sse.NotifyAboutError)
@@ -148,13 +153,15 @@ func startListening(ctx context.Context, storagePath string) {
 	mux.HandleFunc("/send", handlers.Send(&messenger))
 	mux.HandleFunc("/send-image", handlers.SendImage(&messenger))
 	mux.HandleFunc("/events", handlers.Events)
-	mux.HandleFunc("/set-alias", handlers.Alias(ident, contacts.ValidateAlias))
+	mux.HandleFunc("/set-alias", handlers.Alias(ident, domain.ValidateAlias))
 
 	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))
 
 	server := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
+		// todo: set ReadTimeout, WriteTimeout and IdleTimeout too, and keep a
+		// reference to the server/ln so StopNode can Shutdown it gracefully.
 	}
 	go func() { _ = server.Serve(ln) }()
 }
@@ -171,6 +178,8 @@ func StartNodeWithContext(ctx context.Context, storagePath string) int {
 
 // StopNode stops the node and releases its resources.
 func StopNode() {
+	// todo: also shut down the local HTTP server/listener; currently Serve
+	// keeps running after StopNode and the port is never released.
 	if stopNode != nil {
 		stopNode()
 	}
@@ -185,6 +194,9 @@ func StopNode() {
 func startNode(ctx context.Context, storagePath string) int {
 	ctx, cancel := context.WithCancel(ctx)
 	stopNode = cancel
+	// todo: sync.Once means a failed or stopped node can never be restarted:
+	// after the first call startListening is never executed again, and
+	// servicePort may stay 0/-1. Consider a restartable start/stop state.
 	once.Do(func() { startListening(ctx, storagePath) })
 	return servicePort
 }

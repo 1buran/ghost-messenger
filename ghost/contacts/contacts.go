@@ -1,17 +1,13 @@
 package contacts
 
 import (
-	"errors"
 	"fmt"
 	"iter"
-	"strings"
 
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
-
-const internal = "ghost-" // note: used as placeholder, user cannot set similar
 
 type Repository interface {
 	// peers contract:
@@ -124,15 +120,4 @@ func (s *Service) LoadBotSpec(bot types.GhostID) (data []byte) {
 		return nil
 	}
 	return
-}
-
-func ValidateAlias(name string) error {
-	if len(name) < 5 {
-		return errors.New("alias must contains at least 5 characters")
-	}
-
-	if strings.HasPrefix(name, internal) {
-		return fmt.Errorf("alias started from %q is not allowed", internal)
-	}
-	return nil
 }
