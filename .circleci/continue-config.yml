@@ -33,8 +33,31 @@ jobs:
           name: Run golangci-lint
           command: cd ghost && golangci-lint run --config ../.golangci.yml --timeout=5m
 
+  test:
+    docker:
+      - image: cimg/go:1.26
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - go-mod-v5-{{ checksum "ghost/go.sum" }}
+      - run:
+          name: Install dependencies
+          command: cd ghost && go mod download
+      - save_cache:
+          key: go-mod-v5-{{ checksum "ghost/go.sum" }}
+          paths:
+            - "/home/circleci/go/pkg/mod"
+      - run:
+          name: Run go build
+          command: cd ghost && go build ./...
+      - run:
+          name: Run go test
+          command: cd ghost && go test ./...
+
 workflows:
   lint:
     when: << pipeline.parameters.run-lint >>
     jobs:
       - lint
+      - test

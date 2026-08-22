@@ -16,3 +16,4 @@ workflows:
             ghost/go\.mod run-lint true
             ghost/go\.sum run-lint true
             \.golangci\.yml run-lint true
+            \.circleci/.* run-lint true
