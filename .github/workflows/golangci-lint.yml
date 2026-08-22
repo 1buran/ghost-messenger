@@ -19,12 +19,14 @@ on:
 
 permissions:
   contents: read
-  checks: write
 
 jobs:
   lint:
     name: lint ghost module
     runs-on: self-hosted
+    env:
+      GOMAXPROCS: 1
+      GOMEMLIMIT: 650MiB
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -34,9 +36,11 @@ jobs:
         with:
           go-version-file: ghost/go.mod
 
+      - name: Install golangci-lint
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.12.2
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
       - name: Run golangci-lint
-        uses: golangci/golangci-lint-action@v7
-        with:
-          version: v2.12.2
-          working-directory: ghost
-          args: --config ../.golangci.yml --timeout=5m
+        working-directory: ghost
+        run: golangci-lint run --config ../.golangci.yml --timeout=15m --concurrency=1
