@@ -130,7 +130,8 @@ func startListening(ctx context.Context, storagePath string) {
 		node.GhostMessageStreamHandler(roster, messenger, kv))
 
 	// Listening on random port:
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		servicePort = -1
 		return

@@ -99,7 +99,7 @@ func (d Discovery) findPeersForever(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		default:
-			if err := findPeers(DeviceNetworks(), DeviceNetworksIPv6()); err != nil {
+			if err := findPeers(DeviceNetworks(ctx), DeviceNetworksIPv6(ctx)); err != nil {
 				sse.NotifyAboutError("✕ find peers error: " + err.Error())
 				continue
 			}

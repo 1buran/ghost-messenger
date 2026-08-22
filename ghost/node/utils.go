@@ -1,6 +1,7 @@
 package node
 
 import (
+	"context"
 	"fmt"
 	"net"
 
@@ -20,7 +21,7 @@ func ExtractPort(h host.Host) (port int) {
 	return
 }
 
-func DeviceNetworks() []*net.IPNet {
+func DeviceNetworks(ctx context.Context) []*net.IPNet {
 	probes := []string{
 		"8.8.8.8:80",         // Internet
 		"10.255.255.255:80",  // Class A
@@ -30,8 +31,9 @@ func DeviceNetworks() []*net.IPNet {
 
 	var networks []*net.IPNet
 	seen := make(map[string]bool)
+	var d net.Dialer
 	for _, host := range probes {
-		conn, err := net.Dial("udp", host)
+		conn, err := d.DialContext(ctx, "udp", host)
 		if err != nil {
 			continue // network is unreachable, skip it
 		}
@@ -57,15 +59,16 @@ func DeviceNetworks() []*net.IPNet {
 	return networks
 }
 
-func DeviceNetworksIPv6() []*net.IPNet {
+func DeviceNetworksIPv6(ctx context.Context) []*net.IPNet {
 	probes := []string{
 		"[2001:4860:4860::8888]:80", // Internet (global)
 		"[ff02::1]:80",              // All Nodes Multicast (local)
 	}
 
 	var networks []*net.IPNet
+	var d net.Dialer
 	for _, host := range probes {
-		conn, err := net.Dial("udp", host)
+		conn, err := d.DialContext(ctx, "udp", host)
 		if err != nil {
 			continue
 		}
