@@ -49,11 +49,8 @@ jobs:
           paths:
             - "/home/circleci/go/pkg/mod"
       - run:
-          name: Run go build
-          command: cd ghost && go build ./...
-      - run:
           name: Run go test
-          command: cd ghost && go test ./...
+          command: cd ghost && go test -v ./...
 
 workflows:
   lint:
