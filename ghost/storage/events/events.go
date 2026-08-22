@@ -46,7 +46,9 @@ func (r Repo) Iter(prefix, tag, afterID []byte, fn IterFunc) error {
 
 		prefix = append(prefix, tag...) // news:html:topic:
 		after := ExtractTsFromEventID(afterID)
-		offset := append(prefix, after...) // news:html:topic:1775828208523200981
+		offset := make([]byte, 0, len(prefix)+len(after))
+		offset = append(offset, prefix...)
+		offset = append(offset, after...) // news:html:topic:1775828208523200981
 		prefln := len(prefix)
 
 		for it.Seek(offset); it.ValidForPrefix(prefix); it.Next() {

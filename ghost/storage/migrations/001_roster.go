@@ -30,12 +30,15 @@ func MigrateRosterAliasesToSubkey(s *storage.Storage) (err error) {
 				if err != nil {
 					return err
 				}
-				newKey := append(key, []byte(":alias")...)
-				logger.Printf("convert %q -> %q", key, newKey)
+				oldKey := key
+				newKey := make([]byte, 0, len(key)+len(":alias"))
+				newKey = append(newKey, key...)
+				newKey = append(newKey, []byte(":alias")...)
+				logger.Printf("convert %q -> %q", oldKey, newKey)
 				if err := txn.Set(newKey, val); err != nil {
 					return err
 				}
-				if err := txn.Delete(key); err != nil {
+				if err := txn.Delete(oldKey); err != nil {
 					return err
 				}
 			}

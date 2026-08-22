@@ -48,7 +48,10 @@ func MigrateRosterUseInternalIDs(s *storage.Storage) (err error) {
 			}
 
 			var bot bool
-			k := append(prefix, append(peerID, botSuf...)...)
+			k := make([]byte, 0, len(prefix)+len(peerID)+len(botSuf))
+			k = append(k, prefix...)
+			k = append(k, peerID...)
+			k = append(k, botSuf...)
 			if _, err = txn.Get(k); err == nil {
 				bot = true
 			}

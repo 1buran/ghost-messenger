@@ -108,9 +108,9 @@ func (s *Service) Fetch(user types.GhostID) {
 	}
 
 	for _, topic := range topics {
-		tag := append(topic, []byte(":")...)
+		topic = append(topic, []byte(":")...)
 		stophtm := stopper(5) // do not spam users: end maximum 5 html messages in minute
-		_ = s.events.IterEvents(htmPrefix, tag, cursorPos, func(eventID []byte, data []byte) bool {
+		_ = s.events.IterEvents(htmPrefix, topic, cursorPos, func(eventID []byte, data []byte) bool {
 			log.Printf("iter events %s", eventID)
 			safeText := htmlpart.ForceOneLine(data)
 			msgID, err := s.sender.SendRawHTML(string(safeText), user)
@@ -125,7 +125,7 @@ func (s *Service) Fetch(user types.GhostID) {
 		})
 
 		stoptxt := stopper(5) // do not spam users: end maximum 5 text messages in minute
-		_ = s.events.IterEvents(txtPrefix, tag, cursorPos, func(eventID []byte, data []byte) bool {
+		_ = s.events.IterEvents(txtPrefix, topic, cursorPos, func(eventID []byte, data []byte) bool {
 			safeText := strings.ReplaceAll(string(data), "\n", "<br>")
 			msgID, err := s.sender.SendText(safeText, user)
 			if err != nil {
