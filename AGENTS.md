@@ -36,7 +36,7 @@ The root `.golangci.yml` applies to the module in `ghost/`.
 
 `gofmt` and `go vet` are covered by golangci-lint; run them directly only for spot checks.
 
-CI runs the same lint on pushes to `main` and on pull requests (`.github/workflows/golangci-lint.yml`).
+CI runs the same lint on pushes and pull requests via CircleCI (`.circleci/config.yml`).
 
 CSS/JS build:
 

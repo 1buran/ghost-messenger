@@ -1,0 +1,40 @@
+version: 2.1
+
+parameters:
+  run-lint:
+    type: boolean
+    default: false
+
+jobs:
+  lint:
+    docker:
+      - image: cimg/go:1.26
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - go-mod-v5-{{ checksum "ghost/go.sum" }}
+      - run:
+          name: Install dependencies
+          command: cd ghost && go mod download
+      - save_cache:
+          key: go-mod-v5-{{ checksum "ghost/go.sum" }}
+          paths:
+            - "/home/circleci/go/pkg/mod"
+      - run:
+          name: Install golangci-lint
+          command: |
+            curl -fL --retry 3 -o /tmp/golangci-lint.tar.gz \
+              https://github.com/golangci/golangci-lint/releases/download/v2.12.2/golangci-lint-2.12.2-linux-amd64.tar.gz
+            tar -xzf /tmp/golangci-lint.tar.gz -C /tmp
+            mkdir -p "$(go env GOPATH)/bin"
+            mv /tmp/golangci-lint-2.12.2-linux-amd64/golangci-lint "$(go env GOPATH)/bin/golangci-lint"
+      - run:
+          name: Run golangci-lint
+          command: cd ghost && golangci-lint run --config ../.golangci.yml --timeout=5m
+
+workflows:
+  lint:
+    when: << pipeline.parameters.run-lint >>
+    jobs:
+      - lint

@@ -1,0 +1,18 @@
+version: 2.1
+
+setup: true
+
+orbs:
+  path-filtering: circleci/path-filtering@3.0.0
+
+workflows:
+  setup:
+    jobs:
+      - path-filtering/filter:
+          base-revision: main
+          config-path: .circleci/continue-config.yml
+          mapping: |
+            ghost/.*\.go run-lint true
+            ghost/go\.mod run-lint true
+            ghost/go\.sum run-lint true
+            \.golangci\.yml run-lint true

@@ -1,3 +1,6 @@
+// Package ghost is the entry point of Ghost Messenger for Android and the web client.
+// It starts the libp2p node, storage, discovery, chat and UI services and exposes
+// the local HTTP endpoint used by the WebView.
 package ghost
 
 import (
