@@ -150,8 +150,10 @@ func startListening(ctx context.Context, storagePath string) {
 
 	rosterModel := ui.NewRosterModel(dis, roster, bus, id)
 	dispatch.RegisterConsumer(rosterModel)
+	rosterTimer := core.NewTimer(ui.RosterRefreshInterval, 15*time.Second)
+	dispatch.RegisterConsumer(rosterTimer)
 	go dispatch.Run(ctx)
-	dispatch.Send(ui.RosterMonitorWakeUp(core.NewTimer(15 * time.Second)))
+	dispatch.Send(rosterTimer)
 
 	ident := identity.NewService(roster, dis, messenger, id, alias)
 

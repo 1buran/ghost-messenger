@@ -2,27 +2,27 @@ package core
 
 import "time"
 
-// Timer is a reusable wake-up message: an Update handler receiving it can
-// return an effect that waits for the next tick and returns the same Timer
-// back to the loop. Register Timer itself as a model for a standalone
-// periodic trigger, or alias it into a dedicated message type so models can
-// tell different timers apart.
+// Timer is a periodic wake-up message. A Timer registered as a model reacts
+// only to Timer messages with the same Label, waits for the next tick, and
+// sends itself back to the loop. Other models filter by Label too.
 type Timer struct {
-	Tick <-chan time.Time
+	Label string
+	tick  <-chan time.Time
 }
 
-// NewTimer returns a Timer that ticks every interval.
-func NewTimer(interval time.Duration) Timer {
-	return Timer{Tick: time.Tick(interval)}
+// NewTimer returns a Timer with the given label that ticks every interval.
+func NewTimer(label string, interval time.Duration) Timer {
+	return Timer{Label: label, tick: time.Tick(interval)}
 }
 
-// Update implements Model for the standalone timer.
+// Update implements Model for the timer itself.
 func (t Timer) Update(msg Msg) Effect {
-	if _, ok := msg.(Timer); !ok {
+	m, ok := msg.(Timer)
+	if !ok || m.Label != t.Label {
 		return nil
 	}
 	return func() Msg {
-		<-t.Tick
+		<-t.tick
 		return t
 	}
 }

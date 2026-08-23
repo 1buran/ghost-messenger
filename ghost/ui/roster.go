@@ -17,12 +17,11 @@ type Notifier interface {
 	NotifyContactsUpdate(text []byte)
 }
 
-// RosterMonitorWakeUp asks RosterModel to refresh the roster and then wait
-// for the next timer tick.
-type RosterMonitorWakeUp core.Timer
+// RosterRefreshInterval is the core.Timer label that wakes RosterModel up.
+const RosterRefreshInterval = "every15s"
 
-// RosterModel refreshes the roster UI on RosterMonitorWakeUp messages. It
-// implements core.Model.
+// RosterModel refreshes the roster UI on its timer messages. It implements
+// core.Model.
 type RosterModel struct {
 	dis    *node.Discovery
 	roster *contacts.Service
@@ -39,14 +38,13 @@ func NewRosterModel(d *node.Discovery, r *contacts.Service, notifier Notifier, i
 
 // Update implements core.Model.
 func (m *RosterModel) Update(msg core.Msg) core.Effect {
-	w, ok := msg.(RosterMonitorWakeUp)
-	if !ok {
+	t, ok := msg.(core.Timer)
+	if !ok || t.Label != RosterRefreshInterval {
 		return nil
 	}
 	return func() core.Msg {
 		m.refresh()
-		<-w.Tick
-		return w
+		return nil
 	}
 }
 

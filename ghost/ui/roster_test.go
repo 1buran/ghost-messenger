@@ -7,15 +7,19 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/core"
 )
 
-func TestRosterModelRequiresWakeUp(t *testing.T) {
+func TestRosterModelReactsToItsTimer(t *testing.T) {
 	model := NewRosterModel(nil, nil, nil, "me")
 
-	if eff := model.Update("not a wake-up"); eff != nil {
-		t.Fatal("expected no effect for non-wake-up messages")
+	if eff := model.Update("not a timer"); eff != nil {
+		t.Fatal("expected no effect for non-timer messages")
 	}
 
-	wakeUp := RosterMonitorWakeUp(core.NewTimer(1 * time.Second))
-	if eff := model.Update(wakeUp); eff == nil {
-		t.Fatal("expected an effect for RosterMonitorWakeUp")
+	if eff := model.Update(core.NewTimer("other", time.Second)); eff != nil {
+		t.Fatal("expected no effect for timers with another label")
+	}
+
+	timer := core.NewTimer(RosterRefreshInterval, time.Second)
+	if eff := model.Update(timer); eff == nil {
+		t.Fatal("expected an effect for the roster timer")
 	}
 }
