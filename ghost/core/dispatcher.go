@@ -3,7 +3,10 @@
 // transport-agnostic and must not import infrastructure packages.
 package core
 
-import "context"
+import (
+	"context"
+	"log"
+)
 
 // Msg is an event delivered to every registered model.
 type Msg any
@@ -20,15 +23,16 @@ type Effect func() Msg
 // sequentially from the dispatcher loop for every incoming Msg.
 //
 // Update must be a pure state transition: mutate the model state only and
-// return an Effect for any I/O (network, storage, timers). It must never
-// call Dispatcher.Send synchronously, otherwise recursive event loops are
-// possible.
+// return an Effect for any I/O (network, storage, timers, rendering). It
+// must never call Dispatcher.Send synchronously, otherwise recursive event
+// loops are possible.
 type Model interface {
 	Update(msg Msg) Effect
 }
 
 // Dispatcher delivers every incoming message to all registered models in a
-// single loop. It does not know about views, subscribers, or rendering.
+// single loop over a single input channel. Effect results are sent back to
+// the same channel and processed in the next iterations.
 type Dispatcher struct {
 	msgs   chan Msg
 	models []Model
@@ -66,7 +70,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 				continue
 			}
 			for _, m := range d.models {
-				eff := m.Update(msg)
+				eff := d.updateModel(m, msg)
 				if eff == nil {
 					continue
 				}
@@ -78,4 +82,15 @@ func (d *Dispatcher) Run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// updateModel calls m.Update and recovers from model panics so a broken
+// model cannot stop the whole dispatcher loop.
+func (d *Dispatcher) updateModel(m Model, msg Msg) (eff Effect) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("core: model %T panic: %v", m, r)
+		}
+	}()
+	return m.Update(msg)
 }

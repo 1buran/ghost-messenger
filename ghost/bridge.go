@@ -18,6 +18,7 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/cache"
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
+	"github.com/1buran/ghost-messenger/ghost/core"
 	"github.com/1buran/ghost-messenger/ghost/domain"
 	"github.com/1buran/ghost-messenger/ghost/handlers"
 	"github.com/1buran/ghost-messenger/ghost/identity"
@@ -73,7 +74,11 @@ func logError(bus *sse.Bus, prefix string, err error) {
 }
 
 func startListening(ctx context.Context, storagePath string) {
-	bus := sse.NewBus()
+	dispatch := core.NewDispatcher()
+	dispatch.RegisterConsumer(&sse.SSEMessage{})
+	go dispatch.Run(ctx)
+	bus := sse.NewBus(dispatch)
+
 	bus.NotifyTech("⡫ ⟨SYSTEM⟩ Boot...")
 	bus.NotifyTech("⢷ Protocol " + protocol.StreamID)
 	bus.NotifyTech("⡻ Version " + Version)

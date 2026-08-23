@@ -17,6 +17,7 @@ import (
 
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
+	"github.com/1buran/ghost-messenger/ghost/core"
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sdk"
@@ -45,6 +46,7 @@ type Bot struct {
 	roster *contacts.Service
 	store  *storage.Storage
 	im     chat.Service
+	bus    *sse.Bus
 	rt     *routing.RoutingDiscovery
 	kdht   *dht.IpfsDHT
 
@@ -69,7 +71,12 @@ func NewBot(ctx context.Context, name, storagePath string) *Bot {
 		panic(err)
 	}
 
-	b.im = chat.NewService(b.id, b.name, node.NewP2PChannel(b.h, privKey), b.roster, time.Minute, sse.NewBus())
+	dispatch := core.NewDispatcher()
+	dispatch.RegisterConsumer(&sse.SSEMessage{})
+	go dispatch.Run(ctx)
+	b.bus = sse.NewBus(dispatch)
+
+	b.im = chat.NewService(b.id, b.name, node.NewP2PChannel(b.h, privKey), b.roster, time.Minute, b.bus)
 
 	// basic commands:
 	handlers := handlers.NewHandlers()
@@ -176,7 +183,7 @@ func (b *Bot) RunForever(ctx context.Context) {
 	b.h.SetStreamHandler(protocol.BotID, b.handleStream)
 	b.h.SetStreamHandler(protocol.StreamID, b.handleStream)
 
-	b.kdht, b.rt = node.Announce(ctx, b.h, sse.NewBus())
+	b.kdht, b.rt = node.Announce(ctx, b.h, b.bus)
 	// todo: Announce may return nil rt on DHT init failure; nil-check before
 	// KeepAnnouncing/StartSubscribersConnector or they will panic.
 

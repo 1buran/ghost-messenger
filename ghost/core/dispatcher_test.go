@@ -49,6 +49,16 @@ func (m *signalModel) Update(msg Msg) Effect {
 	return nil
 }
 
+// panickingModel panics on every testMsg.
+type panickingModel struct{}
+
+func (m *panickingModel) Update(msg Msg) Effect {
+	if _, ok := msg.(testMsg); ok {
+		panic("boom")
+	}
+	return nil
+}
+
 func TestDispatcherDeliversToAllModelsAndRunsEffects(t *testing.T) {
 	ctx := t.Context()
 
@@ -94,5 +104,25 @@ func TestDispatcherIgnoresNilMessages(t *testing.T) {
 		// nil was skipped without panic, testMsg was delivered
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for testMsg delivery")
+	}
+}
+
+func TestDispatcherRecoversFromModelPanic(t *testing.T) {
+	ctx := t.Context()
+
+	signal := &signalModel{done: make(chan struct{}, 1)}
+	d := NewDispatcher()
+	d.RegisterConsumer(&panickingModel{})
+	d.RegisterConsumer(signal)
+
+	go d.Run(ctx)
+
+	d.Send(testMsg{})
+
+	select {
+	case <-signal.done:
+		// the panicking model was recovered and the next model still ran
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for testMsg delivery after panic")
 	}
 }
