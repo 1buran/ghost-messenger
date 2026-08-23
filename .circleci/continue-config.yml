@@ -49,8 +49,17 @@ jobs:
           paths:
             - "/home/circleci/go/pkg/mod"
       - run:
-          name: Run go test
-          command: cd ghost && go test -v ./...
+          name: Run go test with coverage
+          command: cd ghost && go test -v -coverprofile=/tmp/coverage.out ./...
+      - run:
+          name: Show coverage summary
+          command: cd ghost && go tool cover -func=/tmp/coverage.out | tail -1
+      - run:
+          name: Build coverage report
+          command: cd ghost && go tool cover -html=/tmp/coverage.out -o /tmp/coverage.html
+      - store_artifacts:
+          path: /tmp/coverage.html
+          destination: coverage
 
 workflows:
   lint:
