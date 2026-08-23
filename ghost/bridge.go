@@ -15,13 +15,13 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 
-	"github.com/1buran/ghost-messenger/ghost/cache"
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/core"
 	"github.com/1buran/ghost-messenger/ghost/domain"
 	"github.com/1buran/ghost-messenger/ghost/handlers"
 	"github.com/1buran/ghost-messenger/ghost/identity"
+	"github.com/1buran/ghost-messenger/ghost/messages"
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sse"
@@ -76,7 +76,6 @@ func logError(bus *sse.Bus, prefix string, err error) {
 func startListening(ctx context.Context, storagePath string) {
 	dispatch := core.NewDispatcher()
 	dispatch.RegisterConsumer(&sse.SSEMessage{})
-	go dispatch.Run(ctx)
 	bus := sse.NewBus(dispatch)
 
 	bus.NotifyTech("⡫ ⟨SYSTEM⟩ Boot...")
@@ -134,14 +133,22 @@ func startListening(ctx context.Context, storagePath string) {
 
 	alias := roster.Alias(id)
 	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute, bus)
+
+	router, err := messages.NewRouter(roster, messenger, bus)
+	if err != nil {
+		logError(bus, "create message router failed", err)
+		return
+	}
+	dispatch.RegisterConsumer(router)
+	go dispatch.Run(ctx)
+
 	ident := identity.NewService(roster, dis, messenger, id, alias)
 
 	mon := ui.NewRosterMonitor(dis, roster, bus)
 	mon.Start(ctx, id)
 
-	kv := cache.NewCache[string, string]()
 	h.SetStreamHandler(protocol.StreamID,
-		node.GhostMessageStreamHandler(roster, messenger, kv, bus))
+		node.GhostMessageStreamHandler(roster, dispatch, bus))
 
 	// Listening on random port:
 	var lc net.ListenConfig
