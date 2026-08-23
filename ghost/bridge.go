@@ -147,12 +147,13 @@ func startListening(ctx context.Context, storagePath string) {
 		return
 	}
 	dispatch.RegisterConsumer(outbox)
+
+	rosterModel := ui.NewRosterModel(dis, roster, bus, id)
+	dispatch.RegisterConsumer(rosterModel)
 	go dispatch.Run(ctx)
+	dispatch.Send(ui.RosterMonitorWakeUp(core.NewTimer(15 * time.Second)))
 
 	ident := identity.NewService(roster, dis, messenger, id, alias)
-
-	mon := ui.NewRosterMonitor(dis, roster, bus)
-	mon.Start(ctx, id)
 
 	h.SetStreamHandler(protocol.StreamID,
 		node.GhostMessageStreamHandler(roster, dispatch, bus))
