@@ -140,6 +140,13 @@ func startListening(ctx context.Context, storagePath string) {
 		return
 	}
 	dispatch.RegisterConsumer(router)
+
+	outbox, err := messages.NewOutbox(messenger)
+	if err != nil {
+		logError(bus, "create message outbox failed", err)
+		return
+	}
+	dispatch.RegisterConsumer(outbox)
 	go dispatch.Run(ctx)
 
 	ident := identity.NewService(roster, dis, messenger, id, alias)
@@ -163,8 +170,8 @@ func startListening(ctx context.Context, storagePath string) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handlers.Root(id, alias))
 	mux.HandleFunc("/ping", handlers.Ping)
-	mux.HandleFunc("/send", handlers.Send(&messenger))
-	mux.HandleFunc("/send-image", handlers.SendImage(&messenger))
+	mux.HandleFunc("/send", handlers.Send(dispatch))
+	mux.HandleFunc("/send-image", handlers.SendImage(dispatch))
 	mux.HandleFunc("/events", handlers.Events(bus))
 	mux.HandleFunc("/set-alias", handlers.Alias(ident, domain.ValidateAlias))
 

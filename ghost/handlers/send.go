@@ -4,23 +4,27 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/1buran/ghost-messenger/ghost/chat"
+	"github.com/1buran/ghost-messenger/ghost/core"
+	"github.com/1buran/ghost-messenger/ghost/messages"
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
-func Send(im *chat.Service) func(http.ResponseWriter, *http.Request) {
+// Send forwards a text message into the dispatcher; the messages.Outbox
+// model performs the actual delivery.
+func Send(dispatch *core.Dispatcher) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// todo: check r.Method (GET currently mutates state) and validate
 		// targetID: empty/unknown IDs still spawn a send attempt.
 		text := r.FormValue("msgText")
 		to := r.FormValue("targetID")
-		// not wait, the result will come back through SSE
-		go func() { _, _ = im.SendText(text, types.GhostID(to)) }()
+		dispatch.Send(messages.OutgoingText{To: types.GhostID(to), Text: text})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
-func SendImage(im *chat.Service) http.HandlerFunc {
+// SendImage forwards an image message into the dispatcher; the
+// messages.Outbox model performs the actual delivery.
+func SendImage(dispatch *core.Dispatcher) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			return
@@ -43,8 +47,7 @@ func SendImage(im *chat.Service) http.HandlerFunc {
 		to := r.FormValue("targetID")
 		caption := r.FormValue("caption")
 
-		// not wait, the result will come back through SSE
-		go im.SendImage(bytes, caption, types.GhostID(to))
+		dispatch.Send(messages.OutgoingImage{To: types.GhostID(to), Data: bytes, Title: caption})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
