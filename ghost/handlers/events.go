@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"sync/atomic"
 
 	"github.com/1buran/ghost-messenger/ghost/sse"
 )
@@ -11,8 +12,19 @@ type InfoNotifier interface {
 	NotifyInfo(text string)
 }
 
+// eventsActive guards the /events endpoint: only one SSE client may be
+// connected at a time, because the UI state lives on the client and a
+// second window would receive only a random subset of the frames.
+var eventsActive atomic.Bool
+
 func Events(notifier InfoNotifier) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if !eventsActive.CompareAndSwap(false, true) {
+			http.Error(w, "events stream is already open", http.StatusConflict)
+			return
+		}
+		defer eventsActive.Store(false)
+
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")
@@ -29,9 +41,8 @@ func Events(notifier InfoNotifier) func(http.ResponseWriter, *http.Request) {
 		for {
 			select {
 			case msg := <-sse.SSEMEssageBus:
-				// todo: this shared channel is consumed by every /events client, so
-				// with 2+ connected UIs each client receives only a random subset of
-				// messages. Move to a pub/sub broker with per-client queues.
+				// the shared channel is intentional: the gate above allows
+				// only one /events client at a time.
 				// HTMX expects format "data: ..."
 				if _, err := w.Write(msg.Bytes()); err != nil {
 					return // connection is closed
