@@ -39,16 +39,17 @@ func Logf(tag, format string, data ...any) {
 }
 
 type Bot struct {
-	id     types.GhostID
-	name   string
-	room   string
-	h      host.Host
-	roster *contacts.Service
-	store  *storage.Storage
-	im     chat.Service
-	bus    *sse.Bus
-	rt     *routing.RoutingDiscovery
-	kdht   *dht.IpfsDHT
+	id       types.GhostID
+	name     string
+	room     string
+	h        host.Host
+	roster   *contacts.Service
+	store    *storage.Storage
+	im       chat.Service
+	bus      *sse.Bus
+	dispatch *core.Dispatcher
+	rt       *routing.RoutingDiscovery
+	kdht     *dht.IpfsDHT
 
 	known    *regexp.Regexp
 	handlers *handlers.Handlers
@@ -71,10 +72,11 @@ func NewBot(ctx context.Context, name, storagePath string) *Bot {
 		panic(err)
 	}
 
-	dispatch := core.NewDispatcher()
-	dispatch.RegisterConsumer(&sse.SSEMessage{})
-	go dispatch.Run(ctx)
-	b.bus = sse.NewBus(dispatch)
+	b.dispatch = core.NewDispatcher()
+	b.dispatch.RegisterConsumer(&sse.SSEMessage{})
+	b.dispatch.RegisterConsumer(sse.NewNoticeModel())
+	go b.dispatch.Run(ctx)
+	b.bus = sse.NewBus(b.dispatch)
 
 	b.im = chat.NewService(b.id, b.name, node.NewP2PChannel(b.h, privKey), b.roster, time.Minute, b.bus)
 
@@ -183,7 +185,7 @@ func (b *Bot) RunForever(ctx context.Context) {
 	b.h.SetStreamHandler(protocol.BotID, b.handleStream)
 	b.h.SetStreamHandler(protocol.StreamID, b.handleStream)
 
-	b.kdht, b.rt = node.Announce(ctx, b.h, b.bus)
+	b.kdht, b.rt = node.Announce(ctx, b.h, b.dispatch)
 	// todo: Announce may return nil rt on DHT init failure; nil-check before
 	// KeepAnnouncing/StartSubscribersConnector or they will panic.
 

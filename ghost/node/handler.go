@@ -14,12 +14,11 @@ import (
 
 // GhostMessageStreamHandler reads a message from the stream, validates the
 // transport envelope, and forwards the protocol message to the dispatcher.
-// Errors are reported through the notifier; message-type specific handling
+// Errors are sent as NoticeError messages; message-type specific handling
 // lives in the messages router.
 func GhostMessageStreamHandler(
 	roster *contacts.Service,
 	dispatch *core.Dispatcher,
-	notify Notifier,
 ) func(s network.Stream) {
 	return func(s network.Stream) {
 		defer func() { _ = s.Close() }()
@@ -28,16 +27,16 @@ func GhostMessageStreamHandler(
 		if err != nil {
 			if errors.Is(err, protocol.ErrVerificationFailed) ||
 				errors.Is(err, protocol.ErrSenderIDMismatch) {
-				notify.NotifyError("❌ message is invalid or fake: " + err.Error())
+				dispatch.Send(NoticeError{Text: "❌ message is invalid or fake: " + err.Error()})
 				return
 			}
-			notify.NotifyError("read message from stream failed: " + err.Error())
+			dispatch.Send(NoticeError{Text: "read message from stream failed: " + err.Error()})
 			return
 		}
 
 		if !domain.IsUUID(msg.GetId()) {
-			notify.NotifyError(fmt.Sprintf(
-				"🚫 Malformed packet from %s", s.Conn().RemotePeer()))
+			dispatch.Send(NoticeError{Text: fmt.Sprintf(
+				"🚫 Malformed packet from %s", s.Conn().RemotePeer())})
 			return
 		}
 

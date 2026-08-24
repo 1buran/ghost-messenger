@@ -76,6 +76,7 @@ func logError(bus *sse.Bus, prefix string, err error) {
 func startListening(ctx context.Context, storagePath string) {
 	dispatch := core.NewDispatcher()
 	dispatch.RegisterConsumer(&sse.SSEMessage{})
+	dispatch.RegisterConsumer(sse.NewNoticeModel())
 	bus := sse.NewBus(dispatch)
 
 	bus.NotifyTech("⡫ ⟨SYSTEM⟩ Boot...")
@@ -128,7 +129,7 @@ func startListening(ctx context.Context, storagePath string) {
 	getP2PPort = func() int { return node.ExtractPort(h) }
 	connectToPeer = func(addr string) string { return node.ConnectToPeer(h, addr) }
 
-	dis := node.NewDiscoveryService(h, store, bus)
+	dis := node.NewDiscoveryService(h, store, dispatch)
 	dis.Start(ctx)
 
 	alias := roster.Alias(id)
@@ -158,7 +159,7 @@ func startListening(ctx context.Context, storagePath string) {
 	ident := identity.NewService(roster, dis, messenger, id, alias)
 
 	h.SetStreamHandler(protocol.StreamID,
-		node.GhostMessageStreamHandler(roster, dispatch, bus))
+		node.GhostMessageStreamHandler(roster, dispatch))
 
 	// Listening on random port:
 	var lc net.ListenConfig

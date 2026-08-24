@@ -11,13 +11,9 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
-)
 
-// Notifier is the UI notification contract used by the DHT/discovery code.
-type Notifier interface {
-	NotifyError(text string)
-	NotifyTech(text string)
-}
+	"github.com/1buran/ghost-messenger/ghost/core"
+)
 
 type state int32
 
@@ -32,20 +28,20 @@ type dhtConn struct {
 	kademlia        *dht.IpfsDHT
 	dial, bootstrap chan struct{}
 	status          atomic.Int32
-	notify          Notifier
+	dispatch        *core.Dispatcher
 }
 
-func NewDHTConnector(kademlia *dht.IpfsDHT, notifier Notifier) *dhtConn {
+func NewDHTConnector(kademlia *dht.IpfsDHT, dispatch *core.Dispatcher) *dhtConn {
 	return &dhtConn{
 		kademlia:  kademlia,
 		dial:      make(chan struct{}),
 		bootstrap: make(chan struct{}),
-		notify:    notifier,
+		dispatch:  dispatch,
 	}
 }
 
 func (con *dhtConn) FireReady() {
-	con.notify.NotifyTech("⢿ [READY] NETWORK_ESTABLISHED")
+	con.dispatch.Send(NoticeTech{Text: "⢿ [READY] NETWORK_ESTABLISHED"})
 }
 func (con *dhtConn) FireDial()      { con.dial <- struct{}{} }
 func (con *dhtConn) FireBootstrap() { con.bootstrap <- struct{}{} }
@@ -83,7 +79,7 @@ func (con *dhtConn) WaitDial(ctx context.Context) {
 		for {
 			select {
 			case <-con.dial:
-				con.notify.NotifyTech("⡻ Routing is empty, connect to bootstrap relays required")
+				con.dispatch.Send(NoticeTech{Text: "⡻ Routing is empty, connect to bootstrap relays required"})
 			case <-ctx.Done():
 				return
 			}
@@ -92,7 +88,7 @@ func (con *dhtConn) WaitDial(ctx context.Context) {
 			for _, addr := range dht.DefaultBootstrapPeers {
 				pi, err := peer.AddrInfoFromP2pAddr(addr)
 				if err != nil {
-					con.notify.NotifyError("✕ peer.AddrInfoFromP2pAddr error: " + err.Error())
+					con.dispatch.Send(NoticeError{Text: "✕ peer.AddrInfoFromP2pAddr error: " + err.Error()})
 					continue
 				}
 
@@ -100,9 +96,9 @@ func (con *dhtConn) WaitDial(ctx context.Context) {
 				p := *pi
 				wg.Go(func() {
 					if err := con.kademlia.Host().Connect(ctx, p); err != nil {
-						con.notify.NotifyError("✕ Dial to public DHT relay failed: " + err.Error())
+						con.dispatch.Send(NoticeError{Text: "✕ Dial to public DHT relay failed: " + err.Error()})
 					} else {
-						con.notify.NotifyTech(fmt.Sprintf("✓ Dial to public DHT relay: %q", p.ID))
+						con.dispatch.Send(NoticeTech{Text: fmt.Sprintf("✓ Dial to public DHT relay: %q", p.ID)})
 						con.FireBootstrap()
 					}
 				})
@@ -127,9 +123,9 @@ func (con *dhtConn) WaitBootstrap(ctx context.Context) {
 			case <-ticker.C:
 				if run {
 					if err := con.kademlia.Bootstrap(ctx); err != nil {
-						con.notify.NotifyError("✕ Bootstrap error: " + err.Error())
+						con.dispatch.Send(NoticeError{Text: "✕ Bootstrap error: " + err.Error()})
 					} else {
-						con.notify.NotifyTech("✓ Bootstrap DHT public relays")
+						con.dispatch.Send(NoticeTech{Text: "✓ Bootstrap DHT public relays"})
 					}
 					con.status.Store(int32(bootstapped))
 					run = false
@@ -139,21 +135,21 @@ func (con *dhtConn) WaitBootstrap(ctx context.Context) {
 	}()
 }
 
-func Announce(ctx context.Context, h host.Host, notifier Notifier) (kademlia *dht.IpfsDHT, rt *routing.RoutingDiscovery) {
+func Announce(ctx context.Context, h host.Host, dispatch *core.Dispatcher) (kademlia *dht.IpfsDHT, rt *routing.RoutingDiscovery) {
 	var err error
 	kademlia, err = dht.New(ctx, h, dht.Mode(dht.ModeClient))
 	if err != nil {
-		notifier.NotifyError("✕ Create DHT failed: " + err.Error())
+		dispatch.Send(NoticeError{Text: "✕ Create DHT failed: " + err.Error()})
 		// todo: returning (nil, nil) means callers (node.Discovery.Start,
 		// bot.RunForever) get a nil routing discovery and will panic on
 		// util.Advertise/FindPeers. Return the error or make callers check.
 		return
 	}
-	notifier.NotifyTech("✓ Create DHT instance")
+	dispatch.Send(NoticeTech{Text: "✓ Create DHT instance"})
 
 	rt = routing.NewRoutingDiscovery(kademlia)
 
-	dhtc := NewDHTConnector(kademlia, notifier)
+	dhtc := NewDHTConnector(kademlia, dispatch)
 	dhtc.CheckConnectivity(ctx, time.Minute)
 	dhtc.WaitDial(ctx)
 	dhtc.WaitBootstrap(ctx)
