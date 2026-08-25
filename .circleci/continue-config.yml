@@ -64,7 +64,7 @@ jobs:
           name: Update coverage badge in README
           command: |
             set -euo pipefail
-            PCT=$(go tool cover -func=/tmp/coverage.out | tail -1 | awk '{printf "%.0f", $3}')
+            PCT=$(cd ghost && go tool cover -func=/tmp/coverage.out | tail -1 | awk '{printf "%.0f", $3}')
             if [ "$PCT" -ge 80 ]; then
               COLOR=brightgreen
             elif [ "$PCT" -ge 60 ]; then
