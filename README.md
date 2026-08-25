@@ -1,7 +1,7 @@
 # P2P Messenger
 
 [![CircleCI](https://dl.circleci.com/status-badge/img/gh/1buran/ghost-messenger/tree/main.svg?style=svg&circle-token=CCIPRJ_FSPgSxkkHkLhnnCEtxForZ_1e85a42fafd56984890c09f27dae2bbd5a914283)](https://dl.circleci.com/status-badge/redirect/gh/1buran/ghost-messenger/tree/main)
-[![Coverage](https://img.shields.io/badge/coverage-0%25-lightgrey)](https://app.circleci.com/pipelines/github/1buran/ghost-messenger?branch=main)
+[![Coverage](https://img.shields.io/badge/coverage-9%25-red)](https://app.circleci.com/pipelines/github/1buran/ghost-messenger?branch=main)
 
 # Build
 
