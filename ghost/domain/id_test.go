@@ -26,7 +26,7 @@ func TestIsUUID(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			if got := IsUUID(tt.s); got != tt.want {
-				t.Fatalf("IsUUID(%q) = %v, want %v", tt.s, got, tt.want)
+				t.Fatalf("❌ IsUUID(%q) = %v, want %v", tt.s, got, tt.want)
 			}
 		})
 	}
@@ -57,7 +57,7 @@ func TestIsPeerID(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			if got := IsPeerID(tt.s); got != tt.want {
-				t.Fatalf("IsPeerID(%q) = %v, want %v", tt.s, got, tt.want)
+				t.Fatalf("❌ IsPeerID(%q) = %v, want %v", tt.s, got, tt.want)
 			}
 		})
 	}

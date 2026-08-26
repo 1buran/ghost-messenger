@@ -1,0 +1,70 @@
+package cache
+
+import (
+	"sync"
+	"testing"
+)
+
+func TestCacheSetAndGet(t *testing.T) {
+	t.Parallel()
+
+	c := NewCache[string, int]()
+	c.Set("a", 1)
+	c.Set("b", 2)
+
+	got, ok := c.Get("a")
+	if !ok || got != 1 {
+		t.Fatalf("❌ Get(a) = %d, %v, want 1, true", got, ok)
+	}
+
+	got, ok = c.Get("b")
+	if !ok || got != 2 {
+		t.Fatalf("❌ Get(b) = %d, %v, want 2, true", got, ok)
+	}
+}
+
+func TestCacheGetMissingKey(t *testing.T) {
+	t.Parallel()
+
+	c := NewCache[string, int]()
+	if got, ok := c.Get("missing"); ok || got != 0 {
+		t.Fatalf("❌ Get(missing) = %d, %v, want 0, false", got, ok)
+	}
+}
+
+func TestCacheSetOverwrites(t *testing.T) {
+	t.Parallel()
+
+	c := NewCache[string, int]()
+	c.Set("a", 1)
+	c.Set("a", 2)
+
+	got, ok := c.Get("a")
+	if !ok || got != 2 {
+		t.Fatalf("❌ Get(a) = %d, %v, want 2, true", got, ok)
+	}
+}
+
+func TestCacheConcurrentAccess(t *testing.T) {
+	t.Parallel()
+
+	c := NewCache[int, int]()
+
+	var wg sync.WaitGroup
+	for i := range 16 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			for k := range 100 {
+				c.Set(k, i)
+				_, _ = c.Get(k)
+			}
+		}(i)
+	}
+	wg.Wait()
+
+	got, ok := c.Get(42)
+	if !ok || got < 0 || got > 15 {
+		t.Fatalf("❌ Get(42) = %d, %v, want a value written by one of the goroutines", got, ok)
+	}
+}

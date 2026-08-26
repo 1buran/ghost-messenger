@@ -22,7 +22,7 @@ func TestValidateAlias(t *testing.T) {
 			t.Parallel()
 			err := ValidateAlias(tt.alias)
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("ValidateAlias(%q) error = %v, wantErr %v", tt.alias, err, tt.wantErr)
+				t.Fatalf("❌ ValidateAlias(%q) error = %v, wantErr %v", tt.alias, err, tt.wantErr)
 			}
 		})
 	}

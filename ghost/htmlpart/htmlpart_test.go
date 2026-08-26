@@ -1,0 +1,100 @@
+package htmlpart
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func TestForceOneLine(t *testing.T) {
+	t.Parallel()
+
+	got := ForceOneLine([]byte("a\n  b   c  >  <  d"))
+	want := []byte("a b c >< d")
+	if !bytes.Equal(got, want) {
+		t.Fatalf("❌ ForceOneLine = %q, want %q", got, want)
+	}
+}
+
+func TestForceOneLineEmpty(t *testing.T) {
+	t.Parallel()
+
+	if got := ForceOneLine(nil); len(got) != 0 {
+		t.Fatalf("❌ ForceOneLine(nil) = %q, want empty", got)
+	}
+}
+
+func TestLoadParts(t *testing.T) {
+	t.Parallel()
+
+	parts, err := LoadParts()
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if parts == nil {
+		t.Fatal("❌ LoadParts returned a nil template")
+	}
+
+	for _, name := range []string{
+		"roster-bot.html", "roster-user.html", "msg-to.html", "msg-from.html",
+		"msg-sys.html", "msg-chat.html", "img-from.html", "img-to.html", "msg-log.html",
+	} {
+		if parts.Lookup(name) == nil {
+			t.Fatalf("❌ template %q was not loaded", name)
+		}
+	}
+}
+
+func TestContactTemplates(t *testing.T) {
+	t.Parallel()
+
+	if got := ContactBot("ghost-1", "Echo", []byte("spec"), true); !bytes.Contains(got, []byte("Echo")) {
+		t.Fatalf("❌ ContactBot = %s, want it to contain the alias", got)
+	}
+	if got := ContactUser("ghost-1", "Alice", false); !bytes.Contains(got, []byte("Alice")) {
+		t.Fatalf("❌ ContactUser = %s, want it to contain the alias", got)
+	}
+}
+
+func TestMessageTemplates(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		html []byte
+		want string
+	}{
+		{name: "message to", html: MessageTo("id-1", "hello", "ghost-1", "Alice"), want: "hello"},
+		{name: "message from", html: MessageFrom("hello", "ghost-1", "Alice"), want: "hello"},
+		{name: "message alert", html: MessageAlert("alert"), want: "alert"},
+		{name: "message info", html: MessageInfo("info"), want: "info"},
+		{name: "message meet", html: MessageMeet("meet"), want: "meet"},
+		{name: "message subscribe", html: MessageSubscribe("sub"), want: "sub"},
+		{name: "message unsubscribe", html: MessageUnsubscribe("unsub"), want: "unsub"},
+		{name: "message tech", html: MessageTech("tech"), want: "tech"},
+		{name: "message error", html: MessageError("error"), want: "error"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if !strings.Contains(string(tt.html), tt.want) {
+				t.Fatalf("❌ %s = %s, want it to contain %q", tt.name, tt.html, tt.want)
+			}
+		})
+	}
+}
+
+func TestMessageImageTemplates(t *testing.T) {
+	t.Parallel()
+
+	from := MessageImageFrom("AQID", "pic", "ghost-1", "Alice")
+	if !bytes.Contains(from, []byte("AQID")) || !bytes.Contains(from, []byte("Alice")) {
+		t.Fatalf("❌ MessageImageFrom = %s, want it to contain the image data and alias", from)
+	}
+
+	to := MessageImageTo("id-1", "AQID", "pic", "ghost-1", "Alice")
+	if !bytes.Contains(to, []byte("id-1")) || !bytes.Contains(to, []byte("pic")) {
+		t.Fatalf("❌ MessageImageTo = %s, want it to contain the id and caption", to)
+	}
+}

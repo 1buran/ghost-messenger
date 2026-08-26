@@ -1,0 +1,182 @@
+package peers
+
+import (
+	"testing"
+
+	"github.com/dgraph-io/badger/v4"
+
+	"github.com/1buran/ghost-messenger/ghost/types"
+)
+
+func newTestDB(t *testing.T) *badger.DB {
+	t.Helper()
+
+	db, err := badger.Open(badger.DefaultOptions("").WithInMemory(true).WithLogger(nil))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func TestEncryptPeerID(t *testing.T) {
+	t.Parallel()
+
+	id1 := EncryptPeerID("peer-1")
+	id2 := EncryptPeerID("peer-1")
+	other := EncryptPeerID("peer-2")
+
+	if id1 != id2 {
+		t.Fatalf("❌ EncryptPeerID is not deterministic: %q != %q", id1, id2)
+	}
+	if id1 == other {
+		t.Fatalf("❌ EncryptPeerID(peer-1) == EncryptPeerID(peer-2) == %q", id1)
+	}
+	if len(id1) != 11 {
+		t.Fatalf("❌ EncryptPeerID length = %d, want 11", len(id1))
+	}
+}
+
+func TestRepoKeys(t *testing.T) {
+	t.Parallel()
+
+	repo := New(newTestDB(t))
+
+	if got := repo.Key("ghost-1", ":alias"); got != "peer:ghost-1:alias" {
+		t.Fatalf("❌ Key = %q, want peer:ghost-1:alias", got)
+	}
+	if got := repo.KeyBot("ghost-1"); got != "peer:ghost-1:bot" {
+		t.Fatalf("❌ KeyBot = %q, want peer:ghost-1:bot", got)
+	}
+	if got := repo.KeyNode("ghost-1"); got != "peer:ghost-1:node" {
+		t.Fatalf("❌ KeyNode = %q, want peer:ghost-1:node", got)
+	}
+	if got := repo.KeyAlias("ghost-1"); got != "peer:ghost-1:alias" {
+		t.Fatalf("❌ KeyAlias = %q, want peer:ghost-1:alias", got)
+	}
+}
+
+func TestRepoSaveAndRead(t *testing.T) {
+	t.Parallel()
+
+	repo := New(newTestDB(t))
+
+	if err := repo.Save("peer-1", true); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	id := EncryptPeerID("peer-1")
+	if !repo.Exists(id) {
+		t.Fatal("❌ Exists = false, want true")
+	}
+	if got := repo.Alias(id); got != "ghost-"+string(id) {
+		t.Fatalf("❌ Alias = %q, want the internal placeholder", got)
+	}
+	if !repo.BotFlag(id) {
+		t.Fatal("❌ BotFlag = false, want true")
+	}
+	node, err := repo.Node(id)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if node != "peer-1" {
+		t.Fatalf("❌ Node = %q, want peer-1", node)
+	}
+	if got := repo.AliasPeer("peer-1"); got != "ghost-"+string(id) {
+		t.Fatalf("❌ AliasPeer = %q, want the internal placeholder", got)
+	}
+	if got := repo.AliasPeer(""); got != "" {
+		t.Fatalf("❌ AliasPeer(empty) = %q, want empty", got)
+	}
+}
+
+func TestRepoSetAliasAndDelete(t *testing.T) {
+	t.Parallel()
+
+	repo := New(newTestDB(t))
+
+	if err := repo.Save("peer-1", false); err != nil {
+		t.Fatal("❌", err)
+	}
+	id := EncryptPeerID("peer-1")
+
+	if err := repo.SetAlias(id, "Alice"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if got := repo.Alias(id); got != "Alice" {
+		t.Fatalf("❌ Alias = %q, want Alice", got)
+	}
+
+	if err := repo.Delete(id); err != nil {
+		t.Fatal("❌", err)
+	}
+	if repo.Exists(id) {
+		t.Fatal("❌ Exists = true after Delete, want false")
+	}
+	if got := repo.Alias(id); got != "ghost-"+string(id) {
+		t.Fatalf("❌ Alias after Delete = %q, want the internal placeholder", got)
+	}
+}
+
+func TestRepoDeleteEmptyIDIsNoop(t *testing.T) {
+	t.Parallel()
+
+	repo := New(newTestDB(t))
+
+	if err := repo.Delete(""); err != nil {
+		t.Fatalf("❌ Delete(empty) error = %v, want nil", err)
+	}
+}
+
+func TestRepoLoad(t *testing.T) {
+	t.Parallel()
+
+	repo := New(newTestDB(t))
+
+	if err := repo.Save("peer-1", true); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := repo.Save("peer-2", false); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	id1, id2 := EncryptPeerID("peer-1"), EncryptPeerID("peer-2")
+	if err := repo.SetAlias(id2, "Bob"); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	var got []struct {
+		id    types.GhostID
+		alias string
+		bot   bool
+	}
+	err := repo.Load(func(id types.GhostID, alias string, bot bool) bool {
+		got = append(got, struct {
+			id    types.GhostID
+			alias string
+			bot   bool
+		}{id, alias, bot})
+		return true
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	if len(got) != 2 {
+		t.Fatalf("❌ Load returned %d peers, want 2", len(got))
+	}
+	for _, p := range got {
+		switch p.id {
+		case id1:
+			if !p.bot || p.alias != "ghost-"+string(id1) {
+				t.Fatalf("❌ peer-1 = %+v, want bot=true and internal alias", p)
+			}
+		case id2:
+			if p.bot || p.alias != "Bob" {
+				t.Fatalf("❌ peer-2 = %+v, want bot=false and alias Bob", p)
+			}
+		default:
+			t.Fatalf("❌ unexpected peer ID %q", p.id)
+		}
+	}
+}

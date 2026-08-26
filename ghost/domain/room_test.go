@@ -25,7 +25,7 @@ func TestIsRoomName(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			if got := IsRoomName(tt.s); got != tt.want {
-				t.Fatalf("IsRoomName(%q) = %v, want %v", tt.s, got, tt.want)
+				t.Fatalf("❌ IsRoomName(%q) = %v, want %v", tt.s, got, tt.want)
 			}
 		})
 	}

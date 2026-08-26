@@ -60,6 +60,7 @@ func (m *panickingModel) Update(msg Msg) Effect {
 }
 
 func TestDispatcherDeliversToAllModelsAndRunsEffects(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 
 	counter := &countingModel{}
@@ -76,18 +77,19 @@ func TestDispatcherDeliversToAllModelsAndRunsEffects(t *testing.T) {
 	select {
 	case got := <-echo.done:
 		if got != "reply" {
-			t.Fatalf("effect result = %q, want %q", got, "reply")
+			t.Fatalf("❌ effect result = %q, want %q", got, "reply")
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for the effect result")
+		t.Fatal("❌ timed out waiting for the effect result")
 	}
 
 	if counter.count != 1 {
-		t.Fatalf("counter = %d, want 1", counter.count)
+		t.Fatalf("❌ counter = %d, want 1", counter.count)
 	}
 }
 
 func TestDispatcherIgnoresNilMessages(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 
 	signal := &signalModel{done: make(chan struct{}, 1)}
@@ -103,11 +105,12 @@ func TestDispatcherIgnoresNilMessages(t *testing.T) {
 	case <-signal.done:
 		// nil was skipped without panic, testMsg was delivered
 	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for testMsg delivery")
+		t.Fatal("❌ timed out waiting for testMsg delivery")
 	}
 }
 
 func TestDispatcherRecoversFromModelPanic(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 
 	signal := &signalModel{done: make(chan struct{}, 1)}
@@ -123,6 +126,6 @@ func TestDispatcherRecoversFromModelPanic(t *testing.T) {
 	case <-signal.done:
 		// the panicking model was recovered and the next model still ran
 	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for testMsg delivery after panic")
+		t.Fatal("❌ timed out waiting for testMsg delivery after panic")
 	}
 }

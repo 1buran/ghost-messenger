@@ -1,6 +1,7 @@
 package messages
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/1buran/ghost-messenger/ghost/types"
@@ -9,6 +10,7 @@ import (
 type fakeSender struct {
 	textTo    types.GhostID
 	text      string
+	textErr   error
 	imageTo   types.GhostID
 	imageData []byte
 	imageTtl  string
@@ -16,7 +18,7 @@ type fakeSender struct {
 
 func (f *fakeSender) SendText(text string, to types.GhostID) (string, error) {
 	f.text, f.textTo = text, to
-	return "msg-1", nil
+	return "msg-1", f.textErr
 }
 
 func (f *fakeSender) SendImage(data []byte, title string, to types.GhostID) {
@@ -24,45 +26,82 @@ func (f *fakeSender) SendImage(data []byte, title string, to types.GhostID) {
 }
 
 func TestOutboxSendsTextInEffect(t *testing.T) {
+	t.Parallel()
 	sender := &fakeSender{}
 	outbox, err := NewOutbox(sender)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("❌", err)
 	}
 
 	eff := outbox.Update(OutgoingText{To: "peer-1", Text: "hello"})
 	if eff == nil {
-		t.Fatal("expected an effect")
+		t.Fatal("❌ expected an effect")
 	}
 	eff()
 
 	if sender.text != "hello" || sender.textTo != "peer-1" {
-		t.Fatalf("SendText(%q, %q), want (hello, peer-1)", sender.text, sender.textTo)
+		t.Fatalf("❌ SendText(%q, %q), want (hello, peer-1)", sender.text, sender.textTo)
 	}
 }
 
 func TestOutboxSendsImageInEffect(t *testing.T) {
+	t.Parallel()
 	sender := &fakeSender{}
 	outbox, err := NewOutbox(sender)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("❌", err)
 	}
 
 	data := []byte{1, 2, 3}
 	eff := outbox.Update(OutgoingImage{To: "peer-1", Data: data, Title: "pic"})
 	if eff == nil {
-		t.Fatal("expected an effect")
+		t.Fatal("❌ expected an effect")
 	}
 	eff()
 
 	if sender.imageTo != "peer-1" || sender.imageTtl != "pic" || len(sender.imageData) != 3 {
-		t.Fatalf("SendImage(%q, %q, %v), want (peer-1, pic, 3 bytes)",
+		t.Fatalf("❌ SendImage(%q, %q, %v), want (peer-1, pic, 3 bytes)",
 			sender.imageTo, sender.imageTtl, sender.imageData)
 	}
 }
 
 func TestOutboxRejectsNilSender(t *testing.T) {
+	t.Parallel()
 	if _, err := NewOutbox(nil); err == nil {
-		t.Fatal("expected an error for nil sender")
+		t.Fatal("❌ expected an error for nil sender")
+	}
+}
+
+func TestOutboxIgnoresUnknownMessages(t *testing.T) {
+	t.Parallel()
+	sender := &fakeSender{}
+	outbox, err := NewOutbox(sender)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	if eff := outbox.Update("not an outgoing message"); eff != nil {
+		t.Fatal("❌ expected no effect for unknown message types")
+	}
+}
+
+func TestOutboxSwallowsSendError(t *testing.T) {
+	t.Parallel()
+	sender := &fakeSender{textErr: errors.New("boom")}
+	outbox, err := NewOutbox(sender)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := outbox.Update(OutgoingText{To: "peer-1", Text: "hello"})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	if result := eff(); result != nil {
+		t.Fatalf("❌ effect result = %v, want nil (fire-and-forget)", result)
+	}
+
+	if sender.text != "hello" || sender.textTo != "peer-1" {
+		t.Fatalf("❌ SendText(%q, %q), want (hello, peer-1)", sender.text, sender.textTo)
 	}
 }

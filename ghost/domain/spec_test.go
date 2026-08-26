@@ -24,7 +24,7 @@ func TestIsBase64(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			if got := IsBase64(tt.s); got != tt.want {
-				t.Fatalf("IsBase64(%q) = %v, want %v", tt.s, got, tt.want)
+				t.Fatalf("❌ IsBase64(%q) = %v, want %v", tt.s, got, tt.want)
 			}
 		})
 	}
@@ -50,7 +50,7 @@ func TestIsSpec(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			if got := IsSpec(tt.b); got != tt.want {
-				t.Fatalf("IsSpec(%q) = %v, want %v", tt.b, got, tt.want)
+				t.Fatalf("❌ IsSpec(%q) = %v, want %v", tt.b, got, tt.want)
 			}
 		})
 	}
