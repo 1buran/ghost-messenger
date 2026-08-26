@@ -16,7 +16,6 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
 
 	"github.com/1buran/ghost-messenger/ghost/chat"
-	"github.com/1buran/ghost-messenger/ghost/contacts"
 	"github.com/1buran/ghost-messenger/ghost/core"
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
@@ -26,7 +25,6 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/sdk/bot/pusher"
 	"github.com/1buran/ghost-messenger/ghost/sdk/bot/subscriptions"
 	"github.com/1buran/ghost-messenger/ghost/sse"
-	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
@@ -43,8 +41,8 @@ type Bot struct {
 	name     string
 	room     string
 	h        host.Host
-	roster   *contacts.Service
-	store    *storage.Storage
+	roster   sdk.Roster
+	store    sdk.Store
 	im       chat.Service
 	bus      *sse.Bus
 	dispatch *core.Dispatcher

@@ -3,15 +3,20 @@ package node
 import (
 	"crypto/rand"
 
+	"github.com/dgraph-io/badger/v4"
 	"github.com/libp2p/go-libp2p/core/crypto"
 
-	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
 )
 
 const keyName = "ghost.key"
 
-func LoadOrCreateKey(store *storage.Storage) (priv crypto.PrivKey, err error) {
+// keyStore is the only storage capability LoadOrCreateKey needs.
+type keyStore interface {
+	Database() *badger.DB
+}
+
+func LoadOrCreateKey(store keyStore) (priv crypto.PrivKey, err error) {
 	// todo: distinguish badger.ErrKeyNotFound from other read errors. A corrupted
 	// DB or a read failure currently falls through and silently generates a new
 	// identity, so the node loses its old peer ID (and contacts lose it too).
