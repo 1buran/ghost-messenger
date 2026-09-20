@@ -3,7 +3,7 @@ package sdk
 import (
 	"context"
 	"iter"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
@@ -46,12 +46,12 @@ var (
 	_ Roster = (*contacts.Service)(nil)
 )
 
-func LogInit(stage string) {
-	log.Printf("⟨GHOST/SDK⟩ ✓ %s\n", stage)
-}
+// component identifies the SDK package in structured logs.
+const component = "sdk"
 
-func LogMsg(msg string) {
-	log.Print("⟨GHOST/SDK⟩ ", msg)
+// logger returns the package logger bound to the current default slog handler.
+func logger() *slog.Logger {
+	return slog.Default().With("component", component)
 }
 
 func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKey, host.Host, Roster, Store, error) {
@@ -59,26 +59,28 @@ func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKe
 	if err != nil {
 		return "", nil, nil, nil, nil, err
 	}
-	LogInit("Storage initialized")
+	logger().Info("✓ storage initialized")
 
-	migrations.Run(st, LogMsg, LogMsg)
+	migrations.Run(st,
+		func(msg string) { logger().Info(msg) },
+		func(msg string) { logger().Error(msg) })
 
 	priv, err := node.LoadOrCreateKey(st)
 	if err != nil {
 		return "", nil, nil, nil, nil, err
 	}
-	LogInit("Key loaded")
+	logger().Info("✓ key loaded")
 
 	rid, err := peer.IDFromPrivateKey(priv)
 	if err != nil {
 		return "", nil, nil, nil, nil, err
 	}
-	LogInit("Peer ID extracted")
+	logger().Info("✓ peer id extracted")
 
 	id := st.GhostID(types.PeerID(rid.String()))
 	roster := contacts.NewService(st)
 
-	LogInit("Roster service initialized")
+	logger().Info("✓ roster service initialized")
 
 	h, err := node.NewHost(priv, true)
 	if err != nil {
@@ -86,7 +88,7 @@ func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKe
 		// caller gets a leaked BadgerDB handle on the error path.
 		return "", nil, nil, nil, nil, err
 	}
-	LogInit("Node started")
+	logger().Info("✓ node started")
 
 	return id, priv, h, roster, st, nil
 }

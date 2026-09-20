@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -59,7 +60,20 @@ func NewEchoBot(ctx context.Context) *EchoBot {
 	return echo
 }
 
+// setupLogger keeps the default slog handler, which writes plain log-style
+// lines to stderr ("2026/09/20 13:57:28 INFO ✓ node started component=sdk").
+// The GHOST_LOG_LEVEL environment variable controls the level ("debug"
+// enables trace logs).
+func setupLogger() {
+	var level slog.Level
+	// An empty or invalid value keeps the zero value (Info).
+	_ = level.UnmarshalText([]byte(os.Getenv("GHOST_LOG_LEVEL")))
+	slog.SetLogLoggerLevel(level)
+}
+
 func main() {
+	setupLogger()
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

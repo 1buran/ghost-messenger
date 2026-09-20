@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
@@ -28,10 +28,18 @@ type Service struct {
 
 func NewService(repo Repository) *Service { return &Service{repo: repo} }
 
+// component identifies the pusher package in structured logs.
+const component = "pusher"
+
+// logger returns the package logger bound to the current default slog handler.
+func logger() *slog.Logger {
+	return slog.Default().With("component", component)
+}
+
 func (s *Service) TrackPush(msgID, eventID string, user types.GhostID) error {
 	key := pushPrefix + msgID
 	val := eventID + ":" + string(user)
-	log.Printf("track push, key: %s, val: %q", key, val)
+	logger().Debug("track push", "key", key, "value", val)
 	return dbutil.SaveWithTTL(s.repo.Database(), key, []byte(val), 5*time.Minute)
 }
 
@@ -58,7 +66,7 @@ func (s *Service) AckProcessing(ackMessage string) {
 			return err
 		}
 
-		log.Printf("key found: %s", key)
+		logger().Debug("push key found", "key", string(key))
 
 		val, _ := item.ValueCopy(nil)
 		parts := bytes.Split(val, []byte(":"))
@@ -69,13 +77,13 @@ func (s *Service) AckProcessing(ackMessage string) {
 		eventID, peerID := parts[0], parts[1]
 		k := append([]byte(readPrefix), peerID...)
 
-		log.Printf("update read cursor position: set %s = %s", k, eventID)
+		logger().Debug("update read cursor", "key", string(k), "event_id", string(eventID))
 		if err := txn.Set(k, eventID); err != nil {
 			return err
 		}
-		log.Printf("delete key: %s", key)
+		logger().Debug("delete push key", "key", string(key))
 		return txn.Delete(key)
 	}); err != nil {
-		log.Printf("error: %v", err)
+		logger().Error("✕ failed to process ack", "error", err)
 	}
 }
