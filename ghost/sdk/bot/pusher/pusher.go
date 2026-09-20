@@ -31,15 +31,14 @@ func NewService(repo Repository) *Service { return &Service{repo: repo} }
 // component identifies the pusher package in structured logs.
 const component = "pusher"
 
-// logger returns the package logger bound to the current default slog handler.
-func logger() *slog.Logger {
-	return slog.Default().With("component", component)
-}
+// logger is the package logger, scoped with the component attribute. It is
+// built once instead of on every call, which would clone the handler each time.
+var logger = slog.Default().With("component", component)
 
 func (s *Service) TrackPush(msgID, eventID string, user types.GhostID) error {
 	key := pushPrefix + msgID
 	val := eventID + ":" + string(user)
-	logger().Debug("track push", "key", key, "value", val)
+	logger.Debug("track push", "key", key, "value", val)
 	return dbutil.SaveWithTTL(s.repo.Database(), key, []byte(val), 5*time.Minute)
 }
 
@@ -66,7 +65,7 @@ func (s *Service) AckProcessing(ackMessage string) {
 			return err
 		}
 
-		logger().Debug("push key found", "key", string(key))
+		logger.Debug("push key found", "key", string(key))
 
 		val, _ := item.ValueCopy(nil)
 		parts := bytes.Split(val, []byte(":"))
@@ -77,13 +76,13 @@ func (s *Service) AckProcessing(ackMessage string) {
 		eventID, peerID := parts[0], parts[1]
 		k := append([]byte(readPrefix), peerID...)
 
-		logger().Debug("update read cursor", "key", string(k), "event_id", string(eventID))
+		logger.Debug("update read cursor", "key", string(k), "event_id", string(eventID))
 		if err := txn.Set(k, eventID); err != nil {
 			return err
 		}
-		logger().Debug("delete push key", "key", string(key))
+		logger.Debug("delete push key", "key", string(key))
 		return txn.Delete(key)
 	}); err != nil {
-		logger().Error("✕ failed to process ack", "error", err)
+		logger.Error("✕ failed to process ack", "error", err)
 	}
 }

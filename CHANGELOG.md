@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Each package builds its scoped logger once instead of cloning the `slog`
+  handler on every log call (`sdk`, `bot`, `news`, `pusher`, `core`).
+
 ## [v0.1.0] - 2026-09-20
 
 ### Backward Incompatible Changes

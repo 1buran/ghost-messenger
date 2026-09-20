@@ -59,10 +59,9 @@ func NewService(
 // component identifies the news package in structured logs.
 const component = "news"
 
-// logger returns the package logger bound to the current default slog handler.
-func logger() *slog.Logger {
-	return slog.Default().With("component", component)
-}
+// logger is the package logger, scoped with the component attribute. It is
+// built once instead of on every call, which would clone the handler each time.
+var logger = slog.Default().With("component", component)
 
 func (s *Service) Prefix(html bool) string {
 	if html {
@@ -85,17 +84,17 @@ func (s *Service) PublishWithTTL(topic string, content []byte, html bool, ttl ti
 
 // Fetch delivers the user's unread news to them.
 func (s *Service) Fetch(user types.GhostID) {
-	logger().Debug("fetching news", "user", user)
+	logger.Debug("fetching news", "user", user)
 
 	cursorPos, err := s.pusher.LastRead(user)
 	if err != nil {
-		logger().Warn("✕ failed to load read cursor", "user", user, "error", err)
+		logger.Warn("✕ failed to load read cursor", "user", user, "error", err)
 	}
-	logger().Debug("read cursor loaded", "user", user, "cursor", string(cursorPos))
+	logger.Debug("read cursor loaded", "user", user, "cursor", string(cursorPos))
 
 	topics, err := s.subs.Subscriptions(user)
 	if err != nil {
-		logger().Error("✕ failed to get user subscriptions", "user", user, "error", err)
+		logger.Error("✕ failed to get user subscriptions", "user", user, "error", err)
 	}
 
 	htmPrefix := []byte(htmlPrefix)
@@ -113,15 +112,15 @@ func (s *Service) Fetch(user types.GhostID) {
 		topic = append(topic, []byte(":")...)
 		stophtm := stopper(5) // do not spam users: end maximum 5 html messages in minute
 		_ = s.events.IterEvents(htmPrefix, topic, cursorPos, func(eventID []byte, data []byte) bool {
-			logger().Debug("iterating event", "event_id", string(eventID))
+			logger.Debug("iterating event", "event_id", string(eventID))
 			safeText := htmlpart.ForceOneLine(data)
 			msgID, err := s.sender.SendRawHTML(string(safeText), user)
 			if err != nil {
-				logger().Error("✕ failed to send news", "user", user, "error", err)
+				logger.Error("✕ failed to send news", "user", user, "error", err)
 				return false
 			}
 			if err := s.pusher.TrackPush(msgID, string(eventID), user); err != nil {
-				logger().Error("✕ failed to track push", "user", user, "error", err)
+				logger.Error("✕ failed to track push", "user", user, "error", err)
 			}
 			return stophtm()
 		})
@@ -131,11 +130,11 @@ func (s *Service) Fetch(user types.GhostID) {
 			safeText := strings.ReplaceAll(string(data), "\n", "<br>")
 			msgID, err := s.sender.SendText(safeText, user)
 			if err != nil {
-				logger().Error("✕ failed to send news", "user", user, "error", err)
+				logger.Error("✕ failed to send news", "user", user, "error", err)
 				return false
 			}
 			if err := s.pusher.TrackPush(msgID, string(eventID), user); err != nil {
-				logger().Error("✕ failed to track push", "user", user, "error", err)
+				logger.Error("✕ failed to track push", "user", user, "error", err)
 			}
 			return stoptxt()
 		})

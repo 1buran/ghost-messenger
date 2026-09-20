@@ -12,10 +12,9 @@ import (
 // component identifies the core package in structured logs.
 const component = "core"
 
-// logger returns the package logger bound to the current default slog handler.
-func logger() *slog.Logger {
-	return slog.Default().With("component", component)
-}
+// logger is the package logger, scoped with the component attribute. It is
+// built once instead of on every call, which would clone the handler each time.
+var logger = slog.Default().With("component", component)
 
 // Msg is an event delivered to every registered model.
 type Msg any
@@ -98,7 +97,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 func (d *Dispatcher) updateModel(m Model, msg Msg) (eff Effect) {
 	defer func() {
 		if r := recover(); r != nil {
-			logger().Error("model panic", "model", fmt.Sprintf("%T", m), "panic", r)
+			logger.Error("model panic", "model", fmt.Sprintf("%T", m), "panic", r)
 		}
 	}()
 	return m.Update(msg)

@@ -34,10 +34,9 @@ const (
 // component identifies the bot package in structured logs.
 const component = "bot"
 
-// logger returns the package logger bound to the current default slog handler.
-func logger() *slog.Logger {
-	return slog.Default().With("component", component)
-}
+// logger is the package logger, scoped with the component attribute. It is
+// built once instead of on every call, which would clone the handler each time.
+var logger = slog.Default().With("component", component)
 
 type Bot struct {
 	id       types.GhostID
@@ -116,13 +115,13 @@ func (b *Bot) SetReply(typ protocol.GhostMessage_Type, action handlers.Action) {
 }
 
 func (b *Bot) OnMessage(msg *protocol.GhostMessage) {
-	logger().Debug("unhandled message", "message", msg)
+	logger.Debug("unhandled message", "message", msg)
 }
 
 func (b *Bot) listenSSEBus() {
 	go func() {
 		for msg := range sse.SSEMEssageBus {
-			logger().Debug("sse message", "message", string(msg.Bytes()))
+			logger.Debug("sse message", "message", string(msg.Bytes()))
 		}
 	}()
 }
@@ -144,7 +143,7 @@ func (b *Bot) handleStream(s network.Stream) {
 	peerID := s.Conn().RemotePeer()
 	msg, err := protocol.Read(s, peerID, b.roster.PeerAddressMatch)
 	if err != nil {
-		logger().Error("✕ failed to read message from stream", "error", err)
+		logger.Error("✕ failed to read message from stream", "error", err)
 		return
 	}
 
@@ -200,7 +199,7 @@ func (b *Bot) RunForever(ctx context.Context) {
 	}
 
 	<-ctx.Done()
-	logger().Info("context done, stopping")
+	logger.Info("context done, stopping")
 	_ = b.h.Close()
 	_ = b.store.Close()
 }
@@ -210,7 +209,7 @@ func (b *Bot) RunForever(ctx context.Context) {
 // the progress of read news.
 func (b *Bot) OnAck(msg *protocol.GhostMessage) {
 
-	logger().Debug("ack received", "message", msg)
+	logger.Debug("ack received", "message", msg)
 
 	// Ack on subscribe: // todo: change this to /start
 	if user, err := b.subs.SubscribeConfirmation(msg.GetText()); err == nil {
@@ -239,20 +238,20 @@ func (b *Bot) WithConnectSubscribers() *Bot {
 }
 
 func (b *Bot) StartNews() {
-	logger().Info("✓ starting news")
+	logger.Info("✓ starting news")
 
 	go func() {
 		for {
 			// notify only subscribers
 			for contact := range b.roster.All() {
-				logger().Debug("loop over roster", "contact", contact.ID)
+				logger.Debug("loop over roster", "contact", contact.ID)
 				// note: use peer.Decode instead of simple wrapping peer.ID(id)!
 				p, err := peer.Decode(string(b.roster.PeerID(contact.ID)))
 				if err != nil {
-					logger().Error("✕ failed to decode peer id", "contact", contact.ID, "error", err)
+					logger.Error("✕ failed to decode peer id", "contact", contact.ID, "error", err)
 				}
 				if b.h.Network().Connectedness(p) == network.Connected {
-					logger().Debug("peer connected, pushing news", "contact", contact.ID)
+					logger.Debug("peer connected, pushing news", "contact", contact.ID)
 					// todo: one goroutine per connected peer per minute with no
 					// concurrency limit and no ctx cancellation; add a semaphore
 					// and make the loop stop on ctx.Done().

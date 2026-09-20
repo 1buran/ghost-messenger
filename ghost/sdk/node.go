@@ -49,38 +49,37 @@ var (
 // component identifies the SDK package in structured logs.
 const component = "sdk"
 
-// logger returns the package logger bound to the current default slog handler.
-func logger() *slog.Logger {
-	return slog.Default().With("component", component)
-}
+// logger is the package logger, scoped with the component attribute. It is
+// built once instead of on every call, which would clone the handler each time.
+var logger = slog.Default().With("component", component)
 
 func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKey, host.Host, Roster, Store, error) {
 	st, err := storage.InitStore(ctx, storagePath)
 	if err != nil {
 		return "", nil, nil, nil, nil, err
 	}
-	logger().Info("✓ storage initialized")
+	logger.Info("✓ storage initialized")
 
 	migrations.Run(st,
-		func(msg string) { logger().Info(msg) },
-		func(msg string) { logger().Error(msg) })
+		func(msg string) { logger.Info(msg) },
+		func(msg string) { logger.Error(msg) })
 
 	priv, err := node.LoadOrCreateKey(st)
 	if err != nil {
 		return "", nil, nil, nil, nil, err
 	}
-	logger().Info("✓ key loaded")
+	logger.Info("✓ key loaded")
 
 	rid, err := peer.IDFromPrivateKey(priv)
 	if err != nil {
 		return "", nil, nil, nil, nil, err
 	}
-	logger().Info("✓ peer id extracted")
+	logger.Info("✓ peer id extracted")
 
 	id := st.GhostID(types.PeerID(rid.String()))
 	roster := contacts.NewService(st)
 
-	logger().Info("✓ roster service initialized")
+	logger.Info("✓ roster service initialized")
 
 	h, err := node.NewHost(priv, true)
 	if err != nil {
@@ -88,7 +87,7 @@ func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKe
 		// caller gets a leaked BadgerDB handle on the error path.
 		return "", nil, nil, nil, nil, err
 	}
-	logger().Info("✓ node started")
+	logger.Info("✓ node started")
 
 	return id, priv, h, roster, st, nil
 }

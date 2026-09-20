@@ -31,5 +31,5 @@ func (b *Bot) SendManifest(to types.GhostID) {
 
 	encoded := base64.StdEncoding.EncodeToString(manifest.Bytes())
 	b.im.SendBotManifest(encoded, to)
-	logger().Debug("bot manifest sent", "to", to)
+	logger.Debug("bot manifest sent", "to", to)
 }
