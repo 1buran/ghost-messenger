@@ -137,7 +137,7 @@ func (con *dhtConn) WaitBootstrap(ctx context.Context) {
 
 func Announce(ctx context.Context, h host.Host, dispatch *core.Dispatcher) (kademlia *dht.IpfsDHT, rt *routing.RoutingDiscovery) {
 	var err error
-	kademlia, err = dht.New(ctx, h, dht.Mode(dht.ModeClient))
+	kademlia, err = dht.New(h, dht.Mode(dht.ModeClient))
 	if err != nil {
 		dispatch.Send(NoticeError{Text: "✕ Create DHT failed: " + err.Error()})
 		// todo: returning (nil, nil) means callers (node.Discovery.Start,
@@ -146,6 +146,15 @@ func Announce(ctx context.Context, h host.Host, dispatch *core.Dispatcher) (kade
 		return
 	}
 	dispatch.Send(NoticeTech{Text: "✓ Create DHT instance"})
+
+	// Since v0.42 dht.New does not accept a context: the DHT runs until Close
+	// is called, so tie its lifetime to ctx explicitly.
+	go func() {
+		<-ctx.Done()
+		if err := kademlia.Close(); err != nil {
+			dispatch.Send(NoticeError{Text: "✕ Close DHT failed: " + err.Error()})
+		}
+	}()
 
 	rt = routing.NewRoutingDiscovery(kademlia)
 

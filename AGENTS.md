@@ -86,7 +86,7 @@ npm run build
 
 ## Coding Style & Naming Conventions
 
-- Go 1.26; format with `gofmt` and pass `golangci-lint` (config in `.golangci.yml`) before committing.
+- Go 1.27; format with `gofmt` and pass `golangci-lint` (config in `.golangci.yml`) before committing.
 - Follow standard Go conventions: exported identifiers use `CamelCase`, package/file names use lowercase single words.
 - Every exported type and function requires a Godoc comment (enforced by `godoclint`).
 - Error strings are lowercase, have no trailing punctuation, and use "failed" phrasing (`"failed to X"` or `"X failed"`). Wrap the cause with `%w`: `fmt.Errorf("failed to load X: %w", err)`.
