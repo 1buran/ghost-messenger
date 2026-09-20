@@ -2,6 +2,16 @@
 
 Instructions for AI agents working in this repository.
 
+## Agent-Specific Instructions
+
+- After changes to logic, public API, or a refactoring, add a note to
+  `~/worklogs/ghost-messenger.txt` (the maintainer's local notes, outside the
+  repo) describing what changed and why. Write new entries at the beginning of
+  the file (newest first) using the `@date`, `@title` and `@pt` markers.
+- Update `CHANGELOG.md` under `[Unreleased]` in the same change set for every
+  notable change (public API, behavior, fixes, removals, security); do not
+  defer changelog assembly to release time.
+
 ## Language policy
 
 - All project files: code, comments, README, and this file: English only.
@@ -102,6 +112,20 @@ npm run build
 - Do not edit generated code (`*.pb.go`) by hand — change `message.proto` and
   regenerate it with protoc.
 - Keep linter fixes minimal and behavior-preserving.
+
+## Changelog & Releases
+
+- `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+  and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+- Keep the `[Unreleased]` section at the top and add entries there as part of
+  the change set. Categories, in this order: `Backward Incompatible Changes`,
+  `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
+- Release by moving the `[Unreleased]` entries under a new
+  `## [vX.Y.Z] - YYYY-MM-DD` heading and leaving `[Unreleased]` in place,
+  then tag `main` with a lightweight tag: `git tag vX.Y.Z`.
+- Do not edit the `Version` fallback in `ghost/bridge.go`: it is only a
+  placeholder, and the real version is injected at build time from
+  `git describe --tags` via ldflags (see `README.md`).
 
 ## Commit & Pull Request Guidelines
 
