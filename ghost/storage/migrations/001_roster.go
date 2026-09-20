@@ -2,8 +2,6 @@ package migrations
 
 import (
 	"bytes"
-	"log"
-	"os"
 
 	"github.com/dgraph-io/badger/v4"
 
@@ -11,9 +9,7 @@ import (
 )
 
 func MigrateRosterAliasesToSubkey(s *storage.Storage) (err error) {
-	logger := log.New(os.Stdout,
-		"⟨GHOST/MIGRATIONS⟩ MigrateRosterAliasesToSubkey ",
-		log.Default().Flags()|log.Lmsgprefix)
+	log := migrationLogger("MigrateRosterAliasesToSubkey")
 	return s.Database().Update(func(txn *badger.Txn) error {
 		it := txn.NewIterator(badger.DefaultIteratorOptions)
 		defer it.Close()
@@ -34,7 +30,7 @@ func MigrateRosterAliasesToSubkey(s *storage.Storage) (err error) {
 				newKey := make([]byte, 0, len(key)+len(":alias"))
 				newKey = append(newKey, key...)
 				newKey = append(newKey, []byte(":alias")...)
-				logger.Printf("convert %q -> %q", oldKey, newKey)
+				log.Debug("convert key", "old", string(oldKey), "new", string(newKey))
 				if err := txn.Set(newKey, val); err != nil {
 					return err
 				}

@@ -2,10 +2,19 @@ package migrations
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
 )
+
+// component identifies the migrations package in structured logs.
+const component = "migrations"
+
+// migrationLogger returns a logger scoped to a single migration.
+func migrationLogger(name string) *slog.Logger {
+	return slog.Default().With("component", component, "migration", name)
+}
 
 type migration struct {
 	id string

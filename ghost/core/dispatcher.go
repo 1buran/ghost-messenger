@@ -5,8 +5,17 @@ package core
 
 import (
 	"context"
-	"log"
+	"fmt"
+	"log/slog"
 )
+
+// component identifies the core package in structured logs.
+const component = "core"
+
+// logger returns the package logger bound to the current default slog handler.
+func logger() *slog.Logger {
+	return slog.Default().With("component", component)
+}
 
 // Msg is an event delivered to every registered model.
 type Msg any
@@ -89,7 +98,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 func (d *Dispatcher) updateModel(m Model, msg Msg) (eff Effect) {
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("core: model %T panic: %v", m, r)
+			logger().Error("model panic", "model", fmt.Sprintf("%T", m), "panic", r)
 		}
 	}()
 	return m.Update(msg)

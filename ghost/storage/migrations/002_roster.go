@@ -2,8 +2,6 @@ package migrations
 
 import (
 	"bytes"
-	"log"
-	"os"
 
 	"github.com/dgraph-io/badger/v4"
 
@@ -12,9 +10,7 @@ import (
 )
 
 func MigrateRosterUseInternalIDs(s *storage.Storage) (err error) {
-	logger := log.New(os.Stdout,
-		"⟨GHOST/MIGRATIONS⟩ MigrateRosterUseInternalIDs ",
-		log.Default().Flags()|log.Lmsgprefix)
+	log := migrationLogger("MigrateRosterUseInternalIDs")
 
 	return s.Database().Update(func(txn *badger.Txn) error {
 		it := txn.NewIterator(badger.DefaultIteratorOptions)
@@ -43,7 +39,7 @@ func MigrateRosterUseInternalIDs(s *storage.Storage) (err error) {
 
 			alias, err := item.ValueCopy(nil)
 			if err != nil {
-				logger.Printf("skip corrupted peer key %s: %s", string(key), err)
+				log.Warn("skip corrupted peer key", "key", string(key), "error", err)
 				continue
 			}
 
@@ -58,7 +54,7 @@ func MigrateRosterUseInternalIDs(s *storage.Storage) (err error) {
 
 			// 2. Create new keys:
 			id := []byte(s.GhostID(types.PeerID(peerID)))
-			logger.Printf("migrate peer: %s -> %s", peerID, id)
+			log.Debug("migrate peer", "peer_id", string(peerID), "ghost_id", string(id))
 
 			if err := txn.Set(
 				append(prefix, append(id, aliasSuf...)...), alias); err != nil {
@@ -86,7 +82,7 @@ func MigrateRosterUseInternalIDs(s *storage.Storage) (err error) {
 			}
 
 		}
-		logger.Println("✓ successfully migrated roster to internal IDs")
+		log.Info("✓ roster migrated to internal IDs")
 		return nil
 	})
 }
