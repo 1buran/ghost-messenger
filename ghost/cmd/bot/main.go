@@ -64,6 +64,12 @@ func NewEchoBot(ctx context.Context) *EchoBot {
 // lines to stderr ("2026/09/20 13:57:28 INFO ✓ node started pkg=sdk").
 // The GHOST_LOG_LEVEL environment variable controls the level ("debug"
 // enables trace logs).
+//
+// Do not call slog.SetDefault here or anywhere else: package loggers are
+// built once as slog.Default().With("pkg", ...) at package init and would
+// keep the handler captured at that moment. The level must be changed with
+// slog.SetLogLoggerLevel, which the default handler reads on every record.
+// The linter (forbidigo) forbids SetDefault.
 func setupLogger() {
 	var level slog.Level
 	// An empty or invalid value keeps the zero value (Info).

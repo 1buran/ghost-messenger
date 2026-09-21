@@ -20,6 +20,7 @@ linters:
     - embeddedstructfieldcheck
     - errorlint
     - fatcontext
+    - forbidigo
     - gocheckcompilerdirectives
     - gocritic # print enabled checks: GL_DEBUG=gocritic golangci-lint run --enable=gocritic
     - godoclint
@@ -46,6 +47,12 @@ linters:
     embeddedstructfieldcheck:
       empty-line: true
       forbid-mutex: true
+    forbidigo:
+      forbid:
+        - pattern: '^slog\.SetDefault$'
+          msg: >-
+            package loggers capture slog.Default() at init; use
+            slog.SetLogLoggerLevel instead
     gocritic:
       enabled-checks:
         - appendCombine

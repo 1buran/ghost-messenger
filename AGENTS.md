@@ -107,6 +107,10 @@ npm run build
 - Wrap errors with `fmt.Errorf("...: %w", err)`.
 - Log/notify the UI through the injected notifier (e.g. `sse.Bus`
   methods `NotifyTech`, `NotifyError`), not directly to stdout.
+- Do not call `slog.SetDefault`: package loggers are built once as
+  `slog.Default().With("pkg", ...)` at init and would keep the handler
+  captured at that moment. Control the level with `slog.SetLogLoggerLevel`
+  (`GHOST_LOG_LEVEL`); the rule is enforced by `forbidigo` in `.golangci.yml`.
 - Do not mix up domain ID types: `types.GhostID` != `types.PeerID`.
 - Declare Android/Kotlin-exported functions in `bridge.go`.
 - Do not edit generated code (`*.pb.go`) by hand — change `message.proto` and
