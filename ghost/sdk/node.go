@@ -46,12 +46,9 @@ var (
 	_ Roster = (*contacts.Service)(nil)
 )
 
-// component identifies the SDK package in structured logs.
-const component = "sdk"
-
-// logger is the package logger, scoped with the component attribute. It is
+// logger is the package logger, scoped with the pkg attribute. It is
 // built once instead of on every call, which would clone the handler each time.
-var logger = slog.Default().With("component", component)
+var logger = slog.Default().With("pkg", "sdk")
 
 func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKey, host.Host, Roster, Store, error) {
 	st, err := storage.InitStore(ctx, storagePath)

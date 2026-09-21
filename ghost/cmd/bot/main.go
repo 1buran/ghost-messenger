@@ -61,7 +61,7 @@ func NewEchoBot(ctx context.Context) *EchoBot {
 }
 
 // setupLogger keeps the default slog handler, which writes plain log-style
-// lines to stderr ("2026/09/20 13:57:28 INFO ✓ node started component=sdk").
+// lines to stderr ("2026/09/20 13:57:28 INFO ✓ node started pkg=sdk").
 // The GHOST_LOG_LEVEL environment variable controls the level ("debug"
 // enables trace logs).
 func setupLogger() {

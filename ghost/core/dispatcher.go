@@ -9,12 +9,9 @@ import (
 	"log/slog"
 )
 
-// component identifies the core package in structured logs.
-const component = "core"
-
-// logger is the package logger, scoped with the component attribute. It is
+// logger is the package logger, scoped with the pkg attribute. It is
 // built once instead of on every call, which would clone the handler each time.
-var logger = slog.Default().With("component", component)
+var logger = slog.Default().With("pkg", "core")
 
 // Msg is an event delivered to every registered model.
 type Msg any

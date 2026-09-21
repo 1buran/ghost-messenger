@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Each package builds its scoped logger once instead of cloning the `slog`
   handler on every log call (`sdk`, `bot`, `news`, `pusher`, `core`).
+- Renamed the per-package log attribute `component` to `pkg`
+  (`2026/09/21 16:11:49 INFO ✓ node started pkg=sdk`) in `sdk`, `core`,
+  `bot`, `news`, `pusher` and `migrations`.
 
 ## [v0.1.0] - 2026-09-20
 

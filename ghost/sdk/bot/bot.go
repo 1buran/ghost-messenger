@@ -31,12 +31,9 @@ const (
 	roomPrefix = "ghost-room-bot-"
 )
 
-// component identifies the bot package in structured logs.
-const component = "bot"
-
-// logger is the package logger, scoped with the component attribute. It is
+// logger is the package logger, scoped with the pkg attribute. It is
 // built once instead of on every call, which would clone the handler each time.
-var logger = slog.Default().With("component", component)
+var logger = slog.Default().With("pkg", "bot")
 
 type Bot struct {
 	id       types.GhostID

@@ -28,12 +28,9 @@ type Service struct {
 
 func NewService(repo Repository) *Service { return &Service{repo: repo} }
 
-// component identifies the pusher package in structured logs.
-const component = "pusher"
-
-// logger is the package logger, scoped with the component attribute. It is
+// logger is the package logger, scoped with the pkg attribute. It is
 // built once instead of on every call, which would clone the handler each time.
-var logger = slog.Default().With("component", component)
+var logger = slog.Default().With("pkg", "pusher")
 
 func (s *Service) TrackPush(msgID, eventID string, user types.GhostID) error {
 	key := pushPrefix + msgID

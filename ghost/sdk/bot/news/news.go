@@ -56,12 +56,9 @@ func NewService(
 	}
 }
 
-// component identifies the news package in structured logs.
-const component = "news"
-
-// logger is the package logger, scoped with the component attribute. It is
+// logger is the package logger, scoped with the pkg attribute. It is
 // built once instead of on every call, which would clone the handler each time.
-var logger = slog.Default().With("component", component)
+var logger = slog.Default().With("pkg", "news")
 
 func (s *Service) Prefix(html bool) string {
 	if html {
