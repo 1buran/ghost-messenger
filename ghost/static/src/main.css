@@ -296,6 +296,13 @@
       color: oklch(55.5% 0.163 48.998);
     }
 
+    &.msg-warn {
+      @apply pl-2 mb-0.5;
+      color: oklch(85.2% 0.199 91.936); /* yellow-400 */
+      border-color: oklch(79.5% 0.184 86.047); /* yellow-500 */
+      transition: opacity 0.3s ease;
+    }
+
     &.msg-error {
       @apply pl-2 mb-0.5;
       color: oklch(80.8% 0.114 19.571);

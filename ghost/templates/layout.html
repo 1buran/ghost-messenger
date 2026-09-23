@@ -67,7 +67,7 @@
       <div id="section-logs" x-show="section === 'logs'" class="flex flex-col h-full w-full p-1 overflow-y-auto">
         <div
           id="global-logs"
-          sse-swap="Error,Tech"
+          sse-swap="Error,Warn,Tech"
           hx-swap="beforeend scroll:#section-logs:bottom"
           :class="isGlow ? 'success-glow' : ''"
           class="leading-relaxed break-all whitespace-pre-wrap tracking-tight"

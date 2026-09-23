@@ -72,6 +72,7 @@ func TestMessageTemplates(t *testing.T) {
 		{name: "message subscribe", html: MessageSubscribe("sub"), want: "sub"},
 		{name: "message unsubscribe", html: MessageUnsubscribe("unsub"), want: "unsub"},
 		{name: "message tech", html: MessageTech("tech"), want: "tech"},
+		{name: "message warn", html: MessageWarn("warn"), want: "warn"},
 		{name: "message error", html: MessageError("error"), want: "error"},
 	}
 

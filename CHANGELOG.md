@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `WithPrefix("a")` after `WithPrefix("b")` renders `a b`.
 - Application, migration and node lifecycle messages now reach the console and
   the UI log tab from a single `logger.Info`/`logger.Error` call.
+- The UI log tab renders three frame types now — `Tech`, `Warn` and `Error` —
+  one per record level, each with its own colour.
 
 ### Changed
 
@@ -45,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Message delivery failures are logged too (`ERR [chat] ✕ failed to send
   message to=Alice error="…"`) instead of going straight to the UI bus; the UI
   alert on a failed send stays.
+- `Warn` marks handled abnormalities (retrying, falling back) and no longer
+  carries the ✕ prefix: ✓/✕ are the outcome marks of `Success`/`Fail`, and
+  `WithPrefix` is left for non-standard glyphs (`⡫`, `🚀`, …).
 - `ghost/logging` is split into `init.go`, `logger.go` and `handler.go`, and its
   fan-out is the standard `slog.MultiHandler`.
 - `slog.SetDefault` is rejected by the `forbidigo` linter (`.golangci.yml`):

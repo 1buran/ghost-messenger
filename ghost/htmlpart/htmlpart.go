@@ -138,10 +138,17 @@ func MessageImageTo(id, bs64, title string, peer types.GhostID, alias string) []
 		map[string]any{"ID": id, "Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias})
 }
 
+// MessageTech renders an informational log line for the UI log tab.
 func MessageTech(text string) []byte {
 	return renderTemplate("msg-log.html", map[string]string{"Type": "tech", "Text": text})
 }
 
+// MessageWarn renders a warning log line for the UI log tab.
+func MessageWarn(text string) []byte {
+	return renderTemplate("msg-log.html", map[string]string{"Type": "warn", "Text": text})
+}
+
+// MessageError renders an error log line for the UI log tab.
 func MessageError(text string) []byte {
 	return renderTemplate("msg-log.html", map[string]string{"Type": "error", "Text": text})
 }

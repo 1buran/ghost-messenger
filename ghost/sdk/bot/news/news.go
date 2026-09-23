@@ -84,7 +84,7 @@ func (s *Service) Fetch(user types.GhostID) {
 
 	cursorPos, err := s.pusher.LastRead(user)
 	if err != nil {
-		logger.Warn("✕ failed to load read cursor", "user", user, "error", err)
+		logger.Warn("failed to load read cursor", "user", user, "error", err)
 	}
 	logger.Debug("read cursor loaded", "user", user, "cursor", string(cursorPos))
 

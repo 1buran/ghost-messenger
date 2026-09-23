@@ -36,6 +36,7 @@ const (
 	RecvMsg SSEMessageType = "In"
 	SendMsg SSEMessageType = "Out"
 	ErroMsg SSEMessageType = "Error"
+	WarnMsg SSEMessageType = "Warn"
 	AlrtMsg SSEMessageType = "Alert"
 	TechMsg SSEMessageType = "Tech"
 	MeetMsg SSEMessageType = "Meet"
@@ -147,12 +148,15 @@ func logFrame(level slog.Level, text string) SSEMessage {
 	switch {
 	case level >= slog.LevelError:
 		return SSEMessage{Type: ErroMsg, Text: htmlpart.MessageError(text)}
+	case level >= slog.LevelWarn:
+		return SSEMessage{Type: WarnMsg, Text: htmlpart.MessageWarn(text)}
 	default:
 		return SSEMessage{Type: TechMsg, Text: htmlpart.MessageTech(text)}
 	}
 }
 
-// NotifyLog renders a log record into a Tech or Error frame and enqueues it
+// NotifyLog renders a log record into a Tech, Warn or Error frame and enqueues
+// it
 // directly into the shared channel, bypassing the dispatcher. Logs are
 // diagnostics, not domain events: the dispatcher runs effects in separate
 // goroutines, which reorders frames, and a log tab has to keep the order. The

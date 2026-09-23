@@ -22,7 +22,7 @@ func (b *Bot) StartSubscribersConnector() {
 			// notify only subscribers
 			peers, err := b.rt.FindPeers(ctx, b.room)
 			if err != nil {
-				logger.WithPrefix("✕").Warn("failed to find peers, retrying in 10s", "error", err)
+				logger.Warn("failed to find peers, retrying in 10s", "error", err)
 				time.Sleep(10 * time.Second)
 				continue
 			}
@@ -38,7 +38,7 @@ func (b *Bot) StartSubscribersConnector() {
 				}
 
 				if err := b.h.Connect(ctx, p); err != nil {
-					logger.WithPrefix("✕").Warn("failed to connect to peer",
+					logger.Warn("failed to connect to peer",
 						"peer", p.ID, "addrs", p.Addrs, "error", err)
 				} else {
 					logger.Success("connected to peer", "peer", p.ID, "addrs", p.Addrs)
