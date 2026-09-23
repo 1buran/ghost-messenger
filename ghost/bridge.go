@@ -7,7 +7,6 @@ import (
 	"context"
 	"embed"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/http"
 	"sync"
@@ -78,14 +77,8 @@ func startListening(ctx context.Context, storagePath string) {
 	bus := sse.NewBus(dispatch)
 
 	// Every record goes to the console and, through this sink, to the UI log
-	// tab: Info and Warn as Tech frames, Error as an Error frame.
-	logging.SetSink(func(level slog.Level, text string) {
-		if level >= slog.LevelError {
-			bus.NotifyError(text)
-			return
-		}
-		bus.NotifyTech(text)
-	})
+	// tab. sse.NotifyLog bypasses the dispatcher so log frames keep order.
+	logging.SetSink(sse.NotifyLog)
 
 	logger.WithPrefix("⡫").Info("⟨SYSTEM⟩ Boot...")
 	logger.WithPrefix("⢷").Info("Protocol " + protocol.StreamID)

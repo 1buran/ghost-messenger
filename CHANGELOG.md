@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scoped loggers are built once per package via `logging.New(component)`
   instead of cloning the `slog` handler on every call.
 - `GHOST_LOG_LEVEL` now also controls the web client, not only the bot.
+- Log frames bypass the core dispatcher (`sse.NotifyLog`) so the log tab keeps
+  their order: the dispatcher runs effects concurrently and reorders frames.
 - `ghost/logging` is split into `init.go`, `logger.go` and `handler.go`, and its
   fan-out is the standard `slog.MultiHandler`.
 - `slog.SetDefault` is rejected by the `forbidigo` linter (`.golangci.yml`):

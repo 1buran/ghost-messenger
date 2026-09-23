@@ -3,6 +3,7 @@ package sse
 import (
 	"bytes"
 	"html/template"
+	"log/slog"
 	"sync"
 
 	"github.com/1buran/ghost-messenger/ghost/core"
@@ -16,9 +17,9 @@ import (
 var SSEMEssageBus = make(chan SSEMessage, 100)
 
 // Bus is the SSE implementation of the UI notification contracts declared by
-// consumer packages (chat.Notifier, node.Notifier, ui.Notifier, ...). Every
-// notification is sent into the core dispatcher as an SSEMessage; the
-// SSEMessage model forwards it to the shared channel.
+// the consumer packages (chat, messages, ui). Every notification is sent into
+// the core dispatcher as an SSEMessage; the SSEMessage model forwards it to the
+// shared channel. Log records take a separate, ordered path: see NotifyLog.
 type Bus struct {
 	dispatch *core.Dispatcher
 }
@@ -147,4 +148,31 @@ func (b *Bus) NotifyAck(messageID string) {
 
 func (b *Bus) NotifySpec(bs64 []byte) {
 	b.dispatch.Send(SSEMessage{Type: SpecMsg, Text: bs64})
+}
+
+// logFrame renders a log record into the frame the UI log tab shows.
+func logFrame(level slog.Level, text string) SSEMessage {
+	switch {
+	case level >= slog.LevelError:
+		return SSEMessage{Type: ErroMsg, Text: htmlpart.MessageError(text)}
+	default:
+		return SSEMessage{Type: TechMsg, Text: htmlpart.MessageTech(text)}
+	}
+}
+
+// NotifyLog renders a log record into a Tech or Error frame and enqueues it
+// directly into the shared channel, bypassing the dispatcher. Logs are
+// diagnostics, not domain events: the dispatcher runs effects in separate
+// goroutines, which reorders frames, and a log tab has to keep the order. The
+// send is non-blocking, so a slow client drops frames instead of stalling the
+// logger.
+//
+// It is meant to be used as the sink of the logging package.
+func NotifyLog(level slog.Level, text string) {
+	frame := logFrame(level, text)
+
+	select {
+	case SSEMEssageBus <- frame:
+	default: // the UI is behind; drop the frame
+	}
 }
