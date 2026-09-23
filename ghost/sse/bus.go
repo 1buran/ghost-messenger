@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/core"
 	"github.com/1buran/ghost-messenger/ghost/htmlpart"
@@ -155,20 +156,43 @@ func logFrame(level slog.Level, text string) SSEMessage {
 	}
 }
 
+// logSendTimeout bounds how long a record waits for room in the shared channel.
+// Without the bound a stalled consumer would keep log producers blocked for as
+// long as it stays stalled.
+const logSendTimeout = 2 * time.Second
+
 // NotifyLog renders a log record into a Tech, Warn or Error frame and enqueues
-// it
-// directly into the shared channel, bypassing the dispatcher. Logs are
+// it directly into the shared channel, bypassing the dispatcher. Logs are
 // diagnostics, not domain events: the dispatcher runs effects in separate
-// goroutines, which reorders frames, and a log tab has to keep the order. The
-// send is non-blocking, so a slow client drops frames instead of stalling the
-// logger.
+// goroutines, which reorders frames, and a log tab has to keep the order.
 //
+// When the buffer is full the record waits for room, but never longer than
+// logSendTimeout: a consumer that is behind (or a UI that is not connected yet)
+// must not slow the node down, so the record is dropped after the timeout.
 // It is meant to be used as the sink of the logging package.
+//
+// note: for prevent order and get max performance log messages should bypass dispatcher
+// note: that's why we send them directly to channel
 func NotifyLog(level slog.Level, text string) {
+	notifyLog(level, text, logSendTimeout)
+}
+
+// notifyLog is NotifyLog with the timeout injected, so tests do not wait for the
+// production value.
+func notifyLog(level slog.Level, text string, timeout time.Duration) {
 	frame := logFrame(level, text)
 
 	select {
+	case SSEMEssageBus <- frame: // normal case: a consumer pulls messages fast
+		return
+	default: // the buffer is full, a consumer is getting slow down or freeze
+	}
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+
+	select {
 	case SSEMEssageBus <- frame:
-	default: // the UI is behind; drop the frame
+	case <-timer.C: // the UI is not keeping up; drop rather than stall the node
 	}
 }

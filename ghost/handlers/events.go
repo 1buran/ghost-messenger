@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 	"sync/atomic"
+	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/sse"
 )
@@ -16,6 +17,13 @@ type InfoNotifier interface {
 // connected at a time, because the UI state lives on the client and a
 // second window would receive only a random subset of the frames.
 var eventsActive atomic.Bool
+
+// writeTimeout bounds a single frame write. While a client is attached, log
+// delivery blocks until the frame is taken, so a suspended or stalled client
+// has to fail the write and be dropped instead of freezing the node. The
+// deadline is renewed before every frame, so a healthy client keeps its
+// connection.
+const writeTimeout = 10 * time.Second
 
 func Events(notifier InfoNotifier) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -36,6 +44,8 @@ func Events(notifier InfoNotifier) func(http.ResponseWriter, *http.Request) {
 			return
 		}
 
+		controller := http.NewResponseController(w)
+
 		notifier.NotifyInfo("system is loaded, you are online") // todo: fix deadlock of SSE
 
 		for {
@@ -44,8 +54,11 @@ func Events(notifier InfoNotifier) func(http.ResponseWriter, *http.Request) {
 				// the shared channel is intentional: the gate above allows
 				// only one /events client at a time.
 				// HTMX expects format "data: ..."
+				// Unsupported writers ignore the deadline; the scheduler still
+				// enforces it for the standard net/http writer.
+				_ = controller.SetWriteDeadline(time.Now().Add(writeTimeout))
 				if _, err := w.Write(msg.Bytes()); err != nil {
-					return // connection is closed
+					return // connection is closed or too slow to keep up
 				}
 				flusher.Flush()
 			case <-r.Context().Done():

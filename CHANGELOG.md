@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `WithPrefix("a")` after `WithPrefix("b")` renders `a b`.
 - Application, migration and node lifecycle messages now reach the console and
   the UI log tab from a single `logger.Info`/`logger.Error` call.
+- `sse.NotifyLog` waits up to two seconds for room in the shared channel and then
+  drops the frame: a burst of logs is not lost, while a stalled consumer cannot
+  block the node; a stalled `/events` connection is dropped by a write deadline.
 - The UI log tab renders three frame types now — `Tech`, `Warn` and `Error` —
   one per record level, each with its own colour.
 

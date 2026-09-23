@@ -83,3 +83,39 @@ func TestNotifyLogFrameTypes(t *testing.T) {
 		})
 	}
 }
+
+func TestNotifyLogDelivery(t *testing.T) {
+	// Serial: the test owns the shared package-level channel.
+	const testTimeout = 50 * time.Millisecond
+
+	t.Cleanup(func() {
+		for len(SSEMEssageBus) > 0 {
+			<-SSEMEssageBus
+		}
+	})
+
+	// A free buffer takes the record at once; the exported entry point uses the
+	// production timeout, which is far longer than this test may take.
+	start := time.Now()
+	NotifyLog(slog.LevelInfo, "boom")
+	if d := time.Since(start); d >= testTimeout {
+		t.Fatalf("❌ an empty buffer delayed the record by %s", d)
+	}
+	<-SSEMEssageBus
+
+	for len(SSEMEssageBus) < cap(SSEMEssageBus) { // fill the buffer
+		SSEMEssageBus <- SSEMessage{}
+	}
+
+	// A full buffer makes the record wait for room, but the wait is bounded: a
+	// stalled consumer (or a UI that is not connected yet) must not block the
+	// caller forever, so the record is dropped when the timeout expires.
+	start = time.Now()
+	notifyLog(slog.LevelWarn, "boom", testTimeout)
+	if d := time.Since(start); d < testTimeout {
+		t.Fatalf("❌ a full buffer returned after %s, want the full timeout", d)
+	}
+	if len(SSEMEssageBus) != cap(SSEMEssageBus) {
+		t.Fatal("❌ the frame must be dropped when the timeout expires")
+	}
+}
