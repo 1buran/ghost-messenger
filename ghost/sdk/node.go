@@ -46,8 +46,8 @@ var (
 	_ Roster = (*contacts.Service)(nil)
 )
 
-// logger is the package logger, scoped with the "sdk" component.
-var logger = logging.New("sdk")
+// logger is the package init process logger.
+var logger = logging.New("init")
 
 func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKey, host.Host, Roster, Store, error) {
 	st, err := storage.InitStore(ctx, storagePath)

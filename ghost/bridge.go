@@ -62,8 +62,8 @@ func GetPeerID() string { return getPeerID() }
 // ConnectToPeer connects to the given multiaddr and returns a status message.
 func ConnectToPeer(addr string) string { return connectToPeer(addr) }
 
-// logger is the application logger, scoped with the "app" component.
-var logger = logging.New("app")
+// logger is the application logger, used to notify user about init progress.
+var logger = logging.New("init")
 
 func init() {
 	fixTimezone()
