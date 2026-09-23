@@ -54,7 +54,7 @@ func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKe
 	if err != nil {
 		return "", nil, nil, nil, nil, err
 	}
-	logger.Info("✓ storage initialized")
+	logger.Success("storage initialized")
 
 	migrations.Run(st)
 
@@ -62,18 +62,18 @@ func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKe
 	if err != nil {
 		return "", nil, nil, nil, nil, err
 	}
-	logger.Info("✓ key loaded")
+	logger.Success("key loaded")
 
 	rid, err := peer.IDFromPrivateKey(priv)
 	if err != nil {
 		return "", nil, nil, nil, nil, err
 	}
-	logger.Info("✓ peer id extracted")
+	logger.Success("peer id extracted")
 
 	id := st.GhostID(types.PeerID(rid.String()))
 	roster := contacts.NewService(st)
 
-	logger.Info("✓ roster service initialized")
+	logger.Success("roster service initialized")
 
 	h, err := node.NewHost(priv, true)
 	if err != nil {
@@ -81,7 +81,7 @@ func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKe
 		// caller gets a leaked BadgerDB handle on the error path.
 		return "", nil, nil, nil, nil, err
 	}
-	logger.Info("✓ node started")
+	logger.Success("node started")
 
 	return id, priv, h, roster, st, nil
 }

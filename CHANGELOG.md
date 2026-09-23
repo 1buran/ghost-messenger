@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   console line and to the UI log tab (Tech/Warn/Error SSE frames); the level is
   set with `logging.SetLevel`. The console line keeps the timestamp, the level
   and the component; the UI frame keeps only the prefixes and the message.
+- Prefix helpers: `logging.Prefix` for any glyph, the predefined `Success` (✓)
+  and `Fail` (✕) attributes, and the `WithPrefix`, `Success` and `Fail` methods
+  of the logger returned by `New`. Successive prefixes compose into one column:
+  `WithPrefix("a")` after `WithPrefix("b")` renders `a b`.
 - Application, migration and node lifecycle messages now reach the console and
   the UI log tab from a single `logger.Info`/`logger.Error` call.
 

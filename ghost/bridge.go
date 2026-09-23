@@ -87,12 +87,12 @@ func startListening(ctx context.Context, storagePath string) {
 		bus.NotifyTech(text)
 	})
 
-	logger.Info("⡫ ⟨SYSTEM⟩ Boot...")
-	logger.Info("⢷ Protocol " + protocol.StreamID)
-	logger.Info("⡻ Version " + Version)
+	logger.WithPrefix("⡫").Info("⟨SYSTEM⟩ Boot...")
+	logger.WithPrefix("⢷").Info("Protocol " + protocol.StreamID)
+	logger.WithPrefix("⡻").Info("Version " + Version)
 
 	tz, _ := time.Now().Zone()
-	logger.Info("⢤ Local timezone: " + tz)
+	logger.WithPrefix("⢤").Info("Local timezone: " + tz)
 
 	store, err := storage.InitStore(ctx, storagePath)
 	nodeStore = store
@@ -108,7 +108,7 @@ func startListening(ctx context.Context, storagePath string) {
 	if err != nil {
 		logger.Error("load or create key failed", "error", err)
 	} else {
-		logger.Info("⡷ Key loaded")
+		logger.WithPrefix("⡷").Info("Key loaded")
 	}
 
 	rid, err := peer.IDFromPrivateKey(priv)
@@ -122,7 +122,7 @@ func startListening(ctx context.Context, storagePath string) {
 	roster := contacts.NewService(store)
 	roster.JoinRoom(node.GlobalRoom)
 
-	logger.Info("✓ DHT enabled")
+	logger.Success("DHT enabled")
 
 	h, err := node.NewHost(priv, true)
 	if err != nil {
@@ -130,7 +130,7 @@ func startListening(ctx context.Context, storagePath string) {
 		return
 	} else {
 		nodeHost = h
-		logger.Info(fmt.Sprintf("⣟ Node started, use addresses: %q", h.Addrs()))
+		logger.WithPrefix("⣟").Info(fmt.Sprintf("Node started, use addresses: %q", h.Addrs()))
 	}
 
 	getP2PPort = func() int { return node.ExtractPort(h) }

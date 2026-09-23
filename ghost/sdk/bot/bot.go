@@ -139,7 +139,7 @@ func (b *Bot) handleStream(s network.Stream) {
 	peerID := s.Conn().RemotePeer()
 	msg, err := protocol.Read(s, peerID, b.roster.PeerAddressMatch)
 	if err != nil {
-		logger.Error("✕ failed to read message from stream", "error", err)
+		logger.Fail("failed to read message from stream", "error", err)
 		return
 	}
 
@@ -234,7 +234,7 @@ func (b *Bot) WithConnectSubscribers() *Bot {
 }
 
 func (b *Bot) StartNews() {
-	logger.Info("✓ starting news")
+	logger.Success("starting news")
 
 	go func() {
 		for {
@@ -244,7 +244,7 @@ func (b *Bot) StartNews() {
 				// note: use peer.Decode instead of simple wrapping peer.ID(id)!
 				p, err := peer.Decode(string(b.roster.PeerID(contact.ID)))
 				if err != nil {
-					logger.Error("✕ failed to decode peer id", "contact", contact.ID, "error", err)
+					logger.Fail("failed to decode peer id", "contact", contact.ID, "error", err)
 				}
 				if b.h.Network().Connectedness(p) == network.Connected {
 					logger.Debug("peer connected, pushing news", "contact", contact.ID)

@@ -90,7 +90,7 @@ func (s *Service) Fetch(user types.GhostID) {
 
 	topics, err := s.subs.Subscriptions(user)
 	if err != nil {
-		logger.Error("✕ failed to get user subscriptions", "user", user, "error", err)
+		logger.Fail("failed to get user subscriptions", "user", user, "error", err)
 	}
 
 	htmPrefix := []byte(htmlPrefix)
@@ -112,11 +112,11 @@ func (s *Service) Fetch(user types.GhostID) {
 			safeText := htmlpart.ForceOneLine(data)
 			msgID, err := s.sender.SendRawHTML(string(safeText), user)
 			if err != nil {
-				logger.Error("✕ failed to send news", "user", user, "error", err)
+				logger.Fail("failed to send news", "user", user, "error", err)
 				return false
 			}
 			if err := s.pusher.TrackPush(msgID, string(eventID), user); err != nil {
-				logger.Error("✕ failed to track push", "user", user, "error", err)
+				logger.Fail("failed to track push", "user", user, "error", err)
 			}
 			return stophtm()
 		})
@@ -126,11 +126,11 @@ func (s *Service) Fetch(user types.GhostID) {
 			safeText := strings.ReplaceAll(string(data), "\n", "<br>")
 			msgID, err := s.sender.SendText(safeText, user)
 			if err != nil {
-				logger.Error("✕ failed to send news", "user", user, "error", err)
+				logger.Fail("failed to send news", "user", user, "error", err)
 				return false
 			}
 			if err := s.pusher.TrackPush(msgID, string(eventID), user); err != nil {
-				logger.Error("✕ failed to track push", "user", user, "error", err)
+				logger.Fail("failed to track push", "user", user, "error", err)
 			}
 			return stoptxt()
 		})

@@ -79,6 +79,6 @@ func (s *Service) AckProcessing(ackMessage string) {
 		logger.Debug("delete push key", "key", string(key))
 		return txn.Delete(key)
 	}); err != nil {
-		logger.Error("✕ failed to process ack", "error", err)
+		logger.Fail("failed to process ack", "error", err)
 	}
 }

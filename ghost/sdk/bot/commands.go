@@ -32,7 +32,7 @@ func (b *Bot) Subscriptions(msg *protocol.GhostMessage) {
 
 	subscriptions, err := b.subs.Subscriptions(msg.SenderID())
 	if err != nil {
-		logger.Error("✕ failed to load subscriptions", "error", err)
+		logger.Fail("failed to load subscriptions", "error", err)
 		return
 	}
 
@@ -50,12 +50,12 @@ func (b *Bot) Stop(msg *protocol.GhostMessage) {
 
 	b.roster.Delete(user)
 	if err := b.subs.DeleteAllSubscriptions(user); err != nil {
-		logger.Error("✕ failed to delete all subscriptions", "user", user, "error", err)
+		logger.Fail("failed to delete all subscriptions", "user", user, "error", err)
 	}
 
 	unsID := b.im.SendUnsubscribe(b.room, user)
 	if err := b.subs.RegisterUnsubscribeNotify(unsID, user); err != nil {
-		logger.Error("✕ failed to register unsubscribe notification",
+		logger.Fail("failed to register unsubscribe notification",
 			"user", user, "error", err)
 	}
 }
@@ -72,7 +72,7 @@ func (b *Bot) Subscribe(msg *protocol.GhostMessage) {
 
 	subID, err := b.im.SendSubscribe(b.room, user)
 	if err != nil {
-		logger.Error("✕ failed to send subscribe", "user", user, "error", err)
+		logger.Fail("failed to send subscribe", "user", user, "error", err)
 	}
 	_ = b.subs.RegisterSubscribeNotify(subID, user)
 
@@ -92,7 +92,7 @@ func (b *Bot) Subscribe(msg *protocol.GhostMessage) {
 			_, _ = b.SendMessage(fmt.Sprintf("You have been subscribed to topic %q!", topic),
 				msg.SenderID())
 		} else {
-			logger.Error("✕ failed to subscribe to topic",
+			logger.Fail("failed to subscribe to topic",
 				"user", user, "topic", topic, "error", err)
 		}
 	}
@@ -121,7 +121,7 @@ func (b *Bot) Unsubscribe(msg *protocol.GhostMessage) {
 			_, _ = b.SendMessage(fmt.Sprintf("You have been unsubscribed from topic %q!", topic),
 				msg.SenderID())
 		} else {
-			logger.Error("✕ failed to unsubscribe from topic",
+			logger.Fail("failed to unsubscribe from topic",
 				"user", user, "topic", topic, "error", err)
 		}
 	}
