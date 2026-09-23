@@ -86,11 +86,11 @@ func (s *Service) Fetch(user types.GhostID) {
 	if err != nil {
 		logger.Warn("failed to load read cursor", "user", user, "error", err)
 	}
-	logger.Debug("read cursor loaded", "user", user, "cursor", string(cursorPos))
+	logger.Debug("read position loaded", "user", user, "cursor", string(cursorPos))
 
 	topics, err := s.subs.Subscriptions(user)
 	if err != nil {
-		logger.Fail("failed to get user subscriptions", "user", user, "error", err)
+		logger.Fail("failed to get subscriptions", "user", user, "error", err)
 	}
 
 	htmPrefix := []byte(htmlPrefix)
@@ -108,7 +108,7 @@ func (s *Service) Fetch(user types.GhostID) {
 		topic = append(topic, []byte(":")...)
 		stophtm := stopper(5) // do not spam users: end maximum 5 html messages in minute
 		_ = s.events.IterEvents(htmPrefix, topic, cursorPos, func(eventID []byte, data []byte) bool {
-			logger.Debug("iterating event", "event_id", string(eventID))
+			logger.Debug("iterating", "event_id", string(eventID))
 			safeText := htmlpart.ForceOneLine(data)
 			msgID, err := s.sender.SendRawHTML(string(safeText), user)
 			if err != nil {

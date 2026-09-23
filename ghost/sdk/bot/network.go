@@ -38,10 +38,10 @@ func (b *Bot) StartSubscribersConnector() {
 				}
 
 				if err := b.h.Connect(ctx, p); err != nil {
-					logger.Warn("failed to connect to peer",
+					logger.Warn("failed to connect",
 						"peer", p.ID, "addrs", p.Addrs, "error", err)
 				} else {
-					logger.Success("connected to peer", "peer", p.ID, "addrs", p.Addrs)
+					logger.Success("connected to", "peer", p.ID, "addrs", p.Addrs)
 				}
 			}
 			time.Sleep(time.Minute)
@@ -51,7 +51,7 @@ func (b *Bot) StartSubscribersConnector() {
 
 func (b *Bot) KeepAnnouncing(ctx context.Context) {
 	// todo: advertises only once; periodically re-advertise while the bot runs.
-	logger.Success("bot entered rooms", "name", b.name,
+	logger.Success("bot entered", "bot-name", b.name,
 		"rooms", []string{node.GlobalRoom, b.room})
 
 	util.Advertise(ctx, b.rt, node.GlobalRoom)

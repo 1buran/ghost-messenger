@@ -94,7 +94,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 func (d *Dispatcher) updateModel(m Model, msg Msg) (eff Effect) {
 	defer func() {
 		if r := recover(); r != nil {
-			logger.Error("updateModel failed", "model", fmt.Sprintf("%T", m), "panic", r)
+			logger.Error("failed to update", "model", fmt.Sprintf("%T", m), "panic", r)
 		}
 	}()
 	return m.Update(msg)

@@ -61,7 +61,7 @@ func (s *Service) AckProcessing(ackMessage string) {
 			return err
 		}
 
-		logger.Debug("push key found", "key", string(key))
+		logger.Debug("push found", "key", string(key))
 
 		val, _ := item.ValueCopy(nil)
 		parts := bytes.Split(val, []byte(":"))
@@ -76,7 +76,7 @@ func (s *Service) AckProcessing(ackMessage string) {
 		if err := txn.Set(k, eventID); err != nil {
 			return err
 		}
-		logger.Debug("delete push key", "key", string(key))
+		logger.Debug("delete push", "key", string(key))
 		return txn.Delete(key)
 	}); err != nil {
 		logger.Fail("failed to process ack", "error", err)

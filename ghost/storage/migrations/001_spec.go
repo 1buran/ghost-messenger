@@ -29,13 +29,13 @@ func MigrateBotSpecUseInternalIDs(s *storage.Storage) (err error) {
 
 			spec, err := item.ValueCopy(nil)
 			if err != nil {
-				log.Warn("skip corrupted spec key", "key", string(key), "error", err)
+				log.Warn("skip corrupted spec entry", "key", string(key), "error", err)
 				continue
 			}
 
 			// 2. Create new keys:
 			id := []byte(s.GhostID(types.PeerID(peerID)))
-			log.Debug("migrate peer", "peer_id", string(peerID), "ghost_id", string(id))
+			log.Debug("migrate", "peer_id", string(peerID), "ghost_id", string(id))
 
 			if err := txn.Set(append(prefix, id...), spec); err != nil {
 				return err
@@ -46,7 +46,7 @@ func MigrateBotSpecUseInternalIDs(s *storage.Storage) (err error) {
 				return err
 			}
 		}
-		log.Info("✓ bot specs migrated to internal IDs")
+		log.Success("bot specs migrated to internal IDs")
 		return nil
 	})
 }

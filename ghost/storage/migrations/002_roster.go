@@ -39,7 +39,7 @@ func MigrateRosterUseInternalIDs(s *storage.Storage) (err error) {
 
 			alias, err := item.ValueCopy(nil)
 			if err != nil {
-				log.Warn("skip corrupted peer key", "key", string(key), "error", err)
+				log.Warn("skip corrupted peer entry", "key", string(key), "error", err)
 				continue
 			}
 
@@ -54,7 +54,7 @@ func MigrateRosterUseInternalIDs(s *storage.Storage) (err error) {
 
 			// 2. Create new keys:
 			id := []byte(s.GhostID(types.PeerID(peerID)))
-			log.Debug("migrate peer", "peer_id", string(peerID), "ghost_id", string(id))
+			log.Debug("migrate", "peer_id", string(peerID), "ghost_id", string(id))
 
 			if err := txn.Set(
 				append(prefix, append(id, aliasSuf...)...), alias); err != nil {
@@ -82,7 +82,7 @@ func MigrateRosterUseInternalIDs(s *storage.Storage) (err error) {
 			}
 
 		}
-		log.Info("✓ roster migrated to internal IDs")
+		log.Success("roster migrated to internal IDs")
 		return nil
 	})
 }

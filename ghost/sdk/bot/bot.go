@@ -110,13 +110,13 @@ func (b *Bot) SetReply(typ protocol.GhostMessage_Type, action handlers.Action) {
 }
 
 func (b *Bot) OnMessage(msg *protocol.GhostMessage) {
-	logger.Debug("unhandled message", "message", msg)
+	logger.Debug("unhandled", "message", msg)
 }
 
 func (b *Bot) listenSSEBus() {
 	go func() {
 		for msg := range sse.SSEMEssageBus {
-			logger.Debug("sse message", "message", string(msg.Bytes()))
+			logger.Debug("sse event", "message", string(msg.Bytes()))
 		}
 	}()
 }

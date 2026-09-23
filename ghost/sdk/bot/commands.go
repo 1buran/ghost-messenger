@@ -92,8 +92,7 @@ func (b *Bot) Subscribe(msg *protocol.GhostMessage) {
 			_, _ = b.SendMessage(fmt.Sprintf("You have been subscribed to topic %q!", topic),
 				msg.SenderID())
 		} else {
-			logger.Fail("failed to subscribe to topic",
-				"user", user, "topic", topic, "error", err)
+			logger.Fail("failed to subscribe", "user", user, "topic", topic, "error", err)
 		}
 	}
 }
@@ -121,8 +120,7 @@ func (b *Bot) Unsubscribe(msg *protocol.GhostMessage) {
 			_, _ = b.SendMessage(fmt.Sprintf("You have been unsubscribed from topic %q!", topic),
 				msg.SenderID())
 		} else {
-			logger.Fail("failed to unsubscribe from topic",
-				"user", user, "topic", topic, "error", err)
+			logger.Fail("failed to unsubscribe", "user", user, "topic", topic, "error", err)
 		}
 	}
 }
