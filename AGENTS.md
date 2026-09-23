@@ -151,3 +151,5 @@ npm run build
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#specification): `type: description`, lowercase and imperative (e.g. `fix: prevent racing of requests`, `feat: add send media content`, `docs: document the public api`).
 - Keep the commit subject within 50 characters
 - Wrap the commit body at 72 characters: hard-wrap every line at a word boundary, so no body line is longer than 72 characters.
+- Split a change set into thematic commits by slicing what is already on disk: never roll the working tree back, hand-craft intermediate file states or rewrite commits to make every commit in the series build on its own.
+- A file that carries several themes goes into a single commit; only the final state has to pass `go build`, `go test` and the linter.
