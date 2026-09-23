@@ -2,7 +2,6 @@ package node
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -96,7 +95,7 @@ func (con *dhtConn) WaitDial(ctx context.Context) {
 					if err := con.kademlia.Host().Connect(ctx, p); err != nil {
 						logger.Fail("failed to dial public DHT relay", "error", err)
 					} else {
-						logger.Success(fmt.Sprintf("Dial to public DHT relay: %q", p.ID))
+						logger.Success("Dial to public DHT", "relay", p.ID)
 						con.FireBootstrap()
 					}
 				})

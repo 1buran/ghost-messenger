@@ -2,7 +2,6 @@ package node
 
 import (
 	"context"
-	"fmt"
 	"net"
 	"strings"
 	"time"
@@ -52,7 +51,7 @@ func (d Discovery) KeepAnnouncing(ctx context.Context) {
 	if err != nil {
 		logger.Fail("announcing failed", "error", err)
 	} else {
-		logger.WithPrefix("⚞").Info(fmt.Sprintf("Announcing rooms: %q", rooms))
+		logger.WithPrefix("⚞").Info("Announcing", "rooms", rooms)
 		for _, room := range rooms {
 			util.Advertise(ctx, d.routing, room)
 		}
@@ -88,12 +87,12 @@ func (d Discovery) findPeersForever(ctx context.Context) {
 			alias := d.repo.AliasPeer(types.PeerID(p.ID.String()))
 			if len(p.Addrs) > 0 {
 				if err := d.host.Connect(ctx, p); err != nil {
-					logger.Fail(fmt.Sprintf("Connect to %s %q", alias, p.Addrs))
+					logger.Fail("Connect to", alias, p.Addrs)
 				} else {
-					logger.Success(fmt.Sprintf("Connect to %s %q", alias, p.Addrs))
+					logger.Success("Connect to", alias, p.Addrs)
 				}
 			} else {
-				logger.WithPrefix("◯").Info(fmt.Sprintf("Peer %s is offline", alias))
+				logger.WithPrefix("◯").Info(alias, "status", "offline")
 			}
 		}
 		return nil

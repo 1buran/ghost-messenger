@@ -6,7 +6,6 @@ package ghost
 import (
 	"context"
 	"embed"
-	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -122,7 +121,7 @@ func startListening(ctx context.Context, storagePath string) {
 		return
 	} else {
 		nodeHost = h
-		logger.WithPrefix("⣟").Info(fmt.Sprintf("Node started, use addresses: %q", h.Addrs()))
+		logger.WithPrefix("⣟").Info("Node started", "addresses", h.Addrs())
 	}
 
 	getP2PPort = func() int { return node.ExtractPort(h) }
