@@ -6,12 +6,12 @@ package core
 import (
 	"context"
 	"fmt"
-	"log/slog"
+
+	"github.com/1buran/ghost-messenger/ghost/logging"
 )
 
-// logger is the package logger, scoped with the pkg attribute. It is
-// built once instead of on every call, which would clone the handler each time.
-var logger = slog.Default().With("pkg", "core")
+// logger is the package logger, scoped with the "core" component.
+var logger = logging.New("core")
 
 // Msg is an event delivered to every registered model.
 type Msg any

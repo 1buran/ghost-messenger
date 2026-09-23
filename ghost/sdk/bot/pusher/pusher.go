@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
 
+	"github.com/1buran/ghost-messenger/ghost/logging"
 	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
@@ -28,9 +28,8 @@ type Service struct {
 
 func NewService(repo Repository) *Service { return &Service{repo: repo} }
 
-// logger is the package logger, scoped with the pkg attribute. It is
-// built once instead of on every call, which would clone the handler each time.
-var logger = slog.Default().With("pkg", "pusher")
+// logger is the package logger, scoped with the "pusher" component.
+var logger = logging.New("pusher")
 
 func (s *Service) TrackPush(msgID, eventID string, user types.GhostID) error {
 	key := pushPrefix + msgID

@@ -51,8 +51,8 @@ linters:
       forbid:
         - pattern: '^slog\.SetDefault$'
           msg: >-
-            package loggers capture slog.Default() at init; use
-            slog.SetLogLoggerLevel instead
+            application loggers are built by ghost/logging; do not replace
+            the global slog default
     gocritic:
       enabled-checks:
         - appendCombine

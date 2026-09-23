@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
-	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
 
+	"github.com/1buran/ghost-messenger/ghost/logging"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sdk/bot"
 )
@@ -60,21 +60,11 @@ func NewEchoBot(ctx context.Context) *EchoBot {
 	return echo
 }
 
-// setupLogger keeps the default slog handler, which writes plain log-style
-// lines to stderr ("2026/09/20 13:57:28 INFO ✓ node started pkg=sdk").
-// The GHOST_LOG_LEVEL environment variable controls the level ("debug"
-// enables trace logs).
-//
-// Do not call slog.SetDefault here or anywhere else: package loggers are
-// built once as slog.Default().With("pkg", ...) at package init and would
-// keep the handler captured at that moment. The level must be changed with
-// slog.SetLogLoggerLevel, which the default handler reads on every record.
-// The linter (forbidigo) forbids SetDefault.
+// setupLogger sets the log level for the bot. GHOST_LOG_LEVEL controls it
+// ("debug" enables the trace logs); an empty or invalid value means Info.
+// The bot process has no UI sink, so records go to the console only.
 func setupLogger() {
-	var level slog.Level
-	// An empty or invalid value keeps the zero value (Info).
-	_ = level.UnmarshalText([]byte(os.Getenv("GHOST_LOG_LEVEL")))
-	slog.SetLogLoggerLevel(level)
+	logging.SetLevel(logging.ParseLevel(os.Getenv("GHOST_LOG_LEVEL")))
 }
 
 func main() {

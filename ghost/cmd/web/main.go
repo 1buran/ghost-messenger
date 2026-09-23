@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/1buran/ghost-messenger/ghost"
+	"github.com/1buran/ghost-messenger/ghost/logging"
 )
 
 const (
@@ -17,6 +18,10 @@ const (
 )
 
 func main() {
+	// GHOST_LOG_LEVEL controls the console and the UI logs ("debug" enables
+	// the trace logs); an empty or invalid value means Info.
+	logging.SetLevel(logging.ParseLevel(os.Getenv("GHOST_LOG_LEVEL")))
+
 	var storagePath string
 	home, _ := os.UserHomeDir()
 	if sp, ok := os.LookupEnv(envVarName); ok {

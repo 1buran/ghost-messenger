@@ -7,13 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- `migrations.Run` takes only the store now: it logs through `ghost/logging`
+  instead of the removed `logInfo`/`logError` callbacks.
+
+### Added
+
+- `ghost/logging`: the application logger. It fans every record out to a plain
+  console line and to the UI log tab (Tech/Warn/Error SSE frames); the level is
+  set with `logging.SetLevel`. The console line keeps the timestamp, the level
+  and the component; the UI frame keeps only the prefixes and the message.
+- Application, migration and node lifecycle messages now reach the console and
+  the UI log tab from a single `logger.Info`/`logger.Error` call.
+
 ### Changed
 
-- Each package builds its scoped logger once instead of cloning the `slog`
-  handler on every log call (`sdk`, `bot`, `news`, `pusher`, `core`).
-- Renamed the per-package log attribute `component` to `pkg`
-  (`2026/09/21 16:11:49 INFO ✓ node started pkg=sdk`) in `sdk`, `core`,
-  `bot`, `news`, `pusher` and `migrations`.
+- Console lines look like `2026/09/22 17:44:43 INF [sdk] ✓ node started`: a
+  three-letter level, the component in brackets, a prefix column (`✓`, `⡫`, …)
+  and quoted `key=value` attributes. UI frames keep only the prefixes, the
+  message and `key: value` attributes (`✕ failed error: "EOF"`), because the UI
+  renders Tech and Error itself.
+- Scoped loggers are built once per package via `logging.New(component)`
+  instead of cloning the `slog` handler on every call.
+- `GHOST_LOG_LEVEL` now also controls the web client, not only the bot.
+- `ghost/logging` is split into `init.go`, `logger.go` and `handler.go`, and its
+  fan-out is the standard `slog.MultiHandler`.
+- `slog.SetDefault` is rejected by the `forbidigo` linter (`.golangci.yml`):
+  application loggers come from `ghost/logging`.
+- Console lines are written to stderr; on Android logcat shows them with the
+  ERROR priority.
 
 ## [v0.1.0] - 2026-09-20
 

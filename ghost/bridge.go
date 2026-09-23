@@ -7,6 +7,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"sync"
@@ -21,6 +22,7 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/domain"
 	"github.com/1buran/ghost-messenger/ghost/handlers"
 	"github.com/1buran/ghost-messenger/ghost/identity"
+	"github.com/1buran/ghost-messenger/ghost/logging"
 	"github.com/1buran/ghost-messenger/ghost/messages"
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
@@ -62,15 +64,11 @@ func GetPeerID() string { return getPeerID() }
 // ConnectToPeer connects to the given multiaddr and returns a status message.
 func ConnectToPeer(addr string) string { return connectToPeer(addr) }
 
+// logger is the application logger, scoped with the "app" component.
+var logger = logging.New("app")
+
 func init() {
 	fixTimezone()
-}
-
-func logError(bus *sse.Bus, prefix string, err error) {
-	// todo: use a real logger instead of fmt.Printf so the output is consistent
-	// with the rest of the app (AGENTS.md says to use the sse package).
-	fmt.Printf("GHOST: %s: %v\n", prefix, err)
-	bus.NotifyError(fmt.Sprintf("✕ %s: %v", prefix, err))
 }
 
 func startListening(ctx context.Context, storagePath string) {
@@ -79,33 +77,43 @@ func startListening(ctx context.Context, storagePath string) {
 	dispatch.RegisterConsumer(sse.NewNoticeModel())
 	bus := sse.NewBus(dispatch)
 
-	bus.NotifyTech("⡫ ⟨SYSTEM⟩ Boot...")
-	bus.NotifyTech("⢷ Protocol " + protocol.StreamID)
-	bus.NotifyTech("⡻ Version " + Version)
+	// Every record goes to the console and, through this sink, to the UI log
+	// tab: Info and Warn as Tech frames, Error as an Error frame.
+	logging.SetSink(func(level slog.Level, text string) {
+		if level >= slog.LevelError {
+			bus.NotifyError(text)
+			return
+		}
+		bus.NotifyTech(text)
+	})
+
+	logger.Info("⡫ ⟨SYSTEM⟩ Boot...")
+	logger.Info("⢷ Protocol " + protocol.StreamID)
+	logger.Info("⡻ Version " + Version)
 
 	tz, _ := time.Now().Zone()
-	bus.NotifyTech("⢤ Local timezone: " + tz)
+	logger.Info("⢤ Local timezone: " + tz)
 
 	store, err := storage.InitStore(ctx, storagePath)
 	nodeStore = store
 	if err != nil {
-		logError(bus, "init store failed", err)
+		logger.Error("init store failed", "error", err)
 		// todo: return here (or stop). store is nil on error and
-		// migrations.Run(store, ...) below will panic on store.Database().
+		// migrations.Run(store) below will panic on store.Database().
 	}
 
-	migrations.Run(store, bus.NotifyTech, bus.NotifyError)
+	migrations.Run(store)
 
 	priv, err := node.LoadOrCreateKey(store)
 	if err != nil {
-		logError(bus, "load or create key failed", err)
+		logger.Error("load or create key failed", "error", err)
 	} else {
-		bus.NotifyTech("⡷ Key loaded")
+		logger.Info("⡷ Key loaded")
 	}
 
 	rid, err := peer.IDFromPrivateKey(priv)
 	if err != nil {
-		logError(bus, "get id from priv key failed", err)
+		logger.Error("get id from priv key failed", "error", err)
 	}
 
 	id := store.GhostID(types.PeerID(rid.String()))
@@ -114,16 +122,15 @@ func startListening(ctx context.Context, storagePath string) {
 	roster := contacts.NewService(store)
 	roster.JoinRoom(node.GlobalRoom)
 
-	bus.NotifyTech("✓ DHT enabled")
+	logger.Info("✓ DHT enabled")
 
 	h, err := node.NewHost(priv, true)
 	if err != nil {
-		logError(bus, "create new host failed", err)
+		logger.Error("create new host failed", "error", err)
 		return
 	} else {
 		nodeHost = h
-		bus.NotifyTech(
-			fmt.Sprintf("⣟ Node started, use addresses: %q", h.Addrs()))
+		logger.Info(fmt.Sprintf("⣟ Node started, use addresses: %q", h.Addrs()))
 	}
 
 	getP2PPort = func() int { return node.ExtractPort(h) }
@@ -137,14 +144,14 @@ func startListening(ctx context.Context, storagePath string) {
 
 	router, err := messages.NewRouter(roster, messenger, bus)
 	if err != nil {
-		logError(bus, "create message router failed", err)
+		logger.Error("create message router failed", "error", err)
 		return
 	}
 	dispatch.RegisterConsumer(router)
 
 	outbox, err := messages.NewOutbox(messenger)
 	if err != nil {
-		logError(bus, "create message outbox failed", err)
+		logger.Error("create message outbox failed", "error", err)
 		return
 	}
 	dispatch.RegisterConsumer(outbox)

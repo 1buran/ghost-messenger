@@ -1,11 +1,11 @@
 package news
 
 import (
-	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/1buran/ghost-messenger/ghost/htmlpart"
+	"github.com/1buran/ghost-messenger/ghost/logging"
 	"github.com/1buran/ghost-messenger/ghost/storage/events"
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
@@ -56,9 +56,8 @@ func NewService(
 	}
 }
 
-// logger is the package logger, scoped with the pkg attribute. It is
-// built once instead of on every call, which would clone the handler each time.
-var logger = slog.Default().With("pkg", "news")
+// logger is the package logger, scoped with the "news" component.
+var logger = logging.New("news")
 
 func (s *Service) Prefix(html bool) string {
 	if html {

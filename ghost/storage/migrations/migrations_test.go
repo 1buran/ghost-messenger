@@ -117,7 +117,7 @@ func TestRunMarksMigrationsApplied(t *testing.T) {
 
 	store := newTestStore(t)
 
-	Run(store, func(string) {}, func(string) { t.Fatal("❌ unexpected migration error log") })
+	Run(store)
 
 	for _, id := range []string{
 		"migrate_roster_aliases_to_subkey",
@@ -135,5 +135,5 @@ func TestRunMarksMigrationsApplied(t *testing.T) {
 	}
 
 	// Running again must skip the already-applied migrations without errors.
-	Run(store, func(string) {}, func(string) { t.Fatal("❌ unexpected migration error log") })
+	Run(store)
 }

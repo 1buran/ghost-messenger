@@ -63,6 +63,8 @@ npm run build
 - `chat/`, `contacts/`, `identity/`, `cache/` — services.
 - `handlers/` — HTTP handlers for the WebView.
 - `sse/` — Server-Sent Events for the UI (technical messages, errors).
+- `logging/` — application logger: fans records out to the console and the UI log
+  tab, and owns the record format.
 - `protocol/` — protobuf messages (generated from `message.proto`).
 - `sdk/` — SDK for bots and the web client.
 - `types/` — domain types: `GhostID` (short internal ID) and `PeerID` (libp2p peer.ID).
@@ -105,12 +107,23 @@ npm run build
 ## Conventions
 
 - Wrap errors with `fmt.Errorf("...: %w", err)`.
-- Log/notify the UI through the injected notifier (e.g. `sse.Bus`
-  methods `NotifyTech`, `NotifyError`), not directly to stdout.
-- Do not call `slog.SetDefault`: package loggers are built once as
-  `slog.Default().With("pkg", ...)` at init and would keep the handler
-  captured at that moment. Control the level with `slog.SetLogLoggerLevel`
-  (`GHOST_LOG_LEVEL`); the rule is enforced by `forbidigo` in `.golangci.yml`.
+- Log through `ghost/logging` (`logging.New`), which fans records out to the
+  console and the UI; nothing is written to stdout directly. Levels: `Fail`
+  (Error) when the operation did not achieve its goal, `Warn` when the code
+  handled an abnormal situation and continues (retry, fallback), `Success`
+  (`Info`) for status. `Success`/`Fail` carry the ✓/✕ prefixes; do not
+  hand-roll `WithPrefix("✓")`/`WithPrefix("✕")` — `WithPrefix` is for
+  non-standard glyphs (⡫, 🚀, …) only. The UI frame type follows the level:
+  Error → `Error`, Warn → `Warn`, the rest → `Tech`.
+- Send domain and UI events (messages, roster, alerts, …) through the injected
+  notifier (`sse.Bus`), not through the logger.
+- Do not call `slog.SetDefault`: application loggers are built by
+  `ghost/logging`, which fans records out to the console and the UI. Replacing
+  the global default would hijack `log`/`slog` output from dependencies.
+  Control the level with `logging.SetLevel` (`GHOST_LOG_LEVEL`); the UI leg is
+  installed once by the composition root (`logging.SetSink(sse.NotifyLog)`),
+  because package loggers exist before the SSE bus. The rule is enforced by
+  `forbidigo` in `.golangci.yml`.
 - Do not mix up domain ID types: `types.GhostID` != `types.PeerID`.
 - Declare Android/Kotlin-exported functions in `bridge.go`.
 - Do not edit generated code (`*.pb.go`) by hand — change `message.proto` and

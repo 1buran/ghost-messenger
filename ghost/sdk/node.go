@@ -3,7 +3,6 @@ package sdk
 import (
 	"context"
 	"iter"
-	"log/slog"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
@@ -12,6 +11,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/1buran/ghost-messenger/ghost/contacts"
+	"github.com/1buran/ghost-messenger/ghost/logging"
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/1buran/ghost-messenger/ghost/storage/events"
@@ -46,9 +46,8 @@ var (
 	_ Roster = (*contacts.Service)(nil)
 )
 
-// logger is the package logger, scoped with the pkg attribute. It is
-// built once instead of on every call, which would clone the handler each time.
-var logger = slog.Default().With("pkg", "sdk")
+// logger is the package logger, scoped with the "sdk" component.
+var logger = logging.New("sdk")
 
 func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKey, host.Host, Roster, Store, error) {
 	st, err := storage.InitStore(ctx, storagePath)
@@ -57,9 +56,7 @@ func Init(ctx context.Context, storagePath string) (types.GhostID, crypto.PrivKe
 	}
 	logger.Info("✓ storage initialized")
 
-	migrations.Run(st,
-		func(msg string) { logger.Info(msg) },
-		func(msg string) { logger.Error(msg) })
+	migrations.Run(st)
 
 	priv, err := node.LoadOrCreateKey(st)
 	if err != nil {

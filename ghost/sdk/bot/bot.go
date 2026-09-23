@@ -2,7 +2,6 @@ package bot
 
 import (
 	"context"
-	"log/slog"
 	"regexp"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/core"
+	"github.com/1buran/ghost-messenger/ghost/logging"
 	"github.com/1buran/ghost-messenger/ghost/node"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/sdk"
@@ -31,9 +31,8 @@ const (
 	roomPrefix = "ghost-room-bot-"
 )
 
-// logger is the package logger, scoped with the pkg attribute. It is
-// built once instead of on every call, which would clone the handler each time.
-var logger = slog.Default().With("pkg", "bot")
+// logger is the package logger, scoped with the "bot" component.
+var logger = logging.New("bot")
 
 type Bot struct {
 	id       types.GhostID

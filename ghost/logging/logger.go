@@ -1,0 +1,72 @@
+package logging
+
+import (
+	"log/slog"
+)
+
+// prefixKey is the attribute key of a prefix. The value carries a private type,
+// so an ordinary attribute with the same key is rendered as usual.
+const prefixKey = "prefix"
+
+// prefix is the value type of a prefix attribute.
+type prefix string
+
+// Prefix returns an attribute rendered before the message. Prefixes are joined
+// with a space, so calls compose:
+//
+//	logger.WithPrefix("✓").Info("peer connected")
+//	// 2026/09/22 17:44:43 INF [sdk] ✓ peer connected
+func Prefix(s string) slog.Attr { return slog.Any(prefixKey, prefix(s)) }
+
+var (
+	// Success is the ✓ prefix.
+	Success = Prefix("✓")
+	// Fail is the ✕ prefix.
+	Fail = Prefix("✕")
+)
+
+// Logger is a [slog.Logger] with prefix helpers. [New] returns it so that call
+// sites can write logger.Success(...) and logger.WithPrefix(...).
+type Logger struct {
+	*slog.Logger
+}
+
+// New returns a logger for the given component. The component is printed on
+// the console only, in brackets: New("sdk") renders the "[sdk]" column.
+func New(component string) *Logger {
+	return &Logger{slog.New(slog.NewMultiHandler(
+		&handler{component: component, console: true, kvSep: "=", emit: emitConsole},
+		&handler{component: component, kvSep: ": ", emit: emitSSE},
+	))}
+}
+
+// WithPrefix appends a prefix and returns a new logger. Successive calls
+// compose: WithPrefix("a").WithPrefix("b") renders "a b".
+func (l *Logger) WithPrefix(s string) *Logger {
+	if s == "" {
+		return l
+	}
+	return &Logger{l.Logger.With(Prefix(s))}
+}
+
+// Success logs the message at Info level with the ✓ prefix.
+func (l *Logger) Success(msg string, args ...any) {
+	l.Info(msg, append(args, Success)...)
+}
+
+// Fail logs the message at Error level with the ✕ prefix.
+func (l *Logger) Fail(msg string, args ...any) {
+	l.Error(msg, append(args, Fail)...)
+}
+
+// With returns a logger with the given attributes. The prefix helpers stay
+// available on the result.
+func (l *Logger) With(args ...any) *Logger {
+	return &Logger{l.Logger.With(args...)}
+}
+
+// WithGroup returns a logger with the given group opened. The prefix helpers
+// stay available on the result.
+func (l *Logger) WithGroup(name string) *Logger {
+	return &Logger{l.Logger.WithGroup(name)}
+}

@@ -2,15 +2,15 @@ package migrations
 
 import (
 	"fmt"
-	"log/slog"
 
+	"github.com/1buran/ghost-messenger/ghost/logging"
 	"github.com/1buran/ghost-messenger/ghost/storage"
 	"github.com/1buran/ghost-messenger/ghost/storage/dbutil"
 )
 
 // migrationLogger returns a logger scoped to a single migration.
-func migrationLogger(name string) *slog.Logger {
-	return slog.Default().With("pkg", "migrations", "migration", name)
+func migrationLogger(name string) *logging.Logger {
+	return logging.New("migrations").With("migration", name)
 }
 
 type migration struct {
@@ -18,7 +18,8 @@ type migration struct {
 	fn func(s *storage.Storage) error
 }
 
-func Run(store *storage.Storage, logInfo func(string), logError func(string)) {
+// Run applies every pending migration to store.
+func Run(store *storage.Storage) {
 	all := []migration{
 		{id: "migrate_roster_aliases_to_subkey", fn: MigrateRosterAliasesToSubkey},
 		{id: "migrate_roster_use_internal_ids", fn: MigrateRosterUseInternalIDs},
@@ -26,22 +27,23 @@ func Run(store *storage.Storage, logInfo func(string), logError func(string)) {
 	}
 
 	for _, m := range all {
+		log := migrationLogger(m.id)
 		applied := fmt.Sprintf("migrations:%s:applied", m.id)
 		// todo: guard against store == nil (InitStore error) and don't ignore
 		// the error when saving the applied marker: a failed marker write makes
 		// the migration re-run on every start (must be idempotent then).
 		if data, err := dbutil.Load(store.Database(), applied); err == nil && string(data) == "1" {
-			logInfo("✓ Data migration " + m.id)
+			log.Info("✓ data migration applied")
 			continue
 		}
 
-		logInfo("🚀 [MIGRATION] Running: " + m.id)
+		log.Info("🚀 migration running")
 		if err := m.fn(store); err != nil {
-			logError(fmt.Sprintf("✕ %s, error: %v", m.id, err))
+			log.Error("✕ migration failed", "error", err)
 			return
 		}
 
 		_ = dbutil.Save(store.Database(), applied, []byte("1"))
-		logInfo(fmt.Sprintf("✅ [MIGRATION] %s done", m.id))
+		log.Info("✅ migration done")
 	}
 }
