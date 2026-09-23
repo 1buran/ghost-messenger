@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `migrations.Run` takes only the store now: it logs through `ghost/logging`
   instead of the removed `logInfo`/`logError` callbacks.
+- `node.Announce` and `node.NewDiscoveryService` no longer take a dispatcher:
+  node status and transport errors are log records now.
 
 ### Added
 
@@ -37,12 +39,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GHOST_LOG_LEVEL` now also controls the web client, not only the bot.
 - Log frames bypass the core dispatcher (`sse.NotifyLog`) so the log tab keeps
   their order: the dispatcher runs effects concurrently and reorders frames.
+- Node status and transport errors are logged through `ghost/logging`, so they
+  now also reach the console and obey `GHOST_LOG_LEVEL` (`warn` hides them from
+  the UI too; before they were always shown).
 - `ghost/logging` is split into `init.go`, `logger.go` and `handler.go`, and its
   fan-out is the standard `slog.MultiHandler`.
 - `slog.SetDefault` is rejected by the `forbidigo` linter (`.golangci.yml`):
   application loggers come from `ghost/logging`.
 - Console lines are written to stderr; on Android logcat shows them with the
   ERROR priority.
+
+### Removed
+
+- `node.NoticeTech`, `node.NoticeError` and `sse.NoticeModel`: node status and
+  transport errors are plain log records (`INF [node] ✓ Create DHT instance`).
 
 ## [v0.1.0] - 2026-09-20
 

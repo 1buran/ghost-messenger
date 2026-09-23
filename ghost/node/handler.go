@@ -2,7 +2,6 @@ package node
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/libp2p/go-libp2p/core/network"
 
@@ -14,8 +13,8 @@ import (
 
 // GhostMessageStreamHandler reads a message from the stream, validates the
 // transport envelope, and forwards the protocol message to the dispatcher.
-// Errors are sent as NoticeError messages; message-type specific handling
-// lives in the messages router.
+// Errors are logged through the logging package; message-type specific
+// handling lives in the messages router.
 func GhostMessageStreamHandler(
 	roster *contacts.Service,
 	dispatch *core.Dispatcher,
@@ -27,16 +26,15 @@ func GhostMessageStreamHandler(
 		if err != nil {
 			if errors.Is(err, protocol.ErrVerificationFailed) ||
 				errors.Is(err, protocol.ErrSenderIDMismatch) {
-				dispatch.Send(NoticeError{Text: "❌ message is invalid or fake: " + err.Error()})
+				logger.Fail("message is invalid or fake", "error", err)
 				return
 			}
-			dispatch.Send(NoticeError{Text: "read message from stream failed: " + err.Error()})
+			logger.Fail("failed to read message from stream", "error", err)
 			return
 		}
 
 		if !domain.IsUUID(msg.GetId()) {
-			dispatch.Send(NoticeError{Text: fmt.Sprintf(
-				"🚫 Malformed packet from %s", s.Conn().RemotePeer())})
+			logger.Fail("malformed packet", "peer", s.Conn().RemotePeer())
 			return
 		}
 

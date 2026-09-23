@@ -8,8 +8,16 @@ import (
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
+
+	"github.com/1buran/ghost-messenger/ghost/logging"
 )
 
+// logger is the package logger: node status and transport errors go to the
+// console and to the UI log tab.
+var logger = logging.New("node")
+
+// NewHost creates the libp2p host with the connection manager limits and,
+// when enableDHT is set, relay and hole punching support.
 func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 	// save batery, use max 20 connections
 	cm, err := connmgr.NewConnManager(

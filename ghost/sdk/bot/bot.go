@@ -70,7 +70,6 @@ func NewBot(ctx context.Context, name, storagePath string) *Bot {
 
 	b.dispatch = core.NewDispatcher()
 	b.dispatch.RegisterConsumer(&sse.SSEMessage{})
-	b.dispatch.RegisterConsumer(sse.NewNoticeModel())
 	go b.dispatch.Run(ctx)
 	b.bus = sse.NewBus(b.dispatch)
 
@@ -181,7 +180,7 @@ func (b *Bot) RunForever(ctx context.Context) {
 	b.h.SetStreamHandler(protocol.BotID, b.handleStream)
 	b.h.SetStreamHandler(protocol.StreamID, b.handleStream)
 
-	b.kdht, b.rt = node.Announce(ctx, b.h, b.dispatch)
+	b.kdht, b.rt = node.Announce(ctx, b.h)
 	// todo: Announce may return nil rt on DHT init failure; nil-check before
 	// KeepAnnouncing/StartSubscribersConnector or they will panic.
 

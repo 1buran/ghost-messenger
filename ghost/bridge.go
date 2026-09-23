@@ -73,7 +73,6 @@ func init() {
 func startListening(ctx context.Context, storagePath string) {
 	dispatch := core.NewDispatcher()
 	dispatch.RegisterConsumer(&sse.SSEMessage{})
-	dispatch.RegisterConsumer(sse.NewNoticeModel())
 	bus := sse.NewBus(dispatch)
 
 	// Every record goes to the console and, through this sink, to the UI log
@@ -129,7 +128,7 @@ func startListening(ctx context.Context, storagePath string) {
 	getP2PPort = func() int { return node.ExtractPort(h) }
 	connectToPeer = func(addr string) string { return node.ConnectToPeer(h, addr) }
 
-	dis := node.NewDiscoveryService(h, store, dispatch)
+	dis := node.NewDiscoveryService(h, store)
 	dis.Start(ctx)
 
 	alias := roster.Alias(id)
