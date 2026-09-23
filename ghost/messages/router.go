@@ -37,7 +37,6 @@ type acker interface {
 
 // notifier is the UI notification contract used by message handlers.
 type notifier interface {
-	NotifyError(text string)
 	NotifyRecv(from string, text any, peer types.GhostID)
 	NotifyRecvHTML(from, text string, peer types.GhostID)
 	NotifyImage(from, bs64, title string, peer types.GhostID)

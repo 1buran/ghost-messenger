@@ -29,7 +29,7 @@ func TestSSEMessageModelForwardsToBus(t *testing.T) {
 	}
 }
 
-func TestBusNotifyErrorGoesThroughDispatcher(t *testing.T) {
+func TestBusNotifyGoesThroughDispatcher(t *testing.T) {
 	// Serial: the test consumes from the shared package-level SSEMEssageBus.
 	ctx := t.Context()
 
@@ -38,12 +38,12 @@ func TestBusNotifyErrorGoesThroughDispatcher(t *testing.T) {
 	go d.Run(ctx)
 
 	bus := NewBus(d)
-	bus.NotifyError("boom")
+	bus.NotifyInfo("boom")
 
 	select {
 	case frame := <-SSEMEssageBus:
 		got := string(frame.Bytes())
-		if !strings.Contains(got, "event: Error") || !strings.Contains(got, "boom") {
+		if !strings.Contains(got, "event: Info") || !strings.Contains(got, "boom") {
 			t.Fatalf("❌ unexpected frame: %s", got)
 		}
 	case <-time.After(2 * time.Second):

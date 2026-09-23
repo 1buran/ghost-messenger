@@ -84,14 +84,6 @@ func (m SSEMessage) Bytes() []byte {
 	return res
 }
 
-func (b *Bus) NotifyError(text string) {
-	b.dispatch.Send(SSEMessage{Type: ErroMsg, Text: htmlpart.MessageError(text)})
-}
-
-func (b *Bus) NotifyTech(text string) {
-	b.dispatch.Send(SSEMessage{Type: TechMsg, Text: htmlpart.MessageTech(text)})
-}
-
 func (b *Bus) NotifyRecv(from string, text any, peer types.GhostID) {
 	b.dispatch.Send(SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(text, peer, from)})
 }

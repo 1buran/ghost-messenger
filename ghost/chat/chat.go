@@ -9,9 +9,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/1buran/ghost-messenger/ghost/logging"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
+
+// logger is the package logger: delivery failures go to the console and to the
+// UI log tab.
+var logger = logging.New("chat")
 
 type Channel interface {
 	// Send sends msg to the given peer and returns an error if delivery failed.
@@ -27,7 +32,6 @@ type Repository interface {
 type Notifier interface {
 	NotifySend(msgID string, text any, to types.GhostID, alias string)
 	NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string)
-	NotifyError(text string)
 	NotifyAlert(text string)
 }
 
@@ -97,7 +101,7 @@ func (s Service) Send(msg *protocol.GhostMessage, to types.GhostID) (err error) 
 
 	peer := s.repo.PeerID(to)
 	if err = s.channel.Send(ctx, msg, peer); err != nil {
-		s.notify.NotifyError(err.Error())
+		logger.Fail("failed to send message", "to", s.repo.Alias(to), "error", err)
 		if alert := errors.Unwrap(err); alert != nil {
 			s.notify.NotifyAlert(alert.Error())
 		} else {

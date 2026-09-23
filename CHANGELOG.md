@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Node status and transport errors are logged through `ghost/logging`, so they
   now also reach the console and obey `GHOST_LOG_LEVEL` (`warn` hides them from
   the UI too; before they were always shown).
+- Message delivery failures are logged too (`ERR [chat] ✕ failed to send
+  message to=Alice error="…"`) instead of going straight to the UI bus; the UI
+  alert on a failed send stays.
 - `ghost/logging` is split into `init.go`, `logger.go` and `handler.go`, and its
   fan-out is the standard `slog.MultiHandler`.
 - `slog.SetDefault` is rejected by the `forbidigo` linter (`.golangci.yml`):
@@ -53,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `node.NoticeTech`, `node.NoticeError` and `sse.NoticeModel`: node status and
   transport errors are plain log records (`INF [node] ✓ Create DHT instance`).
+- `sse.Bus.NotifyError`, `sse.Bus.NotifyTech` and the `NotifyError` methods of
+  the `chat` and `messages` notifier contracts: those notifications are log
+  records now.
 
 ## [v0.1.0] - 2026-09-20
 

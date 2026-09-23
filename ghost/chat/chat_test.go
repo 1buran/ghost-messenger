@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/1buran/ghost-messenger/ghost/logging"
 	"github.com/1buran/ghost-messenger/ghost/protocol"
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
@@ -43,7 +46,6 @@ type fakeNotifier struct {
 	imageTo    types.GhostID
 	imageAlias string
 
-	errorText string
 	alertText string
 }
 
@@ -55,7 +57,6 @@ func (f *fakeNotifier) NotifySendImage(msgID, bs64, title string, to types.Ghost
 	f.imageID, f.imageBs64, f.imageTitle, f.imageTo, f.imageAlias = msgID, bs64, title, to, alias
 }
 
-func (f *fakeNotifier) NotifyError(text string) { f.errorText = text }
 func (f *fakeNotifier) NotifyAlert(text string) { f.alertText = text }
 
 func newTestService() (Service, *fakeChannel, *fakeRepo, *fakeNotifier) {
@@ -209,8 +210,19 @@ func TestServiceControlMessages(t *testing.T) {
 	}
 }
 
-func TestServiceSendErrorNotifies(t *testing.T) {
+func TestServiceSendFailureAlerts(t *testing.T) {
 	t.Parallel()
+
+	var (
+		mu     sync.Mutex
+		frames []string
+	)
+	logging.SetSink(func(_ slog.Level, text string) {
+		mu.Lock()
+		defer mu.Unlock()
+		frames = append(frames, text)
+	})
+	t.Cleanup(func() { logging.SetSink(nil) })
 
 	tests := []struct {
 		name      string
@@ -232,11 +244,21 @@ func TestServiceSendErrorNotifies(t *testing.T) {
 			if err == nil {
 				t.Fatal("❌ SendText succeeded, want error")
 			}
-			if notify.errorText != tt.err.Error() {
-				t.Fatalf("❌ NotifyError(%q), want %q", notify.errorText, tt.err.Error())
-			}
 			if notify.alertText != tt.wantAlert {
 				t.Fatalf("❌ NotifyAlert(%q), want %q", notify.alertText, tt.wantAlert)
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+			var logged bool
+			for _, frame := range frames {
+				if strings.Contains(frame, "✕ failed to send message") &&
+					strings.Contains(frame, tt.err.Error()) {
+					logged = true
+				}
+			}
+			if !logged {
+				t.Fatalf("❌ no failure log frame, frames = %q", frames)
 			}
 		})
 	}

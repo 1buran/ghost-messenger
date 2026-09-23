@@ -65,7 +65,6 @@ type fakeNotifier struct {
 	infoText  string
 }
 
-func (f *fakeNotifier) NotifyError(text string) {}
 func (f *fakeNotifier) NotifyRecv(from string, text any, peer types.GhostID) {
 	f.recvFrom, f.recvText, f.recvPeer = from, fmt.Sprint(text), peer
 }
