@@ -188,14 +188,17 @@ func (h *handler) appendAttr(buf []byte, groups []string, a slog.Attr) []byte {
 	buf = append(buf, ' ')
 	buf = append(buf, key...)
 	buf = append(buf, h.kvSep...)
-	return appendValue(buf, a.Value)
+	return appendValue(buf, a.Value, h.console)
 }
 
-func appendValue(buf []byte, v slog.Value) []byte {
+func appendValue(buf []byte, v slog.Value, console bool) []byte {
 	if v.Kind() == slog.KindTime {
 		return append(buf, v.Time().Format(time.RFC3339)...)
 	}
-	return appendQuoted(buf, fmt.Sprint(v.Any()))
+	if console {
+		return appendQuoted(buf, fmt.Sprint(v.Any()))
+	}
+	return append(buf, fmt.Sprint(v.Any())...)
 }
 
 func appendQuoted(buf []byte, s string) []byte {
