@@ -116,7 +116,7 @@ func TestSSESink(t *testing.T) {
 	if want := (frame{slog.LevelInfo, "✓ node started"}); frames[0] != want {
 		t.Fatalf("frames[0] = %+v, want %+v", frames[0], want)
 	}
-	if want := `✕ failed to read message error: "unexpected EOF"`; frames[1].text != want {
+	if want := `✕ failed to read message error: unexpected EOF`; frames[1].text != want {
 		t.Fatalf("frames[1].text = %q, want %q", frames[1].text, want)
 	}
 	if want := "connected peer: abc id: 12D3"; frames[2].text != want {
