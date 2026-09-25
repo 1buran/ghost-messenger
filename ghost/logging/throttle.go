@@ -15,12 +15,6 @@ const throttleWindow = 5 * time.Minute
 // intense burst is not lost when it stops before the window ends.
 const maxSuppressed = 100
 
-// summaryMark leads a summary line, ≡ standing for the identical lines it
-// replaces:
-//
-//	2026/09/24 14:14:07 INF [node] ≡ 4 more: ◯ Azazel status=offline
-const summaryMark = "≡"
-
 // maxBuckets bounds the tracker: every bucket owns a watcher goroutine, so the
 // cap bounds both the map and the goroutines. One client is unlikely to have more
 // than 128 messages repeating at the same time; beyond that a new message is

@@ -43,8 +43,11 @@ func (h *handler) Enabled(_ context.Context, l slog.Level) bool {
 	return l >= level.Level()
 }
 
-// Handle formats the record and passes the line to the emit function. A
-// repeated body is suppressed and reported as a summary line instead.
+// Handle formats the record and passes the line to the emit function. A repeated
+// body is suppressed and counted in a trailing suffix, the way the runtime marks
+// the frames it elides, so the summary line looks like the original one:
+//
+//	✕ Connect to Azazel: [/ip4/.../tcp/41231] ... 4 suppressed ...
 func (h *handler) Handle(_ context.Context, r slog.Record) error {
 	// Record prefixes are rendered before the message, so they are collected
 	// first; the second pass renders the remaining attributes.
@@ -92,8 +95,8 @@ func (h *handler) Handle(_ context.Context, r slog.Record) error {
 			return nil
 		}
 		if suppressed > 0 {
-			prefix := summaryMark + " " + strconv.Itoa(suppressed) + " more: "
-			body = append([]byte(prefix), body...)
+			suffix := " ... " + strconv.Itoa(suppressed) + " suppressed ..."
+			body = append(body, suffix...)
 		}
 	}
 

@@ -33,10 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one per record level, each with its own colour.
 - Repeated records are throttled: a diagnostic that repeats (like
   `◯ Azazel status=offline` once a minute) is printed once and then collapses
-  into one summary line per five minutes
-  (`≡ 4 more: ◯ Azazel status=offline`). The bucket key is the FNV
-  hash of the rendered line without the timestamp, level and component, with the
-  words sorted, so attribute order (for example, the order of peer addresses)
+  into one line per five minutes carrying a trailing count of the suppressed
+  repeats (`◯ Azazel status=offline ... 4 suppressed ...`), the way the runtime
+  marks elided stack frames. The bucket key is the FNV hash of the rendered line
+  without the timestamp, level and component, with
+  the words sorted, so attribute order (for example, the order of peer addresses)
   does not matter while different aliases are counted separately; the console and
   the UI are throttled independently. Every level is throttled, errors included,
   so an error storm is collapsed the same way. Once the window elapsed or

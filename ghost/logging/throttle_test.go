@@ -272,8 +272,8 @@ func TestHandlerThrottlesRepeats(t *testing.T) {
 
 		assertBodies(t, bodies(out()), []string{
 			"INF [node] ◯ Azazel status=offline",
-			"INF [node] ≡ 4 more: ◯ Azazel status=offline",
-			"INF [node] ≡ 4 more: ◯ Azazel status=offline", // the next window
+			"INF [node] ◯ Azazel status=offline ... 4 suppressed ...",
+			"INF [node] ◯ Azazel status=offline ... 4 suppressed ...", // the next window
 		})
 		drain(h.throttle)
 	})
@@ -299,7 +299,7 @@ func TestHandlerKeepsAliasesApart(t *testing.T) {
 		assertBodies(t, bodies(out()), []string{
 			"INF [node] Azazel status=offline",
 			"INF [node] Alice status=offline",
-			"INF [node] ≡ 3 more: Azazel status=offline",
+			"INF [node] Azazel status=offline ... 3 suppressed ...",
 		})
 		drain(h.throttle)
 	})
@@ -324,7 +324,7 @@ func TestHandlerThrottlesAllLevels(t *testing.T) {
 
 				assertBodies(t, bodies(out()), []string{
 					levelShort(l) + " [node] boom",
-					levelShort(l) + " [node] ≡ 2 more: boom",
+					levelShort(l) + " [node] boom ... 2 suppressed ...",
 				})
 				drain(h.throttle)
 			})
@@ -356,7 +356,7 @@ func TestHandlerThrottlesUI(t *testing.T) {
 
 		want := []string{
 			"◯ Azazel status: offline",
-			"≡ 2 more: ◯ Azazel status: offline",
+			"◯ Azazel status: offline ... 2 suppressed ...",
 		}
 		if len(frames) != len(want) {
 			t.Fatalf("frames = %q, want %q", frames, want)
