@@ -31,6 +31,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   block the node; a stalled `/events` connection is dropped by a write deadline.
 - The UI log tab renders three frame types now — `Tech`, `Warn` and `Error` —
   one per record level, each with its own colour.
+- Repeated records are throttled: a diagnostic that repeats (like
+  `◯ Azazel status=offline` once a minute) is printed once and then collapses
+  into one summary line per five minutes
+  (`≡ 4 more: ◯ Azazel status=offline`). The bucket key is the FNV
+  hash of the rendered line without the timestamp, level and component, with the
+  words sorted, so attribute order (for example, the order of peer addresses)
+  does not matter while different aliases are counted separately; the console and
+  the UI are throttled independently. Every level is throttled, errors included,
+  so an error storm is collapsed the same way. Once the window elapsed or
+  `maxSuppressed` lines piled up the bucket is reported and reset, so the burst
+  continues in the same bucket. A pause longer than the window discards the count
+  of the finished burst instead of leaking it into the new one, and a background
+  watcher deletes the buckets of lines that went quiet.
 
 ### Changed
 

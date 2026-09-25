@@ -21,6 +21,10 @@ const timeLayout = "2006/01/02 15:04:05"
 //
 //	2026/09/22 14:29:18 INF [sdk] ✕ read failed error="EOF"   (console)
 //	✕ read failed error: "EOF"                                (UI)
+//
+// The line is split into a head (the console timestamp, level and component)
+// and a body (the prefixes, the message and the attributes). The body is hashed
+// into the throttle key, so repeated lines collapse without their timestamp.
 type handler struct {
 	component string
 	console   bool
@@ -29,6 +33,7 @@ type handler struct {
 	prefix    string
 	pre       []byte // attributes preformatted by WithAttrs
 	groups    []string
+	throttle  *tracker // nil disables throttling
 }
 
 var _ slog.Handler = (*handler)(nil)
@@ -38,7 +43,8 @@ func (h *handler) Enabled(_ context.Context, l slog.Level) bool {
 	return l >= level.Level()
 }
 
-// Handle formats the record and passes the line to the emit function.
+// Handle formats the record and passes the line to the emit function. A
+// repeated body is suppressed and reported as a summary line instead.
 func (h *handler) Handle(_ context.Context, r slog.Record) error {
 	// Record prefixes are rendered before the message, so they are collected
 	// first; the second pass renders the remaining attributes.
@@ -50,34 +56,48 @@ func (h *handler) Handle(_ context.Context, r slog.Record) error {
 		return true
 	})
 
-	buf := make([]byte, 0, 128)
+	head := make([]byte, 0, 64)
 	if h.console {
-		buf = append(buf, r.Time.Format(timeLayout)...)
-		buf = appendSpace(buf)
-		buf = append(buf, levelShort(r.Level)...)
+		head = append(head, r.Time.Format(timeLayout)...)
+		head = appendSpace(head)
+		head = append(head, levelShort(r.Level)...)
 		if h.component != "" {
-			buf = appendSpace(buf)
-			buf = append(buf, '[')
-			buf = append(buf, h.component...)
-			buf = append(buf, ']')
+			head = appendSpace(head)
+			head = append(head, '[')
+			head = append(head, h.component...)
+			head = append(head, ']')
 		}
 	}
+
+	body := make([]byte, 0, 128)
 	if p != "" {
-		buf = appendSpace(buf)
-		buf = append(buf, p...)
+		body = append(body, p...)
 	}
-	buf = appendSpace(buf)
-	buf = append(buf, r.Message...)
-	buf = append(buf, h.pre...)
+	body = appendSpace(body)
+	body = append(body, r.Message...)
+	body = append(body, h.pre...)
 	r.Attrs(func(a slog.Attr) bool {
 		if _, ok := prefixOf(a); ok {
 			return true // already rendered
 		}
-		buf = h.appendAttr(buf, h.groups, a)
+		body = h.appendAttr(body, h.groups, a)
 		return true
 	})
 
-	h.emit(r.Level, buf)
+	// Every level is throttled, errors included: a network failure can flood
+	// the log the same way the node status does.
+	if h.throttle != nil {
+		suppressed, throttled := h.throttle.Throttle(string(body), r.Time)
+		if throttled {
+			return nil
+		}
+		if suppressed > 0 {
+			prefix := summaryMark + " " + strconv.Itoa(suppressed) + " more: "
+			body = append([]byte(prefix), body...)
+		}
+	}
+
+	h.emit(r.Level, append(appendSpace(head), body...))
 	return nil
 }
 

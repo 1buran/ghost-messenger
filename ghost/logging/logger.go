@@ -33,10 +33,15 @@ type Logger struct {
 
 // New returns a logger for the given component. The component is printed on
 // the console only, in brackets: New("sdk") renders the "[sdk]" column.
+//
+// Each output throttles repeated lines on its own, so a burst of identical
+// diagnostics is collapsed into one summary line per window.
 func New(component string) *Logger {
 	return &Logger{slog.New(slog.NewMultiHandler(
-		&handler{component: component, console: true, kvSep: "=", emit: emitConsole},
-		&handler{component: component, kvSep: ": ", emit: emitSSE},
+		&handler{component: component, console: true, kvSep: "=",
+			emit: emitConsole, throttle: newTracker()},
+		&handler{component: component, kvSep: ": ",
+			emit: emitSSE, throttle: newTracker()},
 	))}
 }
 
