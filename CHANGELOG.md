@@ -66,8 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   licence, author, source code, issue tracker, categories, locale, the
   first-publish date and the icon paths.
 - The F-Droid listing: `fastlane/metadata/android/en-US/` with the title,
-  descriptions and per-`versionCode` changelogs, and `fdroid/icon.svg`/
-  `icon.png` for the repository and the app icon.
+  descriptions and per-`versionCode` changelogs, and `fdroid/icon.png` for the
+  repository and the app icon.
 - Tests for the publisher: the v1 field order the client's streaming parser
   requires, the paths both index formats resolve, the `entry.json` digest
   contract, the path traversal guard, the properties parser and a real
@@ -76,9 +76,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The Android app now has a launcher icon: `res/mipmap-*/ic_launcher.png`
-  generated from `fdroid/icon.svg` and declared in `AndroidManifest.xml`. The art
-  is a placeholder and can be replaced by regenerating the PNGs.
+- The Android app now has a launcher icon: `res/mipmap-*/ic_launcher.png`,
+  downscales of `fdroid/icon.png` with transparent corners, declared in
+  `AndroidManifest.xml`. The same file is the repository icon and the listing
+  icon, and `README.md` describes how to replace it.
 - Release builds of the Android app are signed when `android/keystore.properties`
   exists (gitignored, points at `~/.config/ghost-messenger/release.keystore`);
   without it the release APK stays unsigned instead of failing, so a fresh clone

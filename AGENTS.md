@@ -115,10 +115,11 @@ Rules that came out of the F-Droid client's source and must not be broken:
   screenshots); everything else the index carries — licence, author, links,
   categories, the repository description, the first-publish date — is in
   `fdroid/repo.json`.
-- **The icon is placeholder art.** `fdroid/icon.png` (512×512) is the repository
-  icon, the listing icon and the source of the launcher mipmaps; the replacement
-  procedure (any square PNG, subject inside the central 60%) is in `README.md`.
-  `fdroid/icon.svg` is only the source of the placeholder.
+- **The icon.** `fdroid/icon.png` (1024×1024, transparent corners) is the
+  repository icon, the listing icon and the source of the launcher mipmaps; there
+  is no vector source, so a replacement is a PNG and the procedure (any square
+  PNG of at least 512×512, subject inside the central 60%) is in `README.md`.
+  Regenerate the mipmaps with it, or the app keeps the old launcher icon.
 - `-serve <addr>` exists for pre-flight checks over `adb reverse` with the same
   Basic auth; it is plain HTTP and is not meant to be exposed.
 - `fdroid/worker.js` is deployed by hand in the Cloudflare dashboard. Keep it the

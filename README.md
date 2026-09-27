@@ -122,8 +122,7 @@ protects the phone from a swapped APK.
 fdroid/
 ├── worker.js            the Worker: Basic auth on reads, admin token on writes
 ├── repo.json            repository name, licence, author, categories, links
-├── icon.svg             the icon source (placeholder art)
-└── icon.png             512x512, the repository and listing icon
+└── icon.png             1024x1024, the repository and listing icon
 fastlane/metadata/android/en-US/
 ├── title.txt, short_description.txt, full_description.txt
 ├── changelogs/<versionCode>.txt
@@ -159,13 +158,13 @@ switch the upload path rather than the other way round.
 
 ### Replacing the icon
 
-`fdroid/icon.png` (512×512) is placeholder art and carries three roles: the
-repository icon in the F-Droid client, the app icon in the listing, and the
-source of the launcher mipmaps. Any square PNG fits — generated art, a drawing, a
-mock-up screenshot:
+`fdroid/icon.png` (1024×1024) carries three roles: the repository icon in the
+F-Droid client, the app icon in the listing, and the source of the launcher
+mipmaps. Any square PNG fits — generated art, a drawing, a mock-up screenshot —
+as long as it is at least 512×512, because the largest mipmap is 192×192:
 
 ```sh
-magick <new-icon>.png -resize 512x512! fdroid/icon.png
+magick <new-icon>.png -resize 1024x1024! fdroid/icon.png
 for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
     density=${d%%:*}; size=${d##*:}
     magick fdroid/icon.png -resize ${size}x${size} \
@@ -175,12 +174,31 @@ done
 
 Keep the subject inside the central 60% of the canvas: an Android launcher masks
 the corners of a square icon, and F-Droid draws it at a few dozen pixels.
-`fdroid/icon.svg` is the source of the placeholder; a new SVG can replace it the
-same way:
+
+The current art is a rounded square whose corners are transparent, so a launcher
+crops it without showing a light square behind the rounding. A generator that
+draws a rounded square on a light background leaves either opaque corners or a
+faint film of them, and both are a one-liner away from being right. Opaque
+corners, the first attempt of this icon, are flood-filled from the four corners:
 
 ```sh
-rsvg-convert -w 512 -h 512 fdroid/icon.svg -o fdroid/icon.png
+magick <new-icon>.png -alpha set -fuzz 12% -fill none \
+    -draw "color 0,0 floodfill" -draw "color 1023,0 floodfill" \
+    -draw "color 0,1023 floodfill" -draw "color 1023,1023 floodfill" \
+    fdroid/icon.png
 ```
+
+A faint film, which is what the current file arrived with (`alpha` around 4 of
+255 outside the rounding), is pushed to zero while the anti-aliased edge is kept:
+
+```sh
+magick <new-icon>.png -channel A -level 4%,100% +channel \
+    -strip fdroid/icon.png
+```
+
+Check both with `magick fdroid/icon.png -format '%[pixel:p{0,0}]' info:`; the
+corner should read `srgba(0,0,0,0)` and the pixels inside the art should stay
+opaque.
 
 Then republish, so the new digests reach the index.
 
