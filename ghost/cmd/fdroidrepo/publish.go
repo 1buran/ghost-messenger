@@ -23,11 +23,14 @@ const maxUploadSize = 100 << 20
 
 // publisher uploads the built repository through the Worker in front of R2.
 // The Worker accepts writes only with the admin token, so the read-only
-// credentials the phone carries cannot change the repository.
+// credentials the phone carries cannot change the repository. The size check
+// afterwards reads the way the phone does, with the Basic credentials.
 type publisher struct {
 	client     *http.Client
 	baseURL    string
 	adminToken string
+	basicUser  string
+	basicPass  string
 	log        *logging.Logger
 }
 
@@ -37,6 +40,8 @@ func newPublisher(cfg *publishConfig, log *logging.Logger) *publisher {
 		client:     &http.Client{Timeout: uploadTimeout},
 		baseURL:    cfg.repoURL,
 		adminToken: cfg.adminToken,
+		basicUser:  cfg.basicUser,
+		basicPass:  cfg.basicPass,
 		log:        log,
 	}
 }
@@ -66,6 +71,12 @@ func (p *publisher) put(ctx context.Context, file upload, dir string) error {
 		return fmt.Errorf("failed to upload %s: %w", file.name, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusForbidden {
+		// The Worker answers 403 when ADMIN_TOKEN does not match, which is what
+		// a value wrapped in quotes, escaped by a shell or left with a stray
+		// character looks like from here.
+		return fmt.Errorf("failed to upload %s: the Worker refused the admin token: check ADMIN_TOKEN in the publish file (the value is read literally, so it must not be wrapped in quotes or escaped)", file.name)
+	}
 	if resp.StatusCode != http.StatusCreated {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return fmt.Errorf("failed to upload %s: %s: %s", file.name, resp.Status, strings.TrimSpace(string(detail)))
@@ -75,13 +86,14 @@ func (p *publisher) put(ctx context.Context, file upload, dir string) error {
 }
 
 // verify checks the stored size, so a truncated upload is noticed before an
-// index goes out that points at it.
+// index goes out that points at it. It reads with the Basic credentials, the
+// way the phone will.
 func (p *publisher) verify(ctx context.Context, file upload) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, p.baseURL+"/"+file.name, http.NoBody)
 	if err != nil {
 		return fmt.Errorf("failed to build the request for %s: %w", file.name, err)
 	}
-	req.Header.Set("Authorization", "Bearer "+p.adminToken)
+	req.SetBasicAuth(p.basicUser, p.basicPass)
 
 	resp, err := p.client.Do(req)
 	if err != nil {

@@ -122,6 +122,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the `chat` and `messages` notifier contracts: those notifications are log
   records now.
 
+### Fixed
+
+- The repository publisher uploads `entry.json` next to `entry.jar`. It wrote
+  the file locally and never listed it for upload, so a published repository
+  carried the signed `entry.jar` without the plain description beside it.
+- The size check after an upload reads with the Basic credentials, the way the
+  phone does. It sent the admin token, which the read side of the Worker
+  refuses, so every publish ended in `401 Unauthorized` after uploading
+  everything.
+- A rejected upload now says that the Worker refused the admin token and points
+  at the likely cause — a value wrapped in quotes or escaped by a shell — instead
+  of a bare `403 Forbidden`.
+- The Worker answers with the binding names it can see when `REPO` is missing or
+  is not an R2 bucket binding (`configuration error: the REPO R2 bucket binding
+  is a string; env has: …`), instead of Cloudflare's opaque `error code: 1101`.
+  A binding added under another name, one left in a version that was never
+  deployed and a plain variable holding the bucket name look identical from
+  outside, and the message tells them apart. Names only, and only after the
+  password.
+
 ## [v0.1.0] - 2026-09-20
 
 ### Backward Incompatible Changes

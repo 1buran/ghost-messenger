@@ -220,6 +220,12 @@ Then republish, so the new digests reach the index.
    The Worker answers at `https://<worker>.<account>.workers.dev`, and the
    repository address is that URL with `/repo` appended.
 
+   Add them in the **Production** environment and press **Deploy** afterwards:
+   settings changes create a new version, and the running one keeps its old
+   `env` until it is deployed. A Worker that is missing the `REPO` binding
+   answers `500` with the names it does see, which is what tells a typo in a
+   binding name apart from a version that was never deployed.
+
 3. Create the signing keys. Both aliases live in one keystore, because that is
    what the Android build reads; `ghost-messenger` signs the APK and `fdroid`
    signs the index:
@@ -252,6 +258,22 @@ Then republish, so the new digests reach the index.
    BASIC_USER=ghost
    BASIC_PASS=<the reader password>
    ADMIN_TOKEN=<the admin token>
+   ```
+
+   The values are read literally: nothing is expanded, `$` and `\` included, and
+   only quotes that wrap the whole value are dropped. So write a secret exactly
+   as the dashboard holds it — no surrounding quotes, no escaping, no trailing
+   space — or the Worker answers `403` on every upload. The reliable way to
+   write such a file is a quoted heredoc, which expands nothing:
+
+   ```sh
+   cat > ~/.config/ghost-messenger/publish.env <<'EOF'
+   REPO_URL=https://<worker>.<account>.workers.dev/repo
+   BASIC_USER=ghost
+   BASIC_PASS=<the reader password>
+   ADMIN_TOKEN=<the admin token>
+   EOF
+   chmod 600 ~/.config/ghost-messenger/publish.env
    ```
 
 ### Publishing a release

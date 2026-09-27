@@ -111,11 +111,14 @@ func (t *task) build(ctx context.Context) ([]upload, error) {
 		return nil, err
 	}
 	// The repository publishes a single app, so entry.json reports one package.
+	// It goes up next to entry.jar: the client reads the signed jar, but the
+	// plain file is what makes a broken publish readable by eye.
 	entryJSON, err := buildEntry(indexFile, 1, timestamp)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := builder.add(entryName, entryJSON); err != nil {
+	entryFile, err := builder.add(entryName, entryJSON)
+	if err != nil {
 		return nil, err
 	}
 	indexV1, err := buildIndexV1(in)
@@ -146,6 +149,7 @@ func (t *task) build(ctx context.Context) ([]upload, error) {
 
 	files = append(files,
 		upload{name: indexV2Name, size: indexFile.Size},
+		upload{name: entryName, size: entryFile.Size},
 		upload{name: indexV1Name, size: indexV1File.Size},
 		indexV1Jar,
 		entryJar,

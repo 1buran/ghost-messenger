@@ -20,9 +20,12 @@ export default {
     if (key === "") return notFound();
 
     if (request.method === "PUT" || request.method === "DELETE") {
-      if (!safeEqual(request.headers.get("Authorization") || "", `Bearer ${env.ADMIN_TOKEN}`)) {
+      // Fail closed: a missing token is reported as a forbidden write, so an
+      // unauthenticated caller learns nothing about the configuration.
+      if (!safeEqual(request.headers.get("Authorization") || "", `Bearer ${env.ADMIN_TOKEN ?? ""}`)) {
         return new Response("forbidden\n", { status: 403 });
       }
+      if (!isR2Bucket(env.REPO)) return configurationError(env);
       if (request.method === "DELETE") {
         await env.REPO.delete(key);
         return new Response(null, { status: 204 });
@@ -42,9 +45,28 @@ export default {
         },
       });
     }
+    if (!isR2Bucket(env.REPO)) return configurationError(env);
     return serve(env.REPO, key, request);
   },
 };
+
+// isR2Bucket tells an R2 binding apart from a plain variable that happens to
+// carry the bucket name as a string.
+function isR2Bucket(value) {
+  return typeof value?.get === "function" && typeof value?.head === "function";
+}
+
+// configurationError answers with what this Worker actually sees. A missing
+// binding, one added under another name, one left in a version that was never
+// deployed and a plain variable holding the bucket name all end up as an opaque
+// "error code: 1101", so the message names the entries that are there and the
+// type of REPO. Names only and only after the password, so the values never
+// leave the Worker.
+function configurationError(env) {
+  const names = Object.keys(env).sort().join(", ") || "(none)";
+  const type = env.REPO === undefined ? "missing" : `a ${typeof env.REPO}`;
+  return new Response(`configuration error: the REPO R2 bucket binding is ${type}; env has: ${names}\n`, { status: 500, headers: { "Cache-Control": "no-store" } });
+}
 
 // serve streams an object out of R2. Cloudflare does not limit the size of a
 // streamed response, which is why the APK is served from R2 and not from the
