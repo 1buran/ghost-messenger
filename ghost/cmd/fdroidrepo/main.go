@@ -42,6 +42,7 @@ func run() int {
 	outDir := flags.String("out", "", "repository output directory (default: ~/.cache/ghost-messenger-fdroid/repo)")
 	envPath := flags.String("env", "", "publish environment file (default: ~/.config/ghost-messenger/publish.env)")
 	serveAddr := flags.String("serve", "", "after building, serve the repository on this address, for example :8080")
+	check := flags.Bool("check", false, "check the published repository through the Worker and exit")
 	if err := flags.Parse(os.Args[1:]); err != nil {
 		return 2
 	}
@@ -56,16 +57,29 @@ func run() int {
 		log.Fail("failed to publish", "error", err)
 		return 1
 	}
-	keystore, err := readKeystore(root)
+
+	// The repository address lives in the publish file, because the index
+	// carries it; the credentials inside it are only needed to upload, to
+	// check and to serve the repository locally.
+	publish, err := readPublish(envOrDefault(*envPath, ".config", "ghost-messenger", "publish.env"))
 	if err != nil {
 		log.Fail("failed to publish", "error", err)
 		return 1
 	}
+	if *check {
+		if err := publish.validate(); err != nil {
+			log.Fail("failed to check", "error", err)
+			return 1
+		}
+		if err := newChecker(publish, log).run(ctx); err != nil {
+			log.Fail("failed to check", "error", err)
+			return 1
+		}
+		log.Success("the repository is installable", "url", publish.repoURL)
+		return 0
+	}
 
-	// The repository address lives in the publish file, because the index
-	// carries it; the credentials inside it are only needed to upload and to
-	// serve the repository locally.
-	publish, err := readPublish(envOrDefault(*envPath, ".config", "ghost-messenger", "publish.env"))
+	keystore, err := readKeystore(root)
 	if err != nil {
 		log.Fail("failed to publish", "error", err)
 		return 1
@@ -149,11 +163,16 @@ func buildRelease(ctx context.Context, root, apkPath string, log *logging.Logger
 	return nil
 }
 
-// envOrDefault returns the flag value when it is set and the path under the
-// home directory otherwise.
+// envOrDefault returns the flag value when it is set and a path below the home
+// directory otherwise. An absolute first part is joined as it is, so a cache
+// directory stays where the platform put it instead of moving under the home
+// directory.
 func envOrDefault(value string, parts ...string) string {
 	if value != "" {
 		return value
+	}
+	if len(parts) > 0 && filepath.IsAbs(parts[0]) {
+		return filepath.Join(parts...)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

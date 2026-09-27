@@ -56,6 +56,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Python and no shell wrapper: the index formats come from the F-Droid client's
   own parser, and `-no-publish`, `-no-build`, `-apk`, `-out`, `-env` and `-serve`
   cover a local dry run and a pre-flight server with the same Basic auth.
+- `-check` in the same command, wired to the `xc "fdroid check"` task: it reads
+  the deployed repository the way a client does — the lock (401 without a
+  password), the read credentials, `entry.json`, the digest of the index it
+  names, the size of every file the index lists — and writes and deletes a probe
+  object, so a wrong admin token, a missing R2 binding or a half-uploaded release
+  is reported by name. No phone needed to know whether a publish landed.
 - `fdroid/worker.js`: the Cloudflare Worker in front of the R2 bucket. Reads
   (`GET`, `HEAD`, `Range`) need HTTP Basic auth, which is the only scheme the
   F-Droid client sends; writes (`PUT`, `DELETE`) need a separate admin token, so
@@ -124,6 +130,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The repository the publisher builds by default now lands in the user cache
+  directory instead of `$HOME/<cache directory>` / `~/home/<user>/.cache`: the
+  flag helper joined the home directory with an already absolute cache path, so
+  the default `-out` was nested one level too deep and left a stray tree behind.
 - The repository publisher uploads `entry.json` next to `entry.jar`. It wrote
   the file locally and never listed it for upload, so a published repository
   carried the signed `entry.jar` without the plain description beside it.

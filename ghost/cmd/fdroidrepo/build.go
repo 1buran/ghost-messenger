@@ -132,17 +132,19 @@ func (t *task) build(ctx context.Context) ([]upload, error) {
 
 	// Both jars are signed with the index alias; the client verifies the
 	// signature before it trusts anything inside them.
-	if err := writeSignedJar(ctx, filepath.Join(t.outDir, "entry.jar"), entryName, entryJSON, t.keystore, t.keystore.indexAlias); err != nil {
+	entryJarPath := filepath.Join(t.outDir, entryJarName)
+	if err := writeSignedJar(ctx, entryJarPath, entryName, entryJSON, t.keystore, t.keystore.indexAlias); err != nil {
 		return nil, err
 	}
-	if err := writeSignedJar(ctx, filepath.Join(t.outDir, "index-v1.jar"), indexV1Name, indexV1, t.keystore, t.keystore.indexAlias); err != nil {
+	indexV1JarPath := filepath.Join(t.outDir, indexV1JarName)
+	if err := writeSignedJar(ctx, indexV1JarPath, indexV1Name, indexV1, t.keystore, t.keystore.indexAlias); err != nil {
 		return nil, err
 	}
-	entryJar, err := statUpload("entry.jar", filepath.Join(t.outDir, "entry.jar"))
+	entryJar, err := statUpload(entryJarName, entryJarPath)
 	if err != nil {
 		return nil, err
 	}
-	indexV1Jar, err := statUpload("index-v1.jar", filepath.Join(t.outDir, "index-v1.jar"))
+	indexV1Jar, err := statUpload(indexV1JarName, indexV1JarPath)
 	if err != nil {
 		return nil, err
 	}

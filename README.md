@@ -95,6 +95,26 @@ Run echo bot
 cd ghost && GHOST_MESSENGER_STORAGE_PATH=.ghost-echo-bot go run cmd/bot/main.go
 ```
 
+### fdroid version
+Inputs: VERSION
+
+Bump versionCode and versionName for a release
+
+```
+GRADLE="android/app/build.gradle"
+CODE=$(grep -m1 -E "^[[:space:]]*versionCode[[:space:]]+[0-9]+" "$GRADLE" | grep -oE "[0-9]+")
+if [ -z "$CODE" ]; then
+    echo "❌ no versionCode in $GRADLE"
+    exit 1
+fi
+NEXT=$((CODE + 1))
+sed -i -E "s/^([[:space:]]*)versionCode[[:space:]]+${CODE}$/\1versionCode ${NEXT}/" "$GRADLE"
+sed -i -E "s/^([[:space:]]*)versionName[[:space:]]+\".*\"$/\1versionName \"${VERSION}\"/" "$GRADLE"
+git --no-pager diff -- "$GRADLE"
+echo "✅ versionCode ${CODE} → ${NEXT}, versionName → ${VERSION}"
+echo "✍️  write fastlane/metadata/android/en-US/changelogs/${NEXT}.txt, then run xc [fdroid publish]"
+```
+
 ### fdroid publish
 req:  build
 
@@ -102,6 +122,23 @@ Build the signed release APK, index it and publish the private F-Droid repositor
 
 ```
 cd ghost && go run ./cmd/fdroidrepo
+```
+
+### fdroid check
+
+Check the published repository through the Worker: the password, the admin token and every file the index names
+
+```
+cd ghost && go run ./cmd/fdroidrepo -check
+```
+
+### fdroid serve
+req:  build
+
+Build the repository and serve it locally with the same Basic auth, for a pre-flight check over adb reverse
+
+```
+cd ghost && go run ./cmd/fdroidrepo -no-publish -serve :8080
 ```
 
 ## F-Droid
@@ -278,10 +315,26 @@ Then republish, so the new digests reach the index.
 
 ### Publishing a release
 
+Four steps, three of them a task. The task names carry a space, so quote them,
+or run `xc` with no arguments and pick from the list:
+
 ```sh
-xc build            # npm run build + gomobile bind, once per change of the core
-xc fdroid-publish   # build the APK, index it, upload it
+xc "fdroid version" 1.1      # versionCode + 1, versionName 1.1, and a reminder
+$EDITOR fastlane/metadata/android/en-US/changelogs/2.txt   # what the client shows
+xc "fdroid publish"          # npm run build + gomobile bind + APK + index + upload
+xc "fdroid check"            # the password, the admin token and every published file
 ```
+
+`fdroid publish` requires `build`, so the Go core and the web assets are rebuilt
+beforehand: an APK built from a stale `ghost.aar` would ship an old client. Write
+the changelog file for the new `versionCode`, or the listing keeps showing the
+previous notes.
+
+`fdroid check` is the phone-free verification: it reads the repository exactly
+like a client (401 without a password, `entry.json`, the index digest, every file
+the index names) and writes and deletes a probe object, so a wrong admin token, a
+missing R2 binding or a half-uploaded release is reported by name. It prints one
+line per file and exits non-zero on the first surprise.
 
 Useful flags:
 
@@ -289,6 +342,7 @@ Useful flags:
 go run ./cmd/fdroidrepo -no-publish          # build the repository locally only
 go run ./cmd/fdroidrepo -no-publish -serve :8080   # and serve it with the same Basic auth
 go run ./cmd/fdroidrepo -no-build -apk <path>      # index an APK you built already
+go run ./cmd/fdroidrepo -check -no-build           # what the fdroid check task runs
 ```
 
 The command reads `versionCode` and `versionName` from the APK itself, so they
@@ -297,10 +351,8 @@ cannot drift away from `android/app/build.gradle`; everything else comes from
 `index-v1.jar`, `index-v2.json`, `entry.json` and `entry.jar`, signs both jars
 with `jarsigner` (the JDK the Android build already needs) and uploads the APK
 first and `entry.jar` last, so a client never sees an index that points at a file
-that is not there yet.
-
-Add a `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for every
-release, or the listing keeps showing the previous notes.
+that is not there yet. Afterwards it reads every uploaded file back with the
+Basic credentials, so a truncated upload is noticed before the index goes out.
 
 ### Adding the repository to the phone
 
@@ -321,18 +373,23 @@ keytool -list -v -keystore ~/.config/ghost-messenger/release.keystore -alias fdr
 
 ### Checking a publish without a phone
 
-The index is a plain signed file, so a desktop client can validate it. Over the
-local server (`-serve :8080`, with `adb reverse tcp:8080 tcp:8080` for the
-phone):
+`xc "fdroid check"` is the first answer: it walks the deployed repository the way
+a client does — the password lock, `entry.json`, the digest of the index it names,
+the size of every file the index lists — and writes and deletes a probe object to
+prove the admin token and the R2 binding still work.
+
+A desktop F-Droid client is the second opinion, because it parses `index-v1.jar`
+with its own code. Against the deployed Worker, or against `-serve :8080` with
+`adb reverse tcp:8080 tcp:8080`:
 
 ```sh
-go run mvdan.cc/fdroidcl@latest repo add ghost 'http://ghost:<password>@localhost:8080/repo'
+go run mvdan.cc/fdroidcl@latest repo add ghost 'https://ghost:<password>@<worker>.<account>.workers.dev/repo'
 go run mvdan.cc/fdroidcl@latest update
 go run mvdan.cc/fdroidcl@latest show com.ghost.messenger
 ```
 
 `fdroidcl` reads `index-v1.jar` and never checks its signature, so a green run
-there says the repository layout and the JSON are right; the signature is what
+there says the repository layout and the JSON are right; the signatures are what
 the phone checks, and `jarsigner -verify` on the two jars covers that locally.
 
 ### Two caveats

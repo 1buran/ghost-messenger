@@ -20,6 +20,12 @@ const (
 	indexV2Name = "index-v2.json"
 	// entryName is the file inside entry.jar.
 	entryName = "entry.json"
+	// indexV1JarName is the signed v1 index. The client refuses an unsigned
+	// index, so this is the file a v1-only client reads.
+	indexV1JarName = "index-v1.jar"
+	// entryJarName is the signed v2 entry point, the file a v2 client reads
+	// first.
+	entryJarName = "entry.jar"
 )
 
 // fileV2 is a file the index refers to: the client builds its URL from the

@@ -58,11 +58,20 @@ npm run build
 ```
 
 Publishing the Android app (builds the APK, writes the repository index, signs it
-and uploads it):
+and uploads it). Release through the `xc` tasks, never by hand: the task names
+carry a space, so quote them.
 
 ```sh
-cd ghost && go run ./cmd/fdroidrepo
+xc "fdroid version" <versionName>   # bump versionCode and versionName
+xc "fdroid publish"                 # requires build: AAR, web assets, APK, index, upload
+xc "fdroid check"                   # verify the deployed repository
 ```
+
+`fdroid publish` depends on `build`, so the Go core and the web assets are
+rebuilt first; `fdroid check` walks the deployed repository the way a client does
+and writes and deletes a probe object, so a wrong admin token, a missing R2
+binding or a half-uploaded release is reported by name. Run it after every
+publish, before touching the phone.
 
 ## F-Droid repository
 
@@ -122,6 +131,10 @@ Rules that came out of the F-Droid client's source and must not be broken:
   Regenerate the mipmaps with it, or the app keeps the old launcher icon.
 - `-serve <addr>` exists for pre-flight checks over `adb reverse` with the same
   Basic auth; it is plain HTTP and is not meant to be exposed.
+- `-check` and the `fdroid check` task verify a deployed repository without a
+  phone: the read lock, the read credentials, the admin token, the digest the
+  signed entry names and the size of every file the index lists. Add a rule there
+  when a publish breaks in a way the check should have caught.
 - `fdroid/worker.js` is deployed by hand in the Cloudflare dashboard. Keep it the
   single source of truth for the Worker: the repository only adds a route, a
   bucket binding and three secrets.
