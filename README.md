@@ -132,6 +132,14 @@ Check the published repository through the Worker: the password, the admin token
 cd ghost && go run ./cmd/fdroidrepo -check
 ```
 
+### fdroid qr
+
+Write the QR codes that add the repository to a phone, into the repository cache: one carries the credentials and the fingerprint, the other only the address (needs `qrencode`)
+
+```
+cd ghost && go run ./cmd/fdroidrepo -qr
+```
+
 ### fdroid serve
 req:  build
 
@@ -356,16 +364,32 @@ Basic credentials, so a truncated upload is noticed before the index goes out.
 
 ### Adding the repository to the phone
 
-One line, credentials included — the client strips them out and stores them, and
-the `/repo` suffix is part of the address:
+The quickest way is the QR task, which writes two codes into the repository
+cache, `~/.cache/ghost-messenger-fdroid/qr/`:
+
+```sh
+xc "fdroid qr"
+```
+
+`fdroid-repo-with-credentials.png` carries the address, the reader name, the
+password and the fingerprint of the index certificate, so one scan sets the
+repository up and the client asks nothing: the `fdroidrepos://` scheme is the
+client's own, and it moves the credentials into its username and password
+fields. The code is a password kept in an image: it is written readable by its
+owner only, and it is worth deleting once the phones hold the repository.
+`fdroid-repo.png` carries the address alone, for typing the credentials by hand.
+Scan either from the phone: **Settings → Repositories → Add repository → the
+camera button**.
+
+By hand instead, one line with the credentials included — the client strips them
+out and stores them, and the `/repo` suffix is part of the address:
 
 ```
 https://ghost:<password>@<worker>.<account>.workers.dev/repo
 ```
 
-In the F-Droid client: **Settings → Repositories → Add repository**, paste the
-line, and check the fingerprint it shows against the `fdroid` alias of the
-keystore:
+Paste it into **Settings → Repositories → Add repository** and check the
+fingerprint it shows against the `fdroid` alias of the keystore:
 
 ```sh
 keytool -list -v -keystore ~/.config/ghost-messenger/release.keystore -alias fdroid

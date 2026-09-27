@@ -43,6 +43,7 @@ func run() int {
 	envPath := flags.String("env", "", "publish environment file (default: ~/.config/ghost-messenger/publish.env)")
 	serveAddr := flags.String("serve", "", "after building, serve the repository on this address, for example :8080")
 	check := flags.Bool("check", false, "check the published repository through the Worker and exit")
+	qr := flags.Bool("qr", false, "write the QR codes that add the repository to a phone and exit")
 	if err := flags.Parse(os.Args[1:]); err != nil {
 		return 2
 	}
@@ -83,6 +84,13 @@ func run() int {
 	if err != nil {
 		log.Fail("failed to publish", "error", err)
 		return 1
+	}
+	if *qr {
+		if err := writeQRCodesFor(ctx, publish, keystore, log); err != nil {
+			log.Fail("failed to build the QR codes", "error", err)
+			return 1
+		}
+		return 0
 	}
 	if !*noPublish || *serveAddr != "" {
 		if err := publish.validate(); err != nil {

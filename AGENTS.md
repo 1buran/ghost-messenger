@@ -135,6 +135,11 @@ Rules that came out of the F-Droid client's source and must not be broken:
   phone: the read lock, the read credentials, the admin token, the digest the
   signed entry names and the size of every file the index lists. Add a rule there
   when a publish breaks in a way the check should have caught.
+- `-qr` and the `fdroid qr` task write the two codes that add the repository to
+  a phone, into the repository cache: `fdroid-repo-with-credentials.png` (mode
+  600, a password inside an image, delete it after use) and `fdroid-repo.png`.
+  The fingerprint comes from the `fdroid` alias of the keystore, so it always
+  matches the index the client will verify. Encoding needs `qrencode`.
 - `fdroid/worker.js` is deployed by hand in the Cloudflare dashboard. Keep it the
   single source of truth for the Worker: the repository only adds a route, a
   bucket binding and three secrets.
