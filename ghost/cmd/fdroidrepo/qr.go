@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -20,14 +19,10 @@ const (
 	// repository with credentials inside a single scanned code.
 	qrSchemeSecure = "fdroidrepos"
 	qrSchemePlain  = "fdroidrepo"
-	// qrLevel, qrModuleSize and qrMargin shape a code that is scanned off a
-	// screen: medium error correction, twelve pixels per module and the four
-	// module quiet zone the standard asks for.
-	qrLevel      = "M"
-	qrModuleSize = "12"
-	qrMargin     = "4"
-	// qrDirName is the directory under the repository cache the codes land in.
-	qrDirName = "qr"
+	// qrLevel and qrMargin shape a code that is scanned off a screen: medium
+	// error correction and the four module quiet zone the standard asks for.
+	qrLevel  = "M"
+	qrMargin = "4"
 )
 
 // keystoreFingerprintRE reads the SHA-256 line of keytool -list -v.
@@ -92,10 +87,10 @@ func indexFingerprint(ctx context.Context, keystore *keystoreConfig) (string, er
 	return strings.ToUpper(strings.ReplaceAll(match[1], ":", "")), nil
 }
 
-// writeQRCodesFor builds and writes the codes of one repository. They land in
-// the cache directory: a code with the credentials is a password kept in an
-// image, so it does not belong in the project or in the home directory.
-func writeQRCodesFor(ctx context.Context, cfg *publishConfig, keystore *keystoreConfig, log *logging.Logger) error {
+// printQRCodesFor draws the codes of one repository in the terminal. The
+// fingerprint comes out of the keystore, so the code always matches the index
+// the client will verify.
+func printQRCodesFor(ctx context.Context, cfg *publishConfig, keystore *keystoreConfig, log *logging.Logger) error {
 	if err := cfg.validate(); err != nil {
 		return err
 	}
@@ -107,49 +102,39 @@ func writeQRCodesFor(ctx context.Context, cfg *publishConfig, keystore *keystore
 	if err != nil {
 		return err
 	}
-
-	dir := filepath.Join(cacheDir(), "ghost-messenger-fdroid", qrDirName)
-	if err := writeQRCodes(ctx, codes, dir, log); err != nil {
+	if err := printQRCodes(ctx, codes); err != nil {
 		return err
 	}
+
 	log.Success("scan a code from the phone and compare the fingerprint", "address", codes.address, "fingerprint", fingerprint)
 	return nil
 }
 
-// writeQRCodes encodes both URIs into PNGs and reports where they landed. The
-// one with the credentials is written readable by its owner only, because the
-// password is inside it.
-func writeQRCodes(ctx context.Context, codes qrCodes, dir string, log *logging.Logger) error {
+// printQRCodes draws both codes in the terminal, the one with the credentials
+// first. They are a picture rather than a log record: a level prefix and quoted
+// attributes would break the quiet zone around them, so they go to stdout as
+// they are.
+func printQRCodes(ctx context.Context, codes qrCodes) error {
 	if _, err := exec.LookPath("qrencode"); err != nil {
-		return errors.New("failed to find qrencode, which encodes the codes: install it, for example with pacman -S qrencode")
-	}
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return fmt.Errorf("failed to create %s: %w", dir, err)
+		return errors.New("failed to find qrencode, which draws the codes: install it, for example with pacman -S qrencode")
 	}
 
 	wanted := []struct {
-		name    string
+		caption string
 		payload string
-		secret  bool
 	}{
-		{name: "fdroid-repo-with-credentials.png", payload: codes.credentials, secret: true},
-		{name: "fdroid-repo.png", payload: codes.address},
+		{caption: "scan this one: it carries the credentials and the fingerprint", payload: codes.credentials},
+		{caption: "or this one, and let the phone ask for the credentials", payload: codes.address},
 	}
 	for _, code := range wanted {
-		path := filepath.Join(dir, code.name)
-		if _, err := runCommand(ctx, "qrencode", "-l", qrLevel, "-s", qrModuleSize, "-m", qrMargin, "-o", path, code.payload); err != nil {
+		// ANSIUTF8 draws the code with half blocks and colour, which is what a
+		// camera behind the screen reads.
+		drawn, err := runCommand(ctx, "qrencode", "-l", qrLevel, "-t", "ANSIUTF8", "-m", qrMargin, code.payload)
+		if err != nil {
 			return err
 		}
-		mode := os.FileMode(0o644)
-		if code.secret {
-			mode = 0o600
-		}
-		if err := os.Chmod(path, mode); err != nil {
-			return fmt.Errorf("failed to set the mode of %s: %w", path, err)
-		}
-		log.Success("wrote a QR code", "file", path, "credentials", code.secret)
-		if code.secret {
-			log.Warn("the code with the credentials carries the reader password: delete it once the phone has the repository", "file", path)
+		if _, err := fmt.Fprintf(os.Stdout, "\n%s\n%s", code.caption, drawn); err != nil {
+			return fmt.Errorf("failed to draw the code for %s: %w", codes.address, err)
 		}
 	}
 	return nil

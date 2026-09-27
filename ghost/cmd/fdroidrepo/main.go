@@ -86,7 +86,7 @@ func run() int {
 		return 1
 	}
 	if *qr {
-		if err := writeQRCodesFor(ctx, publish, keystore, log); err != nil {
+		if err := printQRCodesFor(ctx, publish, keystore, log); err != nil {
 			log.Fail("failed to build the QR codes", "error", err)
 			return 1
 		}

@@ -63,10 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   object, so a wrong admin token, a missing R2 binding or a half-uploaded release
   is reported by name. No phone needed to know whether a publish landed.
 - `-qr`, wired to the `xc "fdroid qr"` task: the two codes that add the
-  repository to a phone. The credentials one uses the client's `fdroidrepos://`
-  scheme and carries the fingerprint of the `fdroid` alias, so a single scan sets
-  the repository up; it is written mode 600, because the reader password is
-  inside the image.
+  repository to a phone, drawn in the terminal instead of written to a file. The
+  credentials one uses the client's `fdroidrepos://` scheme and carries the
+  fingerprint of the `fdroid` alias, so a single scan sets the repository up; the
+  other one holds the address alone.
 - `fdroid/worker.js`: the Cloudflare Worker in front of the R2 bucket. Reads
   (`GET`, `HEAD`, `Range`) need HTTP Basic auth, which is the only scheme the
   F-Droid client sends; writes (`PUT`, `DELETE`) need a separate admin token, so

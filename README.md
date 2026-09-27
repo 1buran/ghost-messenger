@@ -134,7 +134,7 @@ cd ghost && go run ./cmd/fdroidrepo -check
 
 ### fdroid qr
 
-Write the QR codes that add the repository to a phone, into the repository cache: one carries the credentials and the fingerprint, the other only the address (needs `qrencode`)
+Draw the QR codes that add the repository to a phone right in the terminal: one carries the credentials and the fingerprint, the other only the address (needs `qrencode`)
 
 ```
 cd ghost && go run ./cmd/fdroidrepo -qr
@@ -364,22 +364,23 @@ Basic credentials, so a truncated upload is noticed before the index goes out.
 
 ### Adding the repository to the phone
 
-The quickest way is the QR task, which writes two codes into the repository
-cache, `~/.cache/ghost-messenger-fdroid/qr/`:
+The quickest way is the QR task, which draws both codes in the terminal:
 
 ```sh
 xc "fdroid qr"
 ```
 
-`fdroid-repo-with-credentials.png` carries the address, the reader name, the
-password and the fingerprint of the index certificate, so one scan sets the
-repository up and the client asks nothing: the `fdroidrepos://` scheme is the
-client's own, and it moves the credentials into its username and password
-fields. The code is a password kept in an image: it is written readable by its
-owner only, and it is worth deleting once the phones hold the repository.
-`fdroid-repo.png` carries the address alone, for typing the credentials by hand.
-Scan either from the phone: **Settings → Repositories → Add repository → the
+The first one carries the address, the reader name, the password and the
+fingerprint of the index certificate, so one scan sets the repository up and the
+client asks nothing: the `fdroidrepos://` scheme is the client's own, and it
+moves the credentials into its username and password fields. The second one
+carries the address alone, for letting the client ask for the credentials. Scan
+either of them from the phone: **Settings → Repositories → Add repository → the
 camera button**.
+
+Nothing is written to disk, but the password does end up in the scrollback of the
+terminal, so clear it if someone else uses that screen. Drawing needs `qrencode`
+and a terminal that renders ANSI colours, which any modern one does.
 
 By hand instead, one line with the credentials included — the client strips them
 out and stores them, and the `/repo` suffix is part of the address:
