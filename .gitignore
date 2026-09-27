@@ -41,6 +41,13 @@ android/app/build/
 android/gradle/
 ghost-messenger.iml
 
+# Release signing: the keystore lives in ~/.config/ghost-messenger, only its
+# path and the passwords are in this file, and neither is committed.
+android/keystore.properties
+
+# The publish secrets of the F-Droid repository:
+publish.env
+
 # dist static files (regenerated with tailwindcss cli):
 node_modules/
 ghost/static/dist

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Placeholder art for the launcher, the F-Droid listing and the repository.
+  Replace the paths below and regenerate the PNG with:
+
+      rsvg-convert -w 512 -h 512 fdroid/icon.svg -o fdroid/icon.png
+      for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+          density=${d%%:*}; size=${d##*:}
+          magick fdroid/icon.png -resize ${size}x${size} \
+              android/app/src/main/res/mipmap-$density/ic_launcher.png
+      done
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#2196F3"/>
+  <circle cx="256" cy="220" r="118" fill="#FFFFFF"/>
+  <rect x="138" y="220" width="236" height="160" fill="#FFFFFF"/>
+  <path fill="#FFFFFF" d="M140 380 L169 404 L198 380 L227 404 L256 380 L285 404 L314 380 L343 404 L372 380 Z"/>
+  <ellipse cx="211" cy="236" rx="19" ry="26" fill="#1B2836"/>
+  <ellipse cx="301" cy="236" rx="19" ry="26" fill="#1B2836"/>
+  <ellipse cx="305" cy="228" rx="6" ry="8" fill="#FFFFFF"/>
+  <ellipse cx="215" cy="228" rx="6" ry="8" fill="#FFFFFF"/>
+</svg>

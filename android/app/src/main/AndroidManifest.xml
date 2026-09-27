@@ -13,6 +13,7 @@
 
   <application
       android:label="GhostMessenger"
+      android:icon="@mipmap/ic_launcher"
       android:theme="@style/Theme.Ghost"
       android:usesCleartextTraffic="true"
       android:allowBackup="true"
