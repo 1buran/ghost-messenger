@@ -26,6 +26,9 @@ Ghost Messenger is a decentralized messenger built on libp2p:
 - `android/` — Android app (Kotlin).
 - `ghost/static/src` — web client (Vite + Tailwind + Alpine.js); the
   assets are embedded into the binary via `//go:embed static/*`.
+- `fdroid/` — the private F-Droid repository: the Cloudflare Worker that serves
+  it, the repository description and the icon. `ghost/cmd/fdroidrepo/` builds
+  the index and publishes it.
 - `main.go` at the repo root — a helper script for computing blake3 hashes
   (not part of the main module).
 
@@ -53,6 +56,74 @@ CSS/JS build:
 ```sh
 npm run build
 ```
+
+Publishing the Android app (builds the APK, writes the repository index, signs it
+and uploads it):
+
+```sh
+cd ghost && go run ./cmd/fdroidrepo
+```
+
+## F-Droid repository
+
+The app is published through a private repository: a Cloudflare Worker with an R2
+bucket behind it. The publisher is `ghost/cmd/fdroidrepo`, a plain Go command.
+Do not reintroduce `fdroidserver`, Python or a shell wrapper: the index is small
+enough to write ourselves, and every external tool it does need (`gradle`,
+`aapt2`, `apksigner`, `jarsigner`) is already required to build the app.
+
+Rules that came out of the F-Droid client's source and must not be broken:
+
+- **v1 field order.** The client parses `index-v1.json` with a streaming parser
+  that requires the order `repo`, `requests`, `apps`, `packages`. The field order
+  of the structs in `index.go` is load-bearing.
+- **Paths.** In the v1 index `apkName` is a bare file name and both icons resolve
+  to `/icons/<name>`; in the v2 index every `name` is rooted (`/app-release.apk`).
+  A leading slash in the v1 `apkName` makes the client ask for `//app-release.apk`.
+- **Signatures.** Both jars are signed with the `fdroid` alias of the release
+  keystore. The client wants exactly one code signer with exactly one certificate
+  and refuses `MD5-Digest` and `SHA1-Digest` attributes, which is why the command
+  signs with `SHA256withRSA` and `-digestalg SHA-256`. Signature files named
+  `META-INF/FDROID.SF`/`.RSA` are what the client expects to find, because
+  fdroidserver writes the alias in upper case and `jarsigner` does the same.
+- **Publish order.** `entry.jar` is the commit point: assets and the index go up
+  first, `entry.jar` last, so a client never reads an index that points at a file
+  that is not uploaded yet.
+- **The APK must stay under 100 MB.** The upload goes through the Worker, and
+  Cloudflare rejects a bigger request body. That is why only `arm64-v8a` is built
+  (`ndk.abiFilters` in `android/app/build.gradle`) and why the core is bound with
+  `-ldflags="-s -w"`: four ABIs with debug information make a 174 MB APK, which
+  cannot be published at all, while the published combination is about 37 MB. Do
+  not drop either flag; if the APK grows back over the limit, switch the upload to
+  the R2 S3 API instead of removing ABIs silently. The command refuses to upload
+  a file above the limit and says why.
+- **Reads and writes.** Reads need HTTP Basic auth, writes need the admin token.
+  The client cannot send bearer tokens, Cloudflare Access or signed URLs, and it
+  sets `followRedirects = false`, so an R2 presigned URL is not an option either:
+  the Worker has to stream the bytes. Cloudflare Pages cannot host the APK
+  (25 MiB per file) and GitHub Pages cannot ask for a password.
+- **Secrets stay outside the repo.** The keystore and `keystore.properties` live
+  in `~/.config/ghost-messenger/`, the publish credentials in
+  `~/.config/ghost-messenger/publish.env` (both gitignored). Back the keystore up:
+  losing it means the app can only be reinstalled, never updated.
+- **Versioning.** `versionCode` must strictly increase for every published build
+  and `versionName` is read from the APK, so `android/app/build.gradle` is the
+  single source of truth. Every `versionCode` needs its
+  `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`, otherwise
+  the listing keeps showing the previous release notes.
+- **The listing** is `fastlane/metadata/android/en-US/` (title, descriptions,
+  screenshots); everything else the index carries — licence, author, links,
+  categories, the repository description, the first-publish date — is in
+  `fdroid/repo.json`.
+- **The icon is placeholder art.** `fdroid/icon.png` (512×512) is the repository
+  icon, the listing icon and the source of the launcher mipmaps; the replacement
+  procedure (any square PNG, subject inside the central 60%) is in `README.md`.
+  `fdroid/icon.svg` is only the source of the placeholder.
+- `-serve <addr>` exists for pre-flight checks over `adb reverse` with the same
+  Basic auth; it is plain HTTP and is not meant to be exposed.
+- `fdroid/worker.js` is deployed by hand in the Cloudflare dashboard. Keep it the
+  single source of truth for the Worker: the repository only adds a route, a
+  bucket binding and three secrets.
 
 ## Go architecture
 

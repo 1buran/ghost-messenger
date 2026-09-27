@@ -23,8 +23,12 @@ export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:
 Inside `ghost` dir (go part):
 
 ```sh
-gomobile bind -v -target=android -androidapi 30 -o ../android/app/libs/ghost.aar .
+gomobile bind -v -target=android -androidapi 30 -ldflags="-s -w" -o ../android/app/libs/ghost.aar .
 ```
+
+`-s -w` strips the debug information from the Go core. It costs nothing for a
+release build and takes the published APK from 50 MB down to 37 MB, which is what
+keeps it inside the upload limit of the F-Droid repository (see below).
 
 ## Tasks
 
@@ -39,7 +43,7 @@ Build Go-core (ghost.aar)
 LIB_DEST="android/app/libs"
 mkdir -p "$LIB_DEST"
 VERSION=$(git describe --tags --always --dirty)
-cd ghost && gomobile bind -v -target=android -androidapi 30 -ldflags="-X github.com/1buran/ghost-messenger/ghost.Version=$VERSION -checklinkname=0" -o "../$LIB_DEST/ghost.aar" .
+cd ghost && gomobile bind -v -target=android -androidapi 30 -ldflags="-s -w -X github.com/1buran/ghost-messenger/ghost.Version=$VERSION -checklinkname=0" -o "../$LIB_DEST/ghost.aar" .
 if [ $? -eq 0 ]; then
     echo "✅ Done! Android lib has been added to $LIB_DEST"
 else
@@ -90,3 +94,211 @@ Run echo bot
 ```
 cd ghost && GHOST_MESSENGER_STORAGE_PATH=.ghost-echo-bot go run cmd/bot/main.go
 ```
+
+### fdroid publish
+req:  build
+
+Build the signed release APK, index it and publish the private F-Droid repository
+
+```
+cd ghost && go run ./cmd/fdroidrepo
+```
+
+## F-Droid
+
+The app ships through a private F-Droid repository: a Cloudflare Worker in front
+of an R2 bucket, where reads need a password and writes need a separate admin
+token. The repository address is a `*.workers.dev` subdomain, because Cloudflare
+Pages cannot host the APK (25 MiB per file) and GitHub Pages cannot ask for a
+password.
+
+The F-Droid client is the consumer: it speaks HTTP Basic auth and nothing else,
+so the password is what protects the repository, and the signed index is what
+protects the phone from a swapped APK.
+
+### What lives where
+
+```
+fdroid/
+├── worker.js            the Worker: Basic auth on reads, admin token on writes
+├── repo.json            repository name, licence, author, categories, links
+├── icon.svg             the icon source (placeholder art)
+└── icon.png             512x512, the repository and listing icon
+fastlane/metadata/android/en-US/
+├── title.txt, short_description.txt, full_description.txt
+├── changelogs/<versionCode>.txt
+└── images/phoneScreenshots/*.png
+ghost/cmd/fdroidrepo/    the publisher: builds, indexes, signs and uploads
+```
+
+Nothing secret is in the tree. The keys live in
+`~/.config/ghost-messenger/` and the publisher's credentials in
+`~/.config/ghost-messenger/publish.env`; both are outside the repository, and
+`android/keystore.properties` and `publish.env` are gitignored.
+
+### The APK size budget
+
+The upload goes through the Worker, and Cloudflare refuses a request body above
+100 MB, so the APK has to stay below that — with room to grow:
+
+| Build | APK |
+| --- | --- |
+| four ABIs, debug information, unsigned | 174 MB |
+| arm64-v8a only (`ndk.abiFilters` in `android/app/build.gradle`) | 50 MB |
+| arm64-v8a and the core bound with `-ldflags="-s -w"` | **37 MB** |
+
+Almost all of it is the Go core: one `libgojni.so` per ABI, about 40 MB each with
+debug information and 28 MB without. `-s -w` in the `xc build` task and the
+`abiFilters` line are therefore load-bearing for publishing, not just tidiness:
+the four-ABI build cannot be uploaded at all. If a future change pushes the APK
+back over ~100 MB, either drop more from it or move the upload to the R2 S3 API
+instead of the Worker.
+
+Should the app ever have to run on 32-bit or x86 devices, add those ABIs back and
+switch the upload path rather than the other way round.
+
+### Replacing the icon
+
+`fdroid/icon.png` (512×512) is placeholder art and carries three roles: the
+repository icon in the F-Droid client, the app icon in the listing, and the
+source of the launcher mipmaps. Any square PNG fits — generated art, a drawing, a
+mock-up screenshot:
+
+```sh
+magick <new-icon>.png -resize 512x512! fdroid/icon.png
+for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+    density=${d%%:*}; size=${d##*:}
+    magick fdroid/icon.png -resize ${size}x${size} \
+        android/app/src/main/res/mipmap-$density/ic_launcher.png
+done
+```
+
+Keep the subject inside the central 60% of the canvas: an Android launcher masks
+the corners of a square icon, and F-Droid draws it at a few dozen pixels.
+`fdroid/icon.svg` is the source of the placeholder; a new SVG can replace it the
+same way:
+
+```sh
+rsvg-convert -w 512 -h 512 fdroid/icon.svg -o fdroid/icon.png
+```
+
+Then republish, so the new digests reach the index.
+
+### One-time setup
+
+1. Create an R2 bucket (`ghost-messenger-fdroid`) in the Cloudflare dashboard.
+   Do not enable its public `r2.dev` address: the objects are served only
+   through the Worker, which is what enforces the password.
+
+2. Create a Worker, paste `fdroid/worker.js` and add:
+
+   | Binding | Type | Value |
+   | --- | --- | --- |
+   | `REPO` | R2 bucket | `ghost-messenger-fdroid` |
+   | `BASIC_USER` | secret | the reader name, for example `ghost` |
+   | `BASIC_PASS` | secret | a long password (this is the only lock) |
+   | `ADMIN_TOKEN` | secret | a second long random value, for publishing |
+
+   The Worker answers at `https://<worker>.<account>.workers.dev`, and the
+   repository address is that URL with `/repo` appended.
+
+3. Create the signing keys. Both aliases live in one keystore, because that is
+   what the Android build reads; `ghost-messenger` signs the APK and `fdroid`
+   signs the index:
+
+   ```sh
+   mkdir -p ~/.config/ghost-messenger
+   keytool -genkeypair -keystore ~/.config/ghost-messenger/release.keystore \
+       -alias ghost-messenger -keyalg RSA -keysize 4096 -validity 10000
+   keytool -genkeypair -keystore ~/.config/ghost-messenger/release.keystore \
+       -alias fdroid -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+   Then write `android/keystore.properties` (gitignored):
+
+   ```properties
+   storeFile=/home/<user>/.config/ghost-messenger/release.keystore
+   storePassword=<password>
+   keyAlias=ghost-messenger
+   keyPassword=<password>
+   indexKeyAlias=fdroid
+   ```
+
+   **Back up the keystore and its password.** Without them the published app can
+   never be updated, only reinstalled.
+
+4. Write `~/.config/ghost-messenger/publish.env` and `chmod 600` it:
+
+   ```properties
+   REPO_URL=https://<worker>.<account>.workers.dev/repo
+   BASIC_USER=ghost
+   BASIC_PASS=<the reader password>
+   ADMIN_TOKEN=<the admin token>
+   ```
+
+### Publishing a release
+
+```sh
+xc build            # npm run build + gomobile bind, once per change of the core
+xc fdroid-publish   # build the APK, index it, upload it
+```
+
+Useful flags:
+
+```sh
+go run ./cmd/fdroidrepo -no-publish          # build the repository locally only
+go run ./cmd/fdroidrepo -no-publish -serve :8080   # and serve it with the same Basic auth
+go run ./cmd/fdroidrepo -no-build -apk <path>      # index an APK you built already
+```
+
+The command reads `versionCode` and `versionName` from the APK itself, so they
+cannot drift away from `android/app/build.gradle`; everything else comes from
+`fdroid/repo.json` and the `fastlane` listing. It writes `index-v1.json`,
+`index-v1.jar`, `index-v2.json`, `entry.json` and `entry.jar`, signs both jars
+with `jarsigner` (the JDK the Android build already needs) and uploads the APK
+first and `entry.jar` last, so a client never sees an index that points at a file
+that is not there yet.
+
+Add a `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for every
+release, or the listing keeps showing the previous notes.
+
+### Adding the repository to the phone
+
+One line, credentials included — the client strips them out and stores them, and
+the `/repo` suffix is part of the address:
+
+```
+https://ghost:<password>@<worker>.<account>.workers.dev/repo
+```
+
+In the F-Droid client: **Settings → Repositories → Add repository**, paste the
+line, and check the fingerprint it shows against the `fdroid` alias of the
+keystore:
+
+```sh
+keytool -list -v -keystore ~/.config/ghost-messenger/release.keystore -alias fdroid
+```
+
+### Checking a publish without a phone
+
+The index is a plain signed file, so a desktop client can validate it. Over the
+local server (`-serve :8080`, with `adb reverse tcp:8080 tcp:8080` for the
+phone):
+
+```sh
+go run mvdan.cc/fdroidcl@latest repo add ghost 'http://ghost:<password>@localhost:8080/repo'
+go run mvdan.cc/fdroidcl@latest update
+go run mvdan.cc/fdroidcl@latest show com.ghost.messenger
+```
+
+`fdroidcl` reads `index-v1.jar` and never checks its signature, so a green run
+there says the repository layout and the JSON are right; the signature is what
+the phone checks, and `jarsigner -verify` on the two jars covers that locally.
+
+### Two caveats
+
+- Moving between this repository and the official F-Droid one means
+  uninstalling the app first: the official build is signed with F-Droid's key,
+  and Android refuses to update an app whose signature changed.
+- `-serve` exists for pre-flight checks over `adb reverse`; it is the same
+  Basic auth as the Worker, but plain HTTP, so it is not for anything else.

@@ -46,8 +46,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the finished burst instead of leaking it into the new one, and a background
   watcher deletes the buckets of lines that went quiet.
 
+- `ghost/cmd/fdroidrepo`: the publisher of the private F-Droid repository. One
+  command builds the signed release APK, reads `versionCode`, `versionName`,
+  `minSdkVersion`, `targetSdkVersion`, the permissions and the native code out of
+  it with `aapt2` (and the signing certificate with `apksigner`), writes
+  `index-v1.json`, `index-v1.jar`, `index-v2.json`, `entry.json` and `entry.jar`,
+  signs both jars with `jarsigner` using the `fdroid` alias of the release
+  keystore and uploads everything through the Worker. No `fdroidserver`, no
+  Python and no shell wrapper: the index formats come from the F-Droid client's
+  own parser, and `-no-publish`, `-no-build`, `-apk`, `-out`, `-env` and `-serve`
+  cover a local dry run and a pre-flight server with the same Basic auth.
+- `fdroid/worker.js`: the Cloudflare Worker in front of the R2 bucket. Reads
+  (`GET`, `HEAD`, `Range`) need HTTP Basic auth, which is the only scheme the
+  F-Droid client sends; writes (`PUT`, `DELETE`) need a separate admin token, so
+  the credentials the phone carries cannot change the repository. It streams the
+  objects out of R2, because the client does not follow redirects and Cloudflare
+  Pages cannot host a file above 25 MiB.
+- `fdroid/repo.json`: the repository description the index carries — name,
+  licence, author, source code, issue tracker, categories, locale, the
+  first-publish date and the icon paths.
+- The F-Droid listing: `fastlane/metadata/android/en-US/` with the title,
+  descriptions and per-`versionCode` changelogs, and `fdroid/icon.svg`/
+  `icon.png` for the repository and the app icon.
+- Tests for the publisher: the v1 field order the client's streaming parser
+  requires, the paths both index formats resolve, the `entry.json` digest
+  contract, the path traversal guard, the properties parser and a real
+  `keytool`/`jarsigner` round trip that also asserts no SHA-1 or MD5 digests
+  reach the manifest.
+
 ### Changed
 
+- The Android app now has a launcher icon: `res/mipmap-*/ic_launcher.png`
+  generated from `fdroid/icon.svg` and declared in `AndroidManifest.xml`. The art
+  is a placeholder and can be replaced by regenerating the PNGs.
+- Release builds of the Android app are signed when `android/keystore.properties`
+  exists (gitignored, points at `~/.config/ghost-messenger/release.keystore`);
+  without it the release APK stays unsigned instead of failing, so a fresh clone
+  still builds.
+- The Android app is built for `arm64-v8a` only (`ndk.abiFilters`) and the Go
+  core is bound with `-ldflags="-s -w"`, which takes the release APK from 174 MB to
+  37 MB. Both are needed to publish it at all: the F-Droid repository is uploaded
+  through the Cloudflare Worker, whose request body limit is 100 MB.
 - Console lines look like `2026/09/22 17:44:43 INF [sdk] ✓ node started`: a
   three-letter level, the component in brackets, a prefix column (`✓`, `⡫`, …)
   and quoted `key=value` attributes. UI frames keep only the prefixes, the
