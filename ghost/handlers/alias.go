@@ -13,8 +13,10 @@ var Policy = bluemonday.StrictPolicy()
 
 func Alias(ident *identity.Service, validate func(string) error) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		alias := Policy.Sanitize(
-			string(htmlpart.ForceOneLine([]byte(r.FormValue("myAlias")))))
+		b := Policy.SanitizeBytes(
+			htmlpart.ForceOneLine([]byte(r.FormValue("myAlias"))))
+
+		alias := string(b)
 
 		if err := validate(alias); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
