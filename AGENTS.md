@@ -64,7 +64,9 @@ xc "release" 0.3.0   # tagged commit only: builds ghost.aar, writes its digest, 
 ```
 
 The task refuses to run on a dirty tree or when `HEAD` is not the tag, because
-the artifact has to be reproducible from the release commit. Only `arm64-v8a` is
+the artifact has to be reproducible from the release commit. The bind sets
+`GOPRIVATE` for `github.com/1buran/*`: the repository is private, and
+gomobile tidies a temporary module that has to fetch it. Only `arm64-v8a` is
 bound: the app ships that ABI alone, and the digest file is what the app checks
 before it assembles an APK. The Android app itself, the listing and the F-Droid
 publishing live in that other repository; this one neither builds an APK nor

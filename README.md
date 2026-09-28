@@ -59,6 +59,9 @@ if [ "$(git describe --exact-match --tags HEAD 2>/dev/null)" != "$TAG" ]; then
     echo "❌ HEAD is not tagged $TAG: tag the release commit first"
     exit 1
 fi
+# The repository is private: bind must not ask the module proxy or the checksum
+# database about it, and the git insteadOf rewrite fetches it over SSH instead.
+export GOPRIVATE="${GOPRIVATE:+$GOPRIVATE,}github.com/1buran/*"
 gomobile bind -v -target=android/arm64 -androidapi 30 \
     -ldflags="-s -w -X github.com/1buran/ghost-messenger.Version=${TAG} -checklinkname=0" \
     -o ghost.aar .
@@ -69,7 +72,9 @@ echo "✅ $TAG published with ghost.aar and its digest"
 
 Only `arm64-v8a` is built: that is the ABI the app ships, and the other three
 would only make the artifact bigger. The digest next to the library is what the
-app checks before it assembles an APK around it.
+app checks before it assembles an APK around it. `GOPRIVATE` matters because the
+repository is private: `gomobile bind` copies the package into a temporary module
+and runs `go mod tidy` there, which has to fetch the module itself.
 
 ### build-css
 
