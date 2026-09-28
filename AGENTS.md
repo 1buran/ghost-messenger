@@ -29,8 +29,6 @@ Ghost Messenger is a decentralized messenger built on libp2p:
 - `fdroid/` — the private F-Droid repository: the Cloudflare Worker that serves
   it, the repository description and the icon. `ghost/cmd/fdroidrepo/` builds
   the index and publishes it.
-- `main.go` at the repo root — a helper script for computing blake3 hashes
-  (not part of the main module).
 
 ## Commands
 
