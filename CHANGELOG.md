@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-09-28
+
 ### Backward Incompatible Changes
 
+- The SDK is no longer part of this module: it lives in
+  [ghost-messenger-sdk](https://github.com/1buran/ghost-messenger-sdk) and is
+  imported from there. `github.com/1buran/ghost-messenger/ghost/sdk` does not
+  resolve any more, so a bot or another client built against it has to change its
+  imports and take the new module as a dependency.
 - `migrations.Run` takes only the store now: it logs through `ghost/logging`
   instead of the removed `logInfo`/`logError` callbacks.
 - `node.Announce` and `node.NewDiscoveryService` no longer take a dispatcher:
@@ -99,11 +106,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   core is bound with `-ldflags="-s -w"`, which takes the release APK from 174 MB to
   37 MB. Both are needed to publish it at all: the F-Droid repository is uploaded
   through the Cloudflare Worker, whose request body limit is 100 MB.
-- Console lines look like `2026/09/22 17:44:43 INF [sdk] ✓ node started`: a
+- Console lines look like `2026/09/22 17:44:43 INF [node] ✓ node started`: a
   three-letter level, the component in brackets, a prefix column (`✓`, `⡫`, …)
   and quoted `key=value` attributes. UI frames keep only the prefixes, the
-  message and `key: value` attributes (`✕ failed error: "EOF"`), because the UI
-  renders Tech and Error itself.
+  message and `key: value` attributes (`✕ failed error: unexpected EOF`), because
+  the UI renders Tech and Error itself. Attributes are quoted on the console
+  only: the Android client draws a frame as it is, so a quoted value would show
+  the quotes around it.
 - Scoped loggers are built once per package via `logging.New(component)`
   instead of cloning the `slog` handler on every call.
 - `GHOST_LOG_LEVEL` now also controls the web client, not only the bot.
@@ -127,6 +136,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- `ghost/sdk` — `sdk.Node`, `sdk/bot` and the `handlers`, `news`, `pusher` and
+  `subscriptions` packages under it — and the `ghost/cmd/bot` example: the SDK
+  moved to [ghost-messenger-sdk](https://github.com/1buran/ghost-messenger-sdk),
+  so it is versioned and released on its own instead of with the messenger.
 - `node.NoticeTech`, `node.NoticeError` and `sse.NoticeModel`: node status and
   transport errors are plain log records (`INF [node] ✓ Create DHT instance`).
 - `sse.Bus.NotifyError`, `sse.Bus.NotifyTech` and the `NotifyError` methods of
