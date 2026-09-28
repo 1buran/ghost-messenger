@@ -157,14 +157,20 @@ Then:
 - On the phone: **F-Droid → the repository → pull to refresh**. The app should
   offer the update, and its card should show the new release notes.
 - On a new phone, `xc "fdroid qr"` draws the two codes that add the repository.
-- To see the deployed facts without a phone:
+- To see the deployed facts without a phone. Note where each part lives in the
+  v1 index: the version is under `packages`, the release notes of the newest
+  version are under `apps[].localized`:
 
   ```sh
   set -a; . ~/.config/ghost-messenger/publish.env; set +a
-  curl -s -u "$BASIC_USER:$BASIC_PASS" "$REPO_URL/index-v1.json" \
-      | jq -r '.packages["com.ghost.messenger"][0]
-               | "versionCode=\(.versionCode) versionName=\(.versionName) whatsNew=\(.localized["en-US"].whatsNew // "none")"'
+  curl -s -u "$BASIC_USER:$BASIC_PASS" "$REPO_URL/index-v1.json?cb=$(date +%s)" | jq -r '
+      .packages["com.ghost.messenger"][0] as $p
+      | .apps[0].localized["en-US"] as $l
+      | "versionCode=\($p.versionCode) versionName=\($p.versionName) whatsNew=\($l.whatsNew // "none")"'
   ```
+
+  `?cb=` is there to slip past a cached copy at the edge; without it the host may
+  answer with the previous index for a while.
 
 ## What went wrong before, and why
 
