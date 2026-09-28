@@ -6,11 +6,11 @@
 # Build
 
 Requirements:
-- Android Studio
-- Android SDK 11 (api version 30)
-- Android NDK
+- Go 1.27
+- Tailwind CSS cli (and node) for the web client
+- Android SDK 11 (api version 30) with the NDK and `gomobile`, only to build the
+  Android library `ghost.aar`
 - Java OpenJDK 17 (jdk17-openjdk)
-- Tailwind CSS cli
 
 Export env settings:
 
@@ -20,15 +20,20 @@ export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865
 export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
 ```
 
-Inside `ghost` dir (go part):
+The web client is built first, because its assets are embedded into the binary,
+and the Go module sits at the repository root:
 
 ```sh
-gomobile bind -v -target=android -androidapi 30 -ldflags="-s -w" -o ../android/app/libs/ghost.aar .
+npm run build
+go build ./...
+go test ./...
 ```
 
-`-s -w` strips the debug information from the Go core. It costs nothing for a
-release build and takes the published APK from 50 MB down to 37 MB, which is what
-keeps it inside the upload limit of the F-Droid repository (see below).
+The Android library is not built by hand here: the `release` task binds it from a
+tagged commit with `-ldflags="-s -w"` and for `arm64-v8a` alone, writes its
+digest and creates the GitHub release the Android app takes `ghost.aar` from (see
+below). `-s -w` costs nothing for a release build and keeps the published APK
+inside the upload limit of the app's F-Droid repository.
 
 ## Tasks
 
