@@ -22,7 +22,7 @@ Ghost Messenger is a decentralized messenger built on libp2p:
 
 - `ghost/` — Go module (`github.com/1buran/ghost-messenger/ghost`),
   built into the Android library `ghost.aar` via `gomobile bind`; it
-  also runs as a web client and a bot.
+  also runs as a web client.
 - `android/` — Android app (Kotlin).
 - `ghost/static/src` — web client (Vite + Tailwind + Alpine.js); the
   assets are embedded into the binary via `//go:embed static/*`.
@@ -158,8 +158,11 @@ Rules that came out of the F-Droid client's source and must not be broken:
 - `logging/` — application logger: fans records out to the console and the UI log
   tab, and owns the record format.
 - `protocol/` — protobuf messages (generated from `message.proto`).
-- `sdk/` — SDK for bots and the web client.
 - `types/` — domain types: `GhostID` (short internal ID) and `PeerID` (libp2p peer.ID).
+
+The SDK for bots and other clients is a separate module,
+[ghost-messenger-sdk](https://github.com/1buran/ghost-messenger-sdk); this
+repository does not carry it.
 
 ## Design Principles
 

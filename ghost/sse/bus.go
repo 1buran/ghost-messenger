@@ -12,9 +12,9 @@ import (
 	"github.com/1buran/ghost-messenger/ghost/types"
 )
 
-// SSEMEssageBus is the shared output channel consumed by /events clients
-// and by the bot SDK. The SSEMessage model forwards dispatcher messages into
-// this channel.
+// SSEMEssageBus is the shared output channel consumed by /events clients (the
+// Android app and the web client). The SSEMessage model forwards dispatcher
+// messages into this channel.
 var SSEMEssageBus = make(chan SSEMessage, 100)
 
 // Bus is the SSE implementation of the UI notification contracts declared by

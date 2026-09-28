@@ -86,15 +86,6 @@ Run second web client
 cd ghost && GHOST_MESSENGER_STORAGE_PATH=.ghost-messenger2 go run cmd/web/main.go
 ```
 
-### echo bot
-req:  build-css
-
-Run echo bot
-
-```
-cd ghost && GHOST_MESSENGER_STORAGE_PATH=.ghost-echo-bot go run cmd/bot/main.go
-```
-
 ### fdroid version
 Inputs: VERSION
 
@@ -148,6 +139,13 @@ Build the repository and serve it locally with the same Basic auth, for a pre-fl
 ```
 cd ghost && go run ./cmd/fdroidrepo -no-publish -serve :8080
 ```
+
+## SDK
+
+The SDK for bots and other clients is a separate module,
+[ghost-messenger-sdk](https://github.com/1buran/ghost-messenger-sdk): the node and
+bot packages, and the echo bot that used to sit in `ghost/cmd/bot`, live there
+and are released on their own.
 
 ## F-Droid
 
