@@ -1,0 +1,154 @@
+package htmlpart
+
+import (
+	"bytes"
+	"embed"
+	"html/template"
+	"io/fs"
+	"path/filepath"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/1buran/ghost-messenger/types"
+)
+
+//go:embed parts/*.html
+var partsFS embed.FS
+
+var Parts *template.Template
+
+func init() {
+	Parts = template.Must(LoadParts())
+}
+
+var (
+	removeSpaceDuplicates        = regexp.MustCompile(`\s{2,}`)
+	removeExtraSpacesBetweenTags = regexp.MustCompile(`>\s*<`)
+)
+
+func ForceOneLine(b []byte) []byte {
+	return removeExtraSpacesBetweenTags.ReplaceAll(
+		removeSpaceDuplicates.ReplaceAll(
+			bytes.ReplaceAll(b, []byte("\n"), []byte("")), []byte(" ")), []byte("><"))
+}
+
+func LoadParts() (parts *template.Template, err error) {
+	parts = template.New("").Funcs(template.FuncMap{
+		"now": func() string {
+			return time.Now().Format(time.TimeOnly) // "15:04:05"
+		},
+		"formatTime": func(t int64) string {
+			return time.Unix(t, 0).Format(time.TimeOnly)
+		},
+	})
+
+	err = fs.WalkDir(partsFS, "parts", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".html" {
+			return err
+		}
+
+		b, err := partsFS.ReadFile(path)
+		if err != nil {
+			return err
+		}
+
+		oneline := ForceOneLine(b)
+
+		name := filepath.Base(path)
+		_, err = parts.New(name).Parse(string(oneline))
+		return err
+	})
+
+	return
+}
+
+var buffers = sync.Pool{
+	New: func() any {
+		b := new(bytes.Buffer)
+		b.Grow(1024)
+		return b
+	},
+}
+
+func renderTemplate(name string, data any) []byte {
+	buf := buffers.Get().(*bytes.Buffer)
+	defer buffers.Put(buf)
+
+	buf.Reset()
+	if err := Parts.ExecuteTemplate(buf, name, data); err != nil {
+		return nil
+	}
+
+	// make copy to prevent mess of data cos we used sync.Pool
+	res := make([]byte, buf.Len())
+	copy(res, buf.Bytes())
+	return res
+}
+
+func ContactBot(id types.GhostID, alias string, spec []byte, online bool) []byte {
+	return renderTemplate("roster-bot.html",
+		map[string]any{"ID": id, "Alias": alias, "Online": online, "Spec": string(spec)})
+}
+
+func ContactUser(id types.GhostID, alias string, online bool) []byte {
+	return renderTemplate("roster-user.html",
+		map[string]any{"ID": id, "Alias": alias, "Online": online})
+}
+
+func MessageTo(msgID, text any, peer types.GhostID, alias any) []byte {
+	return renderTemplate("msg-to.html",
+		map[string]any{"ID": msgID, "Text": text, "Peer": peer, "Alias": alias})
+}
+
+func MessageFrom(text any, peer types.GhostID, alias any) []byte {
+	return renderTemplate("msg-from.html",
+		map[string]any{"Text": text, "Peer": peer, "Alias": alias})
+}
+
+func MessageAlert(text string) []byte {
+	return renderTemplate("msg-sys.html", map[string]string{"Type": "alert", "Text": text})
+}
+
+func MessageInfo(text string) []byte {
+	return renderTemplate("msg-sys.html", map[string]string{"Type": "info", "Text": text})
+}
+
+func MessageMeet(text string) []byte {
+	return renderTemplate("msg-chat.html", map[string]string{"Type": "meet", "Text": text})
+}
+
+func MessageSubscribe(text string) []byte {
+	return renderTemplate("msg-chat.html",
+		map[string]string{"Type": "subscribe", "Text": text})
+}
+
+func MessageUnsubscribe(text string) []byte {
+	return renderTemplate("msg-chat.html",
+		map[string]string{"Type": "unsubscribe", "Text": text})
+}
+
+func MessageImageFrom(bs64, title string, peer types.GhostID, alias string) []byte {
+	return renderTemplate("img-from.html",
+		map[string]any{"Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias})
+}
+
+func MessageImageTo(id, bs64, title string, peer types.GhostID, alias string) []byte {
+	return renderTemplate("img-to.html",
+		map[string]any{"ID": id, "Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias})
+}
+
+// MessageTech renders an informational log line for the UI log tab.
+func MessageTech(text string) []byte {
+	return renderTemplate("msg-log.html", map[string]string{"Type": "tech", "Text": text})
+}
+
+// MessageWarn renders a warning log line for the UI log tab.
+func MessageWarn(text string) []byte {
+	return renderTemplate("msg-log.html", map[string]string{"Type": "warn", "Text": text})
+}
+
+// MessageError renders an error log line for the UI log tab.
+func MessageError(text string) []byte {
+	return renderTemplate("msg-log.html", map[string]string{"Type": "error", "Text": text})
+}

@@ -12,8 +12,8 @@ workflows:
           base-revision: main
           config-path: .circleci/continue-config.yml
           mapping: |
-            ghost/.*\.go run-lint true
-            ghost/go\.mod run-lint true
-            ghost/go\.sum run-lint true
+            .*\.go run-lint true
+            go\.mod run-lint true
+            go\.sum run-lint true
             \.golangci\.yml run-lint true
             \.circleci/.* run-lint true

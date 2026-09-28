@@ -4,9 +4,9 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [tailwindcss()],
   build: {
-    outDir: "ghost/static/dist",
+    outDir: "static/dist",
     lib: {
-      entry: "ghost/static/src/main.js",
+      entry: "static/src/main.js",
       formats: ["iife"],
       name: "ghost",
       fileName: () => "ghost.js",

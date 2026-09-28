@@ -1,0 +1,52 @@
+package migrations
+
+import (
+	"github.com/dgraph-io/badger/v4"
+
+	"github.com/1buran/ghost-messenger/storage"
+	"github.com/1buran/ghost-messenger/types"
+)
+
+func MigrateBotSpecUseInternalIDs(s *storage.Storage) (err error) {
+	log := migrationLogger("MigrateBotSpecUseInternalIDs")
+
+	return s.Database().Update(func(txn *badger.Txn) error {
+		it := txn.NewIterator(badger.DefaultIteratorOptions)
+		defer it.Close()
+
+		prefix := []byte("spec:")
+		preln := len(prefix)
+
+		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+			item := it.Item()
+			key := item.Key()
+
+			// 1. Get Peer ID
+			peerID := key[preln:]
+			if len(peerID) == 11 {
+				continue
+			}
+
+			spec, err := item.ValueCopy(nil)
+			if err != nil {
+				log.Warn("skip corrupted spec entry", "key", string(key), "error", err)
+				continue
+			}
+
+			// 2. Create new keys:
+			id := []byte(s.GhostID(types.PeerID(peerID)))
+			log.Debug("migrate", "peer_id", string(peerID), "ghost_id", string(id))
+
+			if err := txn.Set(append(prefix, id...), spec); err != nil {
+				return err
+			}
+
+			// 3. Delete old keys:
+			if err := txn.Delete(key); err != nil {
+				return err
+			}
+		}
+		log.Success("bot specs migrated to internal IDs")
+		return nil
+	})
+}

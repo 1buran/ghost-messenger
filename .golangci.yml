@@ -51,7 +51,7 @@ linters:
       forbid:
         - pattern: '^slog\.SetDefault$'
           msg: >-
-            application loggers are built by ghost/logging; do not replace
+            application loggers are built by logging; do not replace
             the global slog default
     gocritic:
       enabled-checks:
