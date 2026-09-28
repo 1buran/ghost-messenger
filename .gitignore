@@ -35,6 +35,7 @@ go.work.sum
 # assets of a tag, never committed:
 ghost.aar
 ghost.aar.sha256
+ghost-sources.jar
 ghost-messenger.iml
 
 # dist static files (regenerated with tailwindcss cli):
