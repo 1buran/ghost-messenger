@@ -20,30 +20,29 @@ Instructions for AI agents working in this repository.
 
 Ghost Messenger is a decentralized messenger built on libp2p:
 
-- `ghost/` — Go module (`github.com/1buran/ghost-messenger/ghost`),
-  built into the Android library `ghost.aar` via `gomobile bind`; it
-  also runs as a web client.
-- `android/` — Android app (Kotlin).
-- `ghost/static/src` — web client (Vite + Tailwind + Alpine.js); the
-  assets are embedded into the binary via `//go:embed static/*`.
-- `fdroid/` — the private F-Droid repository: the Cloudflare Worker that serves
-  it, the repository description and the icon. The command that builds the index
-  and publishes it is external, [fdroidrepo](https://github.com/1buran/fdroidrepo).
+- the repository is the Go module `github.com/1buran/ghost-messenger`, the core
+  of the messenger: it is built into the Android library `ghost.aar` via
+  `gomobile bind` and also runs as a web client.
+- `static/src` — web client (Vite + Tailwind + Alpine.js); the assets are
+  embedded into the binary via `//go:embed static/*`.
+- the Android app, its listing and the private F-Droid repository it ships
+  through are a separate repository,
+  [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android);
+  this one publishes the core to it as a release asset.
 
 ## Commands
 
-All Go commands run from the `ghost/` directory (that is where `go.mod` lives):
+All Go commands run from the repository root (that is where `go.mod` lives):
 
 ```sh
-cd ghost/protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto
+cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto
 cd ..
 go build ./...
 go test ./...
 golangci-lint run --fix                     # uses .golangci.yml from the repo root; must report 0 issues before commit
-gomobile bind -v -target=android -androidapi 30 -o ../android/app/libs/ghost.aar .
 ```
 
-The root `.golangci.yml` applies to the module in `ghost/`.
+The `.golangci.yml` at the repository root applies to the module there.
 
 `gofmt` and `go vet` are covered by golangci-lint; run them directly only for spot checks.
 
@@ -55,88 +54,21 @@ CSS/JS build:
 npm run build
 ```
 
-Publishing the Android app (builds the APK, writes the repository index, signs it
-and uploads it). Release through the `xc` tasks, never by hand: the task names
-carry a space, so quote them.
+Releasing the core. A release is one plain tag plus the Android library as a
+release asset; the app in
+[ghost-messenger-android](https://github.com/1buran/ghost-messenger-android)
+takes `ghost.aar` from there and pins the tag in its `ghost.version`.
 
 ```sh
-xc "fdroid install"                 # once per machine: go install the publisher
-xc "fdroid version" <versionName>   # bump versionCode and versionName
-xc "fdroid publish"                 # requires build: AAR, web assets, APK, index, upload
-xc "fdroid check"                   # verify the deployed repository
+xc "release" 0.3.0   # tagged commit only: builds ghost.aar, writes its digest, gh release create
 ```
 
-The publisher is a separate command,
-[fdroidrepo](https://github.com/1buran/fdroidrepo): it is installed with
-`go install` and pinned at a version in the `fdroid install` task, so this
-repository treats it as a third-party tool. When a change there is needed, merge
-it there, tag it, and bump the version in that task.
-
-`fdroid publish` depends on `build`, so the Go core and the web assets are
-rebuilt first; `fdroid check` walks the deployed repository the way a client does
-and writes and deletes a probe object, so a wrong admin token, a missing R2
-binding or a half-uploaded release is reported by name. Run it after every
-publish, before touching the phone.
-
-## F-Droid repository
-
-The app is published through a private repository: a Cloudflare Worker with an R2
-bucket behind it, where this repository keeps `fdroid/worker.js`, the repository
-description and the icon, and the listing. Publishing is the job of a separate
-command, [fdroidrepo](https://github.com/1buran/fdroidrepo), installed with
-`go install` and pinned at a version in the `fdroid install` task. Do not
-reintroduce `fdroidserver`, Python or a shell wrapper: the index is small enough
-to write ourselves, and every external tool the command needs (`gradle`, `aapt2`,
-`apksigner`, `jarsigner`) is already required to build the app.
-
-What the F-Droid client requires of the index — the v1 field order, the rooted
-paths of the v2 index, the single `SHA256withRSA` signer with
-`META-INF/FDROID.SF`, `entry.jar` published last — and the contract the host has
-to answer is documented and implemented in that repository. The rules that belong
-to this one are below.
-
-- **The APK must stay under 100 MB.** The upload goes through the Worker, and
-  Cloudflare rejects a bigger request body. That is why only `arm64-v8a` is built
-  (`ndk.abiFilters` in `android/app/build.gradle`) and why the core is bound with
-  `-ldflags="-s -w"`: four ABIs with debug information make a 174 MB APK, which
-  cannot be published at all, while the published combination is about 37 MB. Do
-  not drop either flag; if the APK grows back over the limit, switch the upload to
-  the R2 S3 API instead of removing ABIs silently. The command refuses to upload
-  a file above the limit and says why.
-- **Secrets stay outside the repo.** The keystore lives in
-  `~/.config/ghost-messenger/`, the publish credentials in
-  `~/.config/ghost-messenger/publish.env`, and `android/keystore.properties`
-  (gitignored) points at the first one. The tasks pass `-env` explicitly, because
-  the publisher defaults to `~/.config/fdroidrepo/publish.env`. Back the keystore
-  up: losing it means the app can only be reinstalled, never updated.
-- **Versioning.** `versionCode` must strictly increase for every published build
-  and `versionName` is read from the APK, so `android/app/build.gradle` is the
-  single source of truth. Every `versionCode` needs its
-  `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`, otherwise
-  the listing keeps showing the previous release notes.
-- **The listing** is `fastlane/metadata/android/en-US/` (title, descriptions,
-  screenshots); everything else the index carries — licence, author, links,
-  categories, the repository description, the first-publish date — is in
-  `fdroid/repo.json`.
-- **The icon.** `fdroid/icon.png` (1024×1024, transparent corners) is the
-  repository icon, the listing icon and the source of the launcher mipmaps; there
-  is no vector source, so a replacement is a PNG and the procedure (any square
-  PNG of at least 512×512, subject inside the central 60%) is in `README.md`.
-  Regenerate the mipmaps with it, or the app keeps the old launcher icon.
-- `fdroid serve` builds the repository and serves it with the same Basic auth, for
-  pre-flight checks over `adb reverse`; it is plain HTTP and is not meant to be
-  exposed.
-- `fdroid check` verifies a deployed repository without a phone: the read lock,
-  the read credentials, the admin token, the digest the signed entry names and the
-  size of every file the index lists. Add a rule there when a publish breaks in a
-  way the check should have caught.
-- `fdroid qr` draws the two codes that add the repository to a phone, right in the
-  terminal: the first carries the credentials and the fingerprint of the `fdroid`
-  alias, the second only the address. The codes leave no file behind, but they do
-  land in the scrollback of the terminal. Drawing needs `qrencode`.
-- `fdroid/worker.js` is deployed by hand in the Cloudflare dashboard. Keep it the
-  single source of truth for the Worker: the repository only adds a route, a
-  bucket binding and three secrets.
+The task refuses to run on a dirty tree or when `HEAD` is not the tag, because
+the artifact has to be reproducible from the release commit. Only `arm64-v8a` is
+bound: the app ships that ABI alone, and the digest file is what the app checks
+before it assembles an APK. The Android app itself, the listing and the F-Droid
+publishing live in that other repository; this one neither builds an APK nor
+writes a repository index.
 
 ## Go architecture
 
@@ -194,7 +126,7 @@ repository does not carry it.
 ## Conventions
 
 - Wrap errors with `fmt.Errorf("...: %w", err)`.
-- Log through `ghost/logging` (`logging.New`), which fans records out to the
+- Log through `logging` (`logging.New`), which fans records out to the
   console and the UI; nothing is written to stdout directly. Levels: `Fail`
   (Error) when the operation did not achieve its goal, `Warn` when the code
   handled an abnormal situation and continues (retry, fallback), `Success`
@@ -205,7 +137,7 @@ repository does not carry it.
 - Send domain and UI events (messages, roster, alerts, …) through the injected
   notifier (`sse.Bus`), not through the logger.
 - Do not call `slog.SetDefault`: application loggers are built by
-  `ghost/logging`, which fans records out to the console and the UI. Replacing
+  `logging`, which fans records out to the console and the UI. Replacing
   the global default would hijack `log`/`slog` output from dependencies.
   Control the level with `logging.SetLevel` (`GHOST_LOG_LEVEL`); the UI leg is
   installed once by the composition root (`logging.SetSink(sse.NotifyLog)`),
@@ -225,26 +157,20 @@ repository does not carry it.
   the change set. Categories, in this order: `Backward Incompatible Changes`,
   `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
 - Release by moving the `[Unreleased]` entries under a new
-  `## [vX.Y.Z] - YYYY-MM-DD` heading and leaving `[Unreleased]` in place, then
-  tag `main` twice with lightweight tags, `git tag vX.Y.Z` for the release and
-  `git tag ghost/vX.Y.Z` for the Go module, and push both:
-  `git push origin vX.Y.Z ghost/vX.Y.Z`. The module lives in the `ghost/`
-  subdirectory, so the module proxy and dependants (`ghost-messenger-sdk`)
-  resolve versions only under the prefixed name, while the plain tag names the
-  release. Both tags point at the same commit; do not move a published
-  `ghost/vX.Y.Z`, the proxy caches it immutably and a fix needs a new patch
-  version.
-- Do not edit the `Version` fallback in `ghost/bridge.go`: it is only a
-  placeholder, and the real version is injected at build time from
-  `git describe --tags --match 'v[0-9]*'` via ldflags (see `README.md`). The
-  anchored pattern matters: bare `v*` crosses slashes and would match a
-  `vendor/v1.0.0` tag too, and with no pattern the `ghost/vX.Y.Z` module tag
-  wins over the release tag.
+  `## [vX.Y.Z] - YYYY-MM-DD` heading, leaving `[Unreleased]` in place, then tag
+  `main` with a lightweight tag and push it: `git tag vX.Y.Z` and
+  `git push origin vX.Y.Z`. The module lives at the root of the repository, so
+  the plain tag is what the module proxy and the dependants
+  (`ghost-messenger-sdk`) resolve. Do not move a published tag: the proxy caches
+  it immutably, so a fix needs a new patch version.
+- Do not edit the `Version` fallback in `bridge.go`: it is only a placeholder,
+  and the real version is injected at build time from `git describe --tags` via
+  ldflags (see `README.md`).
 
 ## Commit & Pull Request Guidelines
 
 - Never commit or push without explicit approval from the user. Prepare the changes, show what was done, and wait for the user's go-ahead.
-- Before committing Go changes, run `golangci-lint run --fix` from `ghost/` and make sure it reports 0 issues; it uses the project `.golangci.yml` and covers `gofmt`/`go vet`.
+- Before committing Go changes, run `golangci-lint run --fix` from the repository root and make sure it reports 0 issues; it uses the project `.golangci.yml` and covers `gofmt`/`go vet`.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#specification): `type: description`, lowercase and imperative (e.g. `fix: prevent racing of requests`, `feat: add send media content`, `docs: document the public api`).
 - Keep the commit subject within 50 characters
 - Wrap the commit body at 72 characters: hard-wrap every line at a word boundary, so no body line is longer than 72 characters.

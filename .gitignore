@@ -31,23 +31,12 @@ go.work.sum
 .idea/
 .vscode/
 
-# Android builds and other temp files:
-android/gradlew*
-android/build/
-android/app/libs/
-android/local.properties
-android/.gradle/
-android/app/build/
-android/gradle/
+# The Android library the release task builds and its digest; both are release
+# assets of a tag, never committed:
+ghost.aar
+ghost.aar.sha256
 ghost-messenger.iml
-
-# Release signing: the keystore lives in ~/.config/ghost-messenger, only its
-# path and the passwords are in this file, and neither is committed.
-android/keystore.properties
-
-# The publish secrets of the F-Droid repository:
-publish.env
 
 # dist static files (regenerated with tailwindcss cli):
 node_modules/
-ghost/static/dist
+static/dist

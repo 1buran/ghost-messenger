@@ -7,8 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-09-28
+
 ### Backward Incompatible Changes
 
+- The Go module moved from `github.com/1buran/ghost-messenger/ghost` to
+  `github.com/1buran/ghost-messenger`: every import loses the `/ghost` segment
+  (`.../ghost/types` is `.../types` now) and the root package is imported as
+  `ghost "github.com/1buran/ghost-messenger"`. The generated protobuf code was
+  regenerated, because its descriptor carries the module path. The old module
+  path keeps resolving only for the tags that already exist under it
+  (`ghost/v0.1.0`, `ghost/v0.2.0`).
 - The F-Droid publisher is no longer part of this module: `ghost/cmd/fdroidrepo`
   does not exist any more, so anything that ran it from a checkout has to install
   [fdroidrepo](https://github.com/1buran/fdroidrepo) instead (`go install
@@ -16,19 +25,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The `fdroid` tasks run the installed `fdroidrepo` command rather than `go run`
-  inside this module, at the version pinned by the new `fdroid install` task. The
-  credentials stay in `~/.config/ghost-messenger/publish.env`, which every task
-  passes with `-env` because the command defaults to its own
-  `~/.config/fdroidrepo/publish.env`.
+- The module lives at the root of the repository, so a release is one plain tag:
+  the path-prefixed `ghost/vX.Y.Z` tag is gone, and with it the reason for the
+  anchored `git describe --match 'v[0-9]*'` pattern the build task used to carry.
+- The core is published to the app as a release asset: the new `release` task
+  refuses to run on a dirty tree or when `HEAD` is not the tag, binds `ghost.aar`
+  for `arm64-v8a` only, writes `ghost.aar.sha256` next to it and creates the
+  GitHub release. The app pins the tag in its `ghost.version` and checks the
+  digest before it builds an APK.
 
-### Fixed
+### Removed
 
-- The `xc build` task takes the version from the release tag again: the Go module
-  tag `ghost/vX.Y.Z` won in `git describe`, so a build made after the move
-  reported `Version ghost/v0.2.0`. The pattern is anchored now
-  (`--match 'v[0-9]*'`), which also keeps a slash-named tag such as
-  `vendor/v1.0.0` out.
+- The Android app, the fastlane listing, the Cloudflare Worker, the repository
+  description and the icon, and the `fdroid` tasks moved to
+  [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android).
+  This module no longer builds an APK, keeps a keystore or knows how the
+  repository is published.
 
 ## [v0.2.0] - 2026-09-28
 
