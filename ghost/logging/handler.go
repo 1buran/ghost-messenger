@@ -19,8 +19,11 @@ const timeLayout = "2006/01/02 15:04:05"
 // frame carries only the prefixes, the message and "key: value" attributes,
 // because the UI has two levels (Tech and Error) and renders them itself.
 //
+// Attribute values are quoted on the console only: a UI client draws a frame as
+// it is, so a quoted value would show the quotes around it.
+//
 //	2026/09/22 14:29:18 INF [init] ✕ read failed error="EOF"   (console)
-//	✕ read failed error: "EOF"                                (UI)
+//	✕ read failed error: EOF                                   (UI)
 //
 // The line is split into a head (the console timestamp, level and component)
 // and a body (the prefixes, the message and the attributes). The body is hashed
