@@ -42,7 +42,8 @@ Build Go-core (ghost.aar)
 ```
 LIB_DEST="android/app/libs"
 mkdir -p "$LIB_DEST"
-VERSION=$(git describe --tags --always --dirty)
+# Only the release tags: `ghost/vX.Y.Z` is the Go module tag and would win here.
+VERSION=$(git describe --tags --match 'v[0-9]*' --always --dirty)
 cd ghost && gomobile bind -v -target=android -androidapi 30 -ldflags="-s -w -X github.com/1buran/ghost-messenger/ghost.Version=$VERSION -checklinkname=0" -o "../$LIB_DEST/ghost.aar" .
 if [ $? -eq 0 ]; then
     echo "✅ Done! Android lib has been added to $LIB_DEST"

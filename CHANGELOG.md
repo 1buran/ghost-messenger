@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The `xc build` task takes the version from the release tag again: the Go module
+  tag `ghost/vX.Y.Z` won in `git describe`, so a build made after the move
+  reported `Version ghost/v0.2.0`. The pattern is anchored now
+  (`--match 'v[0-9]*'`), which also keeps a slash-named tag such as
+  `vendor/v1.0.0` out.
+
 ## [v0.2.0] - 2026-09-28
 
 ### Backward Incompatible Changes

@@ -233,11 +233,21 @@ repository does not carry it.
   the change set. Categories, in this order: `Backward Incompatible Changes`,
   `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
 - Release by moving the `[Unreleased]` entries under a new
-  `## [vX.Y.Z] - YYYY-MM-DD` heading and leaving `[Unreleased]` in place,
-  then tag `main` with a lightweight tag: `git tag vX.Y.Z`.
+  `## [vX.Y.Z] - YYYY-MM-DD` heading and leaving `[Unreleased]` in place, then
+  tag `main` twice with lightweight tags, `git tag vX.Y.Z` for the release and
+  `git tag ghost/vX.Y.Z` for the Go module, and push both:
+  `git push origin vX.Y.Z ghost/vX.Y.Z`. The module lives in the `ghost/`
+  subdirectory, so the module proxy and dependants (`ghost-messenger-sdk`)
+  resolve versions only under the prefixed name, while the plain tag names the
+  release. Both tags point at the same commit; do not move a published
+  `ghost/vX.Y.Z`, the proxy caches it immutably and a fix needs a new patch
+  version.
 - Do not edit the `Version` fallback in `ghost/bridge.go`: it is only a
   placeholder, and the real version is injected at build time from
-  `git describe --tags` via ldflags (see `README.md`).
+  `git describe --tags --match 'v[0-9]*'` via ldflags (see `README.md`). The
+  anchored pattern matters: bare `v*` crosses slashes and would match a
+  `vendor/v1.0.0` tag too, and with no pattern the `ghost/vX.Y.Z` module tag
+  wins over the release tag.
 
 ## Commit & Pull Request Guidelines
 
