@@ -107,13 +107,21 @@ echo "✅ versionCode ${CODE} → ${NEXT}, versionName → ${VERSION}"
 echo "✍️  write fastlane/metadata/android/en-US/changelogs/${NEXT}.txt, then run xc [fdroid publish]"
 ```
 
+### fdroid install
+
+Install the publisher, which is a separate command and not part of this module
+
+```
+go install github.com/1buran/fdroidrepo@v0.1.0
+```
+
 ### fdroid publish
 req:  build
 
 Build the signed release APK, index it and publish the private F-Droid repository
 
 ```
-cd ghost && go run ./cmd/fdroidrepo
+fdroidrepo -build-cmd "./gradlew --quiet assembleRelease" -build-dir android -env ~/.config/ghost-messenger/publish.env
 ```
 
 ### fdroid check
@@ -121,7 +129,7 @@ cd ghost && go run ./cmd/fdroidrepo
 Check the published repository through the Worker: the password, the admin token and every file the index names
 
 ```
-cd ghost && go run ./cmd/fdroidrepo -check
+fdroidrepo -check -env ~/.config/ghost-messenger/publish.env
 ```
 
 ### fdroid qr
@@ -129,7 +137,7 @@ cd ghost && go run ./cmd/fdroidrepo -check
 Draw the QR codes that add the repository to a phone right in the terminal: one carries the credentials and the fingerprint, the other only the address (needs `qrencode`)
 
 ```
-cd ghost && go run ./cmd/fdroidrepo -qr
+fdroidrepo -qr -env ~/.config/ghost-messenger/publish.env
 ```
 
 ### fdroid serve
@@ -138,7 +146,7 @@ req:  build
 Build the repository and serve it locally with the same Basic auth, for a pre-flight check over adb reverse
 
 ```
-cd ghost && go run ./cmd/fdroidrepo -no-publish -serve :8080
+fdroidrepo -build-cmd "./gradlew --quiet assembleRelease" -build-dir android -no-publish -serve :8080 -env ~/.config/ghost-messenger/publish.env
 ```
 
 ## SDK
@@ -171,13 +179,20 @@ fastlane/metadata/android/en-US/
 ├── title.txt, short_description.txt, full_description.txt
 ├── changelogs/<versionCode>.txt
 └── images/phoneScreenshots/*.png
-ghost/cmd/fdroidrepo/    the publisher: builds, indexes, signs and uploads
 ```
+
+The publisher is not here: it is the standalone command
+[fdroidrepo](https://github.com/1buran/fdroidrepo), which builds, indexes, signs
+and uploads the repository. It treats this project as any other, installs with
+`go install` (the `fdroid install` task) and is pinned at a version there, so
+the knowledge of what the F-Droid client wants lives in its repository.
 
 Nothing secret is in the tree. The keys live in
 `~/.config/ghost-messenger/` and the publisher's credentials in
 `~/.config/ghost-messenger/publish.env`; both are outside the repository, and
-`android/keystore.properties` and `publish.env` are gitignored.
+`android/keystore.properties` and `publish.env` are gitignored. The tasks pass
+that path explicitly, because the command defaults to its own
+`~/.config/fdroidrepo/publish.env`.
 
 ### The APK size budget
 
@@ -326,6 +341,7 @@ Four steps, three of them a task. The task names carry a space, so quote them,
 or run `xc` with no arguments and pick from the list:
 
 ```sh
+xc "fdroid install"          # once per machine: go install fdroidrepo@v0.1.0
 xc "fdroid version" 1.1      # versionCode + 1, versionName 1.1, and a reminder
 $EDITOR fastlane/metadata/android/en-US/changelogs/2.txt   # what the client shows
 xc "fdroid publish"          # npm run build + gomobile bind + APK + index + upload
@@ -343,13 +359,13 @@ the index names) and writes and deletes a probe object, so a wrong admin token, 
 missing R2 binding or a half-uploaded release is reported by name. It prints one
 line per file and exits non-zero on the first surprise.
 
-Useful flags:
+Useful flags of the publisher:
 
 ```sh
-go run ./cmd/fdroidrepo -no-publish          # build the repository locally only
-go run ./cmd/fdroidrepo -no-publish -serve :8080   # and serve it with the same Basic auth
-go run ./cmd/fdroidrepo -no-build -apk <path>      # index an APK you built already
-go run ./cmd/fdroidrepo -check -no-build           # what the fdroid check task runs
+fdroidrepo -no-publish                             # build the repository locally only
+fdroidrepo -no-publish -serve :8080                # and serve it with the same Basic auth
+fdroidrepo -apk <path>                             # index an APK you built already
+fdroidrepo -check                                  # what the fdroid check task runs
 ```
 
 The command reads `versionCode` and `versionName` from the APK itself, so they

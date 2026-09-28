@@ -27,8 +27,8 @@ Ghost Messenger is a decentralized messenger built on libp2p:
 - `ghost/static/src` — web client (Vite + Tailwind + Alpine.js); the
   assets are embedded into the binary via `//go:embed static/*`.
 - `fdroid/` — the private F-Droid repository: the Cloudflare Worker that serves
-  it, the repository description and the icon. `ghost/cmd/fdroidrepo/` builds
-  the index and publishes it.
+  it, the repository description and the icon. The command that builds the index
+  and publishes it is external, [fdroidrepo](https://github.com/1buran/fdroidrepo).
 
 ## Commands
 
@@ -60,10 +60,17 @@ and uploads it). Release through the `xc` tasks, never by hand: the task names
 carry a space, so quote them.
 
 ```sh
+xc "fdroid install"                 # once per machine: go install the publisher
 xc "fdroid version" <versionName>   # bump versionCode and versionName
 xc "fdroid publish"                 # requires build: AAR, web assets, APK, index, upload
 xc "fdroid check"                   # verify the deployed repository
 ```
+
+The publisher is a separate command,
+[fdroidrepo](https://github.com/1buran/fdroidrepo): it is installed with
+`go install` and pinned at a version in the `fdroid install` task, so this
+repository treats it as a third-party tool. When a change there is needed, merge
+it there, tag it, and bump the version in that task.
 
 `fdroid publish` depends on `build`, so the Go core and the web assets are
 rebuilt first; `fdroid check` walks the deployed repository the way a client does
@@ -74,28 +81,20 @@ publish, before touching the phone.
 ## F-Droid repository
 
 The app is published through a private repository: a Cloudflare Worker with an R2
-bucket behind it. The publisher is `ghost/cmd/fdroidrepo`, a plain Go command.
-Do not reintroduce `fdroidserver`, Python or a shell wrapper: the index is small
-enough to write ourselves, and every external tool it does need (`gradle`,
-`aapt2`, `apksigner`, `jarsigner`) is already required to build the app.
+bucket behind it, where this repository keeps `fdroid/worker.js`, the repository
+description and the icon, and the listing. Publishing is the job of a separate
+command, [fdroidrepo](https://github.com/1buran/fdroidrepo), installed with
+`go install` and pinned at a version in the `fdroid install` task. Do not
+reintroduce `fdroidserver`, Python or a shell wrapper: the index is small enough
+to write ourselves, and every external tool the command needs (`gradle`, `aapt2`,
+`apksigner`, `jarsigner`) is already required to build the app.
 
-Rules that came out of the F-Droid client's source and must not be broken:
+What the F-Droid client requires of the index — the v1 field order, the rooted
+paths of the v2 index, the single `SHA256withRSA` signer with
+`META-INF/FDROID.SF`, `entry.jar` published last — and the contract the host has
+to answer is documented and implemented in that repository. The rules that belong
+to this one are below.
 
-- **v1 field order.** The client parses `index-v1.json` with a streaming parser
-  that requires the order `repo`, `requests`, `apps`, `packages`. The field order
-  of the structs in `index.go` is load-bearing.
-- **Paths.** In the v1 index `apkName` is a bare file name and both icons resolve
-  to `/icons/<name>`; in the v2 index every `name` is rooted (`/app-release.apk`).
-  A leading slash in the v1 `apkName` makes the client ask for `//app-release.apk`.
-- **Signatures.** Both jars are signed with the `fdroid` alias of the release
-  keystore. The client wants exactly one code signer with exactly one certificate
-  and refuses `MD5-Digest` and `SHA1-Digest` attributes, which is why the command
-  signs with `SHA256withRSA` and `-digestalg SHA-256`. Signature files named
-  `META-INF/FDROID.SF`/`.RSA` are what the client expects to find, because
-  fdroidserver writes the alias in upper case and `jarsigner` does the same.
-- **Publish order.** `entry.jar` is the commit point: assets and the index go up
-  first, `entry.jar` last, so a client never reads an index that points at a file
-  that is not uploaded yet.
 - **The APK must stay under 100 MB.** The upload goes through the Worker, and
   Cloudflare rejects a bigger request body. That is why only `arm64-v8a` is built
   (`ndk.abiFilters` in `android/app/build.gradle`) and why the core is bound with
@@ -104,15 +103,12 @@ Rules that came out of the F-Droid client's source and must not be broken:
   not drop either flag; if the APK grows back over the limit, switch the upload to
   the R2 S3 API instead of removing ABIs silently. The command refuses to upload
   a file above the limit and says why.
-- **Reads and writes.** Reads need HTTP Basic auth, writes need the admin token.
-  The client cannot send bearer tokens, Cloudflare Access or signed URLs, and it
-  sets `followRedirects = false`, so an R2 presigned URL is not an option either:
-  the Worker has to stream the bytes. Cloudflare Pages cannot host the APK
-  (25 MiB per file) and GitHub Pages cannot ask for a password.
-- **Secrets stay outside the repo.** The keystore and `keystore.properties` live
-  in `~/.config/ghost-messenger/`, the publish credentials in
-  `~/.config/ghost-messenger/publish.env` (both gitignored). Back the keystore up:
-  losing it means the app can only be reinstalled, never updated.
+- **Secrets stay outside the repo.** The keystore lives in
+  `~/.config/ghost-messenger/`, the publish credentials in
+  `~/.config/ghost-messenger/publish.env`, and `android/keystore.properties`
+  (gitignored) points at the first one. The tasks pass `-env` explicitly, because
+  the publisher defaults to `~/.config/fdroidrepo/publish.env`. Back the keystore
+  up: losing it means the app can only be reinstalled, never updated.
 - **Versioning.** `versionCode` must strictly increase for every published build
   and `versionName` is read from the APK, so `android/app/build.gradle` is the
   single source of truth. Every `versionCode` needs its
@@ -127,19 +123,17 @@ Rules that came out of the F-Droid client's source and must not be broken:
   is no vector source, so a replacement is a PNG and the procedure (any square
   PNG of at least 512×512, subject inside the central 60%) is in `README.md`.
   Regenerate the mipmaps with it, or the app keeps the old launcher icon.
-- `-serve <addr>` exists for pre-flight checks over `adb reverse` with the same
-  Basic auth; it is plain HTTP and is not meant to be exposed.
-- `-check` and the `fdroid check` task verify a deployed repository without a
-  phone: the read lock, the read credentials, the admin token, the digest the
-  signed entry names and the size of every file the index lists. Add a rule there
-  when a publish breaks in a way the check should have caught.
-- `-qr` and the `fdroid qr` task draw the two codes that add the repository to a
-  phone, right in the terminal: the first carries the credentials and the
-  fingerprint of the `fdroid` alias, the second only the address. Nothing is
-  written to disk, so the codes leave no file behind, but they do land in the
-  scrollback. This is the one place that writes to stdout without going through
-  `ghost/logging`: a code is a drawing, and a level prefix would break the quiet
-  zone around it. Drawing needs `qrencode`.
+- `fdroid serve` builds the repository and serves it with the same Basic auth, for
+  pre-flight checks over `adb reverse`; it is plain HTTP and is not meant to be
+  exposed.
+- `fdroid check` verifies a deployed repository without a phone: the read lock,
+  the read credentials, the admin token, the digest the signed entry names and the
+  size of every file the index lists. Add a rule there when a publish breaks in a
+  way the check should have caught.
+- `fdroid qr` draws the two codes that add the repository to a phone, right in the
+  terminal: the first carries the credentials and the fingerprint of the `fdroid`
+  alias, the second only the address. The codes leave no file behind, but they do
+  land in the scrollback of the terminal. Drawing needs `qrencode`.
 - `fdroid/worker.js` is deployed by hand in the Cloudflare dashboard. Keep it the
   single source of truth for the Worker: the repository only adds a route, a
   bucket binding and three secrets.

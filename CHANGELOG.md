@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- The F-Droid publisher is no longer part of this module: `ghost/cmd/fdroidrepo`
+  does not exist any more, so anything that ran it from a checkout has to install
+  [fdroidrepo](https://github.com/1buran/fdroidrepo) instead (`go install
+  github.com/1buran/fdroidrepo@v0.1.0`) and call the installed command.
+
+### Changed
+
+- The `fdroid` tasks run the installed `fdroidrepo` command rather than `go run`
+  inside this module, at the version pinned by the new `fdroid install` task. The
+  credentials stay in `~/.config/ghost-messenger/publish.env`, which every task
+  passes with `-env` because the command defaults to its own
+  `~/.config/fdroidrepo/publish.env`.
+
 ### Fixed
 
 - The `xc build` task takes the version from the release tag again: the Go module
