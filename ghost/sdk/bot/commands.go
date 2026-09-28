@@ -44,6 +44,16 @@ func (b *Bot) Subscriptions(msg *protocol.GhostMessage) {
 	_, _ = b.im.SendText(buf.String(), msg.SenderID())
 }
 
+// Start send bot spec to user and add the user to bot roster.
+func (b *Bot) Start(msg *protocol.GhostMessage) {
+	user := msg.SenderID()
+	if err := b.roster.Add(b.roster.PeerID(user), false); err != nil {
+		logger.Fail("failed add user to roster", "error", err)
+		return
+	}
+	b.Meet(msg)
+}
+
 // Stop removes the sender from the bot roster and unsubscribes them from all topics.
 func (b *Bot) Stop(msg *protocol.GhostMessage) {
 	user := msg.SenderID()

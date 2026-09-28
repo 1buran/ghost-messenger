@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
+	"github.com/microcosm-cc/bluemonday"
 
 	"github.com/1buran/ghost-messenger/ghost/chat"
 	"github.com/1buran/ghost-messenger/ghost/core"
@@ -33,6 +35,8 @@ const (
 
 // logger is the package logger, scoped with the "bot" component.
 var logger = logging.New("bot")
+
+var Policy = bluemonday.StrictPolicy()
 
 type Bot struct {
 	id       types.GhostID
@@ -56,6 +60,8 @@ type Bot struct {
 	news   *news.Service
 	pusher *pusher.Service
 	subs   *subscriptions.Service
+
+	hello string
 }
 
 func NewBot(ctx context.Context, name, storagePath string) *Bot {
@@ -82,10 +88,11 @@ func NewBot(ctx context.Context, name, storagePath string) *Bot {
 	handlers.Set("/unsubscribe", "unsubscribe from topics", "topics", b.Unsubscribe)
 	handlers.Set("/subscriptions", "list of subscriptions", "", b.Subscriptions)
 	handlers.Set("/help", "list of commands", "", b.Help)
+	handlers.Set("/start", "start the bot", "", b.Start)
 	handlers.Set("/stop", "stop the bot", "", b.Stop)
 
 	// handle message types:
-	handlers.SetReplyOn(protocol.GhostMessage_TEXT, b.OnMessage)
+	handlers.SetReplyOn(protocol.GhostMessage_TEXT, b.OnTextMessage)
 	handlers.SetReplyOn(protocol.GhostMessage_ACK, b.OnAck)
 
 	b.handlers = handlers
@@ -96,7 +103,21 @@ func NewBot(ctx context.Context, name, storagePath string) *Bot {
 	b.pusher = pusher.NewService(b.store)
 	b.news = news.NewService(b.store, b.subs, b.im, b.pusher)
 
+	// default hello message
+	b.hello = fmt.Sprintf(
+		"Hello! I am %s bot. To start using me please send me the /start command.", b.name)
 	return b
+}
+
+// SetGreetings register a text message with bot repolys on any incoming text message.
+func (b *Bot) SetGreetings(hello string) {
+	b.hello = Policy.Sanitize(hello)
+}
+
+// Greetins sends the greetings to user.
+func (b *Bot) Greetings(msg *protocol.GhostMessage) (string, error) {
+	user := msg.SenderID()
+	return b.im.SendText(b.hello, user)
 }
 
 // SetCommand registers a bot command handler.
@@ -109,8 +130,10 @@ func (b *Bot) SetReply(typ protocol.GhostMessage_Type, action handlers.Action) {
 	b.handlers.SetReplyOn(typ, action)
 }
 
-func (b *Bot) OnMessage(msg *protocol.GhostMessage) {
-	logger.Debug("unhandled", "message", msg)
+func (b *Bot) OnTextMessage(msg *protocol.GhostMessage) {
+	if _, err := b.Greetings(msg); err != nil {
+		logger.Fail("failed to send greetings", "error", err)
+	}
 }
 
 func (b *Bot) listenSSEBus() {
@@ -143,22 +166,8 @@ func (b *Bot) handleStream(s network.Stream) {
 	}
 
 	if msg.GetType() == protocol.GhostMessage_TEXT {
-		// check for special start/stop bot commands,
-		// /start command is oneshot cmd, it rende in menu on frontend only
-		// when the client doesn't have spec or the spec is empty
-		// /stop command remove the user from roster and send to him/her unsubscribe message,
-		// the user client handle protocol.GhostMessage_UNSUBSCRIBE internally:
-		// exit from the bot room, delete bot spec etc.
-		// Stop command is always listed in bot menu like other regular commands.
-		if msg.GetText() == "/start" {
-			_ = b.roster.Add(types.PeerID(peerID.String()), false)
-			b.Meet(msg)
-		}
-
-		// check for known commands:
-		cmd := b.handlers.Get(b.known.FindString(msg.GetText()))
-		if cmd != nil {
-			cmd(msg)
+		if cmd := b.handlers.Get(b.known.FindString(msg.GetText())); cmd != nil {
+			cmd(msg) // command is known, run cmd handler
 			return
 		}
 	}
