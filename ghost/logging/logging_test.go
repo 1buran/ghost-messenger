@@ -28,10 +28,10 @@ func captureConsole(t *testing.T) func() string {
 
 func TestConsoleFormat(t *testing.T) {
 	out := captureConsole(t)
-	New("sdk").Success("node started")
+	New("init").Success("node started")
 
 	got := out()
-	want := regexp.MustCompile(`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} INF \[sdk\] ✓ node started\n$`)
+	want := regexp.MustCompile(`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} INF \[init\] ✓ node started\n$`)
 	if !want.MatchString(got) {
 		t.Fatalf("console line = %q, want %q", got, want)
 	}
@@ -39,12 +39,12 @@ func TestConsoleFormat(t *testing.T) {
 
 func TestPrefixComposition(t *testing.T) {
 	out := captureConsole(t)
-	logger := New("sdk").WithPrefix("a").WithPrefix("b")
+	logger := New("init").WithPrefix("a").WithPrefix("b")
 	logger.Info("msg")
 	logger.Info("msg", Prefix("c"))
 
 	lines := strings.Split(strings.TrimSuffix(out(), "\n"), "\n")
-	for i, want := range []string{"INF [sdk] a b msg", "INF [sdk] a b c msg"} {
+	for i, want := range []string{"INF [init] a b msg", "INF [init] a b c msg"} {
 		if !strings.HasSuffix(lines[i], want) {
 			t.Fatalf("line %d = %q, want suffix %q", i, lines[i], want)
 		}
@@ -53,14 +53,14 @@ func TestPrefixComposition(t *testing.T) {
 
 func TestPrefixEdgeCases(t *testing.T) {
 	out := captureConsole(t)
-	logger := New("sdk")
+	logger := New("init")
 
 	logger.WithPrefix("").Info("no prefix arg", Prefix(""))
 	logger.Info("plain attr", "prefix", "x")
 
 	got := out()
 	lines := strings.Split(strings.TrimSuffix(got, "\n"), "\n")
-	for i, want := range []string{"INF [sdk] no prefix arg", "INF [sdk] plain attr prefix=x"} {
+	for i, want := range []string{"INF [init] no prefix arg", "INF [init] plain attr prefix=x"} {
 		if !strings.HasSuffix(lines[i], want) {
 			t.Fatalf("line %d = %q, want suffix %q", i, lines[i], want)
 		}
@@ -175,7 +175,7 @@ func TestConcurrent(t *testing.T) {
 	})
 
 	const n = 50
-	logger := New("sdk")
+	logger := New("init")
 	var wg sync.WaitGroup
 	for i := range n {
 		wg.Go(func() {
@@ -188,7 +188,7 @@ func TestConcurrent(t *testing.T) {
 	if len(lines) != n {
 		t.Fatalf("console lines = %d, want %d", len(lines), n)
 	}
-	line := regexp.MustCompile(`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} INF \[sdk\] line n=\d+$`)
+	line := regexp.MustCompile(`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} INF \[init\] line n=\d+$`)
 	for _, l := range lines {
 		if !line.MatchString(l) {
 			t.Fatalf("malformed console line: %q", l)

@@ -19,7 +19,7 @@ const timeLayout = "2006/01/02 15:04:05"
 // frame carries only the prefixes, the message and "key: value" attributes,
 // because the UI has two levels (Tech and Error) and renders them itself.
 //
-//	2026/09/22 14:29:18 INF [sdk] ✕ read failed error="EOF"   (console)
+//	2026/09/22 14:29:18 INF [init] ✕ read failed error="EOF"   (console)
 //	✕ read failed error: "EOF"                                (UI)
 //
 // The line is split into a head (the console timestamp, level and component)

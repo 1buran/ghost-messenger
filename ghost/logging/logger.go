@@ -15,7 +15,7 @@ type prefix string
 // with a space, so calls compose:
 //
 //	logger.WithPrefix("✓").Info("peer connected")
-//	// 2026/09/22 17:44:43 INF [sdk] ✓ peer connected
+//	// 2026/09/22 17:44:43 INF [init] ✓ peer connected
 func Prefix(s string) slog.Attr { return slog.Any(prefixKey, prefix(s)) }
 
 var (
@@ -32,7 +32,7 @@ type Logger struct {
 }
 
 // New returns a logger for the given component. The component is printed on
-// the console only, in brackets: New("sdk") renders the "[sdk]" column.
+// the console only, in brackets: New("init") renders the "[init]" column.
 //
 // Each output throttles repeated lines on its own, so a burst of identical
 // diagnostics is collapsed into one summary line per window.

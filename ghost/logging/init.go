@@ -4,7 +4,7 @@
 //
 // The console line carries the timestamp, the level and the component:
 //
-//	2026/09/22 17:44:43 INF [sdk] ✓ peer connected
+//	2026/09/22 17:44:43 INF [init] ✓ peer connected
 //
 // The UI frame carries the prefixes, the message and "key: value" attributes,
 // because the UI has two levels (Tech and Error) and renders them itself:
