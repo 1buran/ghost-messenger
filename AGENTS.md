@@ -153,6 +153,9 @@ repository does not carry it.
 
 ## Changelog & Releases
 
+- The full release, across this repository, the Android app and the F-Droid
+  publish, is the runbook [RELEASING.md](RELEASING.md); keep it in step with the
+  tasks it describes.
 - `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Keep the `[Unreleased]` section at the top and add entries there as part of

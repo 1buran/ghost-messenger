@@ -35,6 +35,9 @@ digest and creates the GitHub release the Android app takes `ghost.aar` from (se
 below). `-s -w` costs nothing for a release build and keeps the published APK
 inside the upload limit of the app's F-Droid repository.
 
+The whole release — this repository, the Android app and the F-Droid publish —
+is a step-by-step runbook in [RELEASING.md](RELEASING.md).
+
 ## Tasks
 
 These are tasks of [xc](https://github.com/joerdav/xc) runner.
