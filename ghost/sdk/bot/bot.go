@@ -114,7 +114,7 @@ func (b *Bot) SetGreetings(hello string) {
 	b.hello = Policy.Sanitize(hello)
 }
 
-// Greetins sends the greetings to user.
+// Greetings sends the greetings to user.
 func (b *Bot) Greetings(msg *protocol.GhostMessage) (string, error) {
 	user := msg.SenderID()
 	return b.im.SendText(b.hello, user)
