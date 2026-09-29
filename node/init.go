@@ -7,6 +7,7 @@ import (
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
+	rcmgr "github.com/libp2p/go-libp2p/p2p/host/resource-manager"
 	"github.com/libp2p/go-libp2p/p2p/net/connmgr"
 
 	"github.com/1buran/ghost-messenger/logging"
@@ -29,6 +30,19 @@ func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 		return nil, fmt.Errorf("connmgr init failed: %w", err)
 	}
 
+	// resource limits: libp2p bounds the streams and the transport memory a peer
+	// and the node as a whole may spend. Without a resource manager there is no
+	// bound at all, and every stream that is read costs a goroutine and a buffer
+	// while a peer keeps it open. The limits are scaled from 1 GiB instead of
+	// the device memory (rcmgr limits.AutoScale): the node also runs on a phone,
+	// where the app gets far less than the total RAM.
+	limits := rcmgr.DefaultLimits
+	libp2p.SetDefaultServiceLimits(&limits)
+	rm, err := rcmgr.NewResourceManager(rcmgr.NewFixedLimiter(limits.Scale(1<<30, 1024)))
+	if err != nil {
+		return nil, fmt.Errorf("rcmgr init failed: %w", err)
+	}
+
 	// base options: listen addresses, connection manager settings
 	ops := []libp2p.Option{
 		libp2p.ListenAddrStrings(
@@ -39,6 +53,7 @@ func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 		),
 		libp2p.ConnectionManager(cm),
 		libp2p.Identity(priv),
+		libp2p.ResourceManager(rm),
 
 		// note: cannot used due to android crash:
 		// libp2p.AddrsFactory(func(addrs []multiaddr.Multiaddr) (filtered []multiaddr.Multiaddr) {

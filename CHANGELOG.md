@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `node.NewHost` installs a libp2p resource manager, so the streams and the
+  transport memory a peer and the node as a whole may spend are bounded now (4
+  Ki streams and 1 GiB system-wide, 768 streams per peer). The limits are scaled
+  from 1 GiB instead of the device memory, because the node also runs on a phone
+  where the app gets far less than the total RAM.
+
 ### Security
 
+- `protocol.IdleReader` and `protocol.ReadTimeout` (30 seconds) cut a peer that
+  stalls in the middle of a message: every chunk that arrives renews the read
+  deadline, so a slow transfer still finishes, while a silent one is dropped.
+  The node's stream handler reads through it; before this a peer could hold a
+  stream, and the buffer the message is read into, for as long as it wanted.
 - `protocol.Read` no longer allocates the buffer for the length prefix before the
   body arrives. The prefix is unauthenticated at that point: the sender and the
   signature are checked only after the body is read, so a peer could claim 4 GiB
