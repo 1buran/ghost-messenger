@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `protocol.Read` no longer allocates the buffer for the length prefix before the
+  body arrives. The prefix is unauthenticated at that point: the sender and the
+  signature are checked only after the body is read, so a peer could claim 4 GiB
+  with four bytes and reserve that much address space and heap for every stream
+  it opened, with no read deadline to end it. A couple of hundred such streams
+  exhausted the node, and the Android app with it, which has a much smaller
+  address space. The buffer now grows with the bytes that actually arrive, so a
+  stream costs the receiver what the peer really sends.
+
 ## [v0.3.0] - 2026-09-28
 
 ### Backward Incompatible Changes

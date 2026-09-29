@@ -3,7 +3,9 @@ package protocol
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/binary"
 	"errors"
+	"runtime"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -138,5 +140,33 @@ func TestReadRejectsShortInput(t *testing.T) {
 	_, err := Read(bytes.NewReader([]byte{1, 2}), id, func(peer.ID, string) bool { return true })
 	if err == nil {
 		t.Fatal("❌ Read succeeded on a short input, want error")
+	}
+}
+
+func TestReadDoesNotAllocateTheClaimedLength(t *testing.T) {
+	// no t.Parallel here: the measurement must not race with the allocations of
+	// the other tests.
+	_, id := newTestKey(t)
+
+	// the peer claims 4 GiB in the prefix and sends ten bytes of body: the
+	// buffer has to grow with the bytes that arrived, not with the length
+	// prefix, otherwise every such stream reserves 4 GiB of the address space
+	// and the heap before the sender and the signature are even checked.
+	wire := make([]byte, 4+10)
+	binary.BigEndian.PutUint32(wire, ^uint32(0))
+
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	_, err := Read(bytes.NewReader(wire), id, func(peer.ID, string) bool { return true })
+
+	runtime.ReadMemStats(&after)
+
+	if err == nil {
+		t.Fatal("❌ Read succeeded on a truncated message, want an error")
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
+		t.Fatalf("❌ Read allocated %d bytes for a ten byte body, want less than 1 MiB", got)
 	}
 }

@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -24,15 +25,21 @@ func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender str
 	}
 	length := binary.BigEndian.Uint32(lengthBuf)
 
-	// todo: cap the message size before allocating (e.g. 8 MiB). A malicious
-	// peer can send length=0xffffffff and make([]byte, length) will OOM the node.
-	data := make([]byte, length)
-	if _, err := io.ReadFull(r, data); err != nil {
+	// The length prefix is not authenticated: the sender and the signature are
+	// checked after the body is read. The buffer therefore grows with the bytes
+	// the peer actually sends instead of being allocated for the claimed
+	// length, otherwise four bytes of the prefix reserve 4 GiB of the address
+	// space and the heap for every stream that claims them.
+	var data bytes.Buffer
+	if _, err := io.CopyN(&data, r, int64(length)); err != nil {
 		return nil, err
 	}
 
+	// todo: chunked blob transfer with the body saved on disk: the whole message
+	// is assembled in memory here and the payload is copied again by Unmarshal,
+	// so big data (a 4K video) cannot go this way.
 	envelope := &Envelope{}
-	if err := proto.Unmarshal(data, envelope); err != nil {
+	if err := proto.Unmarshal(data.Bytes(), envelope); err != nil {
 		return nil, err
 	}
 
