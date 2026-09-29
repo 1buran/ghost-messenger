@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
@@ -17,6 +19,16 @@ var (
 	ErrVerificationFailed = errors.New("signature verification failed")
 	ErrSenderIDMismatch   = errors.New("sender ID does not match network peer")
 )
+
+// ReadTimeout is the time a peer may stay silent in the middle of a message:
+// every chunk that arrives renews the deadline, so a slow transfer runs as long
+// as it makes progress, and only a stalled peer is dropped.
+const ReadTimeout = 30 * time.Second
+
+// todo: budget the whole message, not only the silence between its chunks: a
+// peer that dribbles a byte every few seconds holds the stream, and the buffer,
+// forever. The budget could be a constant reserve plus the claimed length
+// divided by a guaranteed speed, for example length / 100 KiB/s.
 
 func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender string) bool) (*GhostMessage, error) {
 	lengthBuf := make([]byte, 4)
@@ -62,6 +74,25 @@ func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender str
 	}
 
 	return msg, nil
+}
+
+// IdleReader wraps the stream so that every read carries its own deadline (see
+// ReadTimeout). Pass it to Read: neither the length prefix nor the body of a
+// message may hold the stream forever, while a peer that keeps sending is read
+// for as long as the message needs.
+func IdleReader(s network.Stream) io.Reader {
+	return idleReader{stream: s}
+}
+
+type idleReader struct {
+	stream network.Stream
+}
+
+func (r idleReader) Read(p []byte) (int, error) {
+	if err := r.stream.SetReadDeadline(time.Now().Add(ReadTimeout)); err != nil {
+		return 0, fmt.Errorf("failed to set the read deadline: %w", err)
+	}
+	return r.stream.Read(p)
 }
 
 func Write(w io.Writer, msg *GhostMessage, priv crypto.PrivKey) (int, error) {

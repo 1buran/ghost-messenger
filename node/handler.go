@@ -22,7 +22,8 @@ func GhostMessageStreamHandler(
 	return func(s network.Stream) {
 		defer func() { _ = s.Close() }()
 
-		msg, err := protocol.Read(s, s.Conn().RemotePeer(), roster.PeerAddressMatch)
+		msg, err := protocol.Read(
+			protocol.IdleReader(s), s.Conn().RemotePeer(), roster.PeerAddressMatch)
 		if err != nil {
 			if errors.Is(err, protocol.ErrVerificationFailed) ||
 				errors.Is(err, protocol.ErrSenderIDMismatch) {

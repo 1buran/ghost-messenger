@@ -5,12 +5,15 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"io"
 	"runtime"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/1buran/ghost-messenger/types"
@@ -168,5 +171,64 @@ func TestReadDoesNotAllocateTheClaimedLength(t *testing.T) {
 	}
 	if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
 		t.Fatalf("❌ Read allocated %d bytes for a ten byte body, want less than 1 MiB", got)
+	}
+}
+
+// fakeStream stands in for the network stream of the idle reader: the embedded
+// nil interface carries the methods the test does not call.
+type fakeStream struct {
+	network.Stream
+
+	body      []byte
+	deadlines []time.Time
+	err       error
+}
+
+func (f *fakeStream) SetReadDeadline(t time.Time) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.deadlines = append(f.deadlines, t)
+	return nil
+}
+
+func (f *fakeStream) Read(p []byte) (int, error) {
+	if len(f.body) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, f.body)
+	f.body = f.body[n:]
+	return n, nil
+}
+
+func TestIdleReaderSetsDeadlinePerRead(t *testing.T) {
+	t.Parallel()
+
+	s := &fakeStream{body: []byte("hello")}
+	r := IdleReader(s)
+
+	p := make([]byte, 2)
+	for range 3 {
+		if _, err := r.Read(p); err != nil {
+			t.Fatal("❌", err)
+		}
+	}
+
+	if len(s.deadlines) != 3 {
+		t.Fatalf("❌ %d deadlines were set, want one per read", len(s.deadlines))
+	}
+	for i, d := range s.deadlines {
+		if left := time.Until(d); left <= 0 || left > ReadTimeout {
+			t.Fatalf("❌ deadline %d is %s away, want between 0 and %s", i, left, ReadTimeout)
+		}
+	}
+}
+
+func TestIdleReaderReportsDeadlineFailure(t *testing.T) {
+	t.Parallel()
+
+	s := &fakeStream{body: []byte("hello"), err: errors.New("no deadline for you")}
+	if _, err := IdleReader(s).Read(make([]byte, 2)); !errors.Is(err, s.err) {
+		t.Fatalf("❌ Read error = %v, want the deadline error", err)
 	}
 }
