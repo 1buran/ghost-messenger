@@ -200,8 +200,9 @@ func StartNodeWithContext(ctx context.Context, storagePath string) int {
 
 // StopNode stops the node and releases its resources.
 func StopNode() {
-	// todo: also shut down the local HTTP server/listener; currently Serve
-	// keeps running after StopNode and the port is never released.
+	// todo: also shut down the local HTTP server and its listener (see
+	// startNode): Serve keeps running after StopNode and the loopback port is
+	// never released.
 	if stopNode != nil {
 		stopNode()
 	}
@@ -213,12 +214,20 @@ func StopNode() {
 	}
 }
 
+// todo: make the node restartable, so a client can stop and start it inside one
+// process. The Android app needs this: the node lives in a foreground service,
+// and the app has to kill the whole process on exit today, because a second
+// StartNode would hand out the port of a listener that StopNode left running.
+// The work is:
+//   - drop the once guard and the once variable and protect the state instead,
+//     so a failed or a stopped node can be started again;
+//   - keep a reference to the http.Server and its listener and shut them down in
+//     StopNode, releasing the loopback port;
+//   - reset servicePort, stopNode, nodeHost, nodeStore and the getP2PPort,
+//     getPeerID, connectToPeer hooks, so nothing points at the old node.
 func startNode(ctx context.Context, storagePath string) int {
 	ctx, cancel := context.WithCancel(ctx)
 	stopNode = cancel
-	// todo: sync.Once means a failed or stopped node can never be restarted:
-	// after the first call startListening is never executed again, and
-	// servicePort may stay 0/-1. Consider a restartable start/stop state.
 	once.Do(func() { startListening(ctx, storagePath) })
 	return servicePort
 }
