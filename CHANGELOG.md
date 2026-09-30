@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A contact that turns out to be a bot is marked as one. A bot serves the bot
+  protocol and the message protocol both, so the network reports it in the peers
+  and in the bots list at once, and the roster stored it as a plain contact
+  before the bots pass could run: `Add` only applies to a contact that is not
+  saved yet — it rewrites the alias — so the flag could never be set afterwards.
+  The bot flag is what the UI shows the command menu for, so a direct chat with
+  such a bot offered no menu at all. Contacts already stored as plain ones are
+  upgraded in place, and a valid bot specification marks its sender as a bot too,
+  which no longer depends on the peerstore knowing the bot protocol.
+
 ## [v0.4.1] - 2026-09-30
 
 ### Changed

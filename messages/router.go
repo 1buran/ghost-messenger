@@ -24,6 +24,7 @@ var strictPolicy = bluemonday.StrictPolicy()
 type roster interface {
 	Alias(id types.GhostID) string
 	SetAlias(id types.GhostID, alias string)
+	SetBot(id types.GhostID)
 	JoinRoom(room string)
 	ExitRoom(room string)
 	DeleteBotSpec(id types.GhostID)
@@ -197,6 +198,10 @@ func (r *Router) handleSpec(msg *protocol.GhostMessage) core.Effect {
 	base64.StdEncoding.Encode(encoded, spec)
 	from := msg.SenderID()
 	return func() core.Msg {
+		// A valid specification is the sender declaring itself: mark it as a bot
+		// here too, so the command menu shows up even when the peerstore has not
+		// recorded the bot protocol for the peer.
+		r.roster.SetBot(from)
 		r.roster.UpdateBotSpec(from, encoded)
 		r.notify.NotifySpec(encoded)
 		r.notify.NotifyInfo("received bot specification")

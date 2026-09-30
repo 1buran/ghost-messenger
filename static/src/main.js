@@ -176,6 +176,21 @@ document.addEventListener("alpine:init", () => {
       this.peer.spec = this.b64ToUtf8(bs64);
     },
 
+    /**
+     * The roster is rendered by the server while the open chat keeps its own copy
+     * of the peer, so a peer that only turns out to be a bot later — the
+     * specification arrived, the roster was refreshed — would keep the plain send
+     * button until it is picked in the roster again. Follow the roster entry, which
+     * is where the bot flag and the specification live.
+     */
+    syncPeerWithRoster() {
+      const peerEl = document.getElementById("peer-" + this.peer.id);
+      if (!peerEl) return;
+
+      this.peer.isBot = peerEl.classList.contains("is-bot");
+      this.peer.spec = this.b64ToUtf8(peerEl.dataset.spec || "");
+    },
+
     selectPeer(id, name) {
       const peerEl = document.getElementById("peer-" + id);
       if (!peerEl) return;
@@ -299,7 +314,15 @@ Alpine.start();
 
 document.addEventListener("DOMContentLoaded", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
-document.body.addEventListener("htmx:afterSwap", () => window.refreshIcons());
+document.body.addEventListener("htmx:afterSwap", (e) => {
+  window.refreshIcons();
+
+  // The roster list was re-rendered: a peer may have been flagged as a bot since
+  // the chat was opened, and the open chat has to follow it.
+  if (e.detail?.target?.id === "peer-list") {
+    Alpine.$data?.(document.body)?.syncPeerWithRoster?.();
+  }
+});
 
 document.body.addEventListener("htmx:sseMessage", (e) => {
   if (e.detail.type === "Ack") {

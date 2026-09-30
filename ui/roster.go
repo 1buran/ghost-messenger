@@ -8,7 +8,6 @@ import (
 	"github.com/1buran/ghost-messenger/contacts"
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/htmlpart"
-	"github.com/1buran/ghost-messenger/node"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -17,13 +16,18 @@ type Notifier interface {
 	NotifyContactsUpdate(text []byte)
 }
 
+// peerSource reports the peers and the bots that are connected right now.
+type peerSource interface {
+	ConnectedPeers() (peers, bots []types.PeerID)
+}
+
 // RosterRefreshInterval is the core.Timer label that wakes RosterModel up.
 const RosterRefreshInterval = "every15s"
 
 // RosterModel refreshes the roster UI on its timer messages. It implements
 // core.Model.
 type RosterModel struct {
-	dis    *node.Discovery
+	dis    peerSource
 	roster *contacts.Service
 	notify Notifier
 	ignore types.GhostID
@@ -32,7 +36,7 @@ type RosterModel struct {
 }
 
 // NewRosterModel returns a RosterModel.
-func NewRosterModel(d *node.Discovery, r *contacts.Service, notifier Notifier, ignore types.GhostID) *RosterModel {
+func NewRosterModel(d peerSource, r *contacts.Service, notifier Notifier, ignore types.GhostID) *RosterModel {
 	return &RosterModel{dis: d, roster: r, notify: notifier, ignore: ignore}
 }
 
@@ -60,19 +64,29 @@ func (m *RosterModel) refresh() {
 	online := make(map[types.GhostID]bool)
 	peers, bots := m.dis.ConnectedPeers()
 
+	// Bots come first on purpose. A bot serves the bot protocol and the message
+	// protocol both, so it arrives in both lists, and `Add` only applies to a
+	// contact that is not saved yet — it also rewrites the alias, so it must not
+	// be re-applied. Storing the peers first therefore turned a bot into a plain
+	// contact that could never be upgraded, and a plain contact gets no command
+	// menu in the UI. A contact that turns out to be a bot is flagged in place.
+	for _, peerID := range bots {
+		id := m.roster.ID(peerID)
+		online[id] = true
+
+		switch {
+		case !m.roster.Saved(id):
+			_ = m.roster.Add(peerID, true)
+		case !m.roster.Bot(id):
+			m.roster.SetBot(id)
+		}
+	}
+
 	for _, peerID := range peers {
 		id := m.roster.ID(peerID)
 		online[id] = true
 		if !m.roster.Saved(id) {
 			_ = m.roster.Add(peerID, false)
-		}
-	}
-
-	for _, peerID := range bots {
-		id := m.roster.ID(peerID)
-		online[id] = true
-		if !m.roster.Saved(id) {
-			_ = m.roster.Add(peerID, true)
 		}
 	}
 

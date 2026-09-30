@@ -18,6 +18,7 @@ type fakeRoster struct {
 	exitedRooms []string
 	specs       map[types.GhostID][]byte
 	deletedSpec types.GhostID
+	botMarked   types.GhostID
 }
 
 func (f *fakeRoster) Alias(id types.GhostID) string {
@@ -27,6 +28,7 @@ func (f *fakeRoster) Alias(id types.GhostID) string {
 	return "ghost-" + string(id)
 }
 func (f *fakeRoster) SetAlias(id types.GhostID, alias string) { f.aliases[id] = alias }
+func (f *fakeRoster) SetBot(id types.GhostID)                 { f.botMarked = id }
 func (f *fakeRoster) JoinRoom(room string)                    { f.rooms = append(f.rooms, room) }
 func (f *fakeRoster) ExitRoom(room string)                    { f.exitedRooms = append(f.exitedRooms, room) }
 func (f *fakeRoster) DeleteBotSpec(id types.GhostID)          { f.deletedSpec = id }
@@ -368,6 +370,9 @@ func TestRouterDispatchesSpec(t *testing.T) {
 	}
 	eff()
 
+	if roster.botMarked != "peer-1" {
+		t.Fatalf("❌ SetBot(%q), want peer-1: a spec declares its sender a bot", roster.botMarked)
+	}
 	if !bytes.Equal(roster.specs["peer-1"], notifier.spec) {
 		t.Fatal("❌ roster spec and notified spec differ")
 	}

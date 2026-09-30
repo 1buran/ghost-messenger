@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/1buran/ghost-messenger/contacts"
 	"github.com/1buran/ghost-messenger/core"
+	"github.com/1buran/ghost-messenger/types"
 )
 
 func TestRosterModelReactsToItsTimer(t *testing.T) {
@@ -22,5 +25,140 @@ func TestRosterModelReactsToItsTimer(t *testing.T) {
 	timer := core.NewTimer(RosterRefreshInterval, time.Second)
 	if eff := model.Update(timer); eff == nil {
 		t.Fatal("❌ expected an effect for the roster timer")
+	}
+}
+
+// fakePeers is a peerSource with a fixed answer.
+type fakePeers struct {
+	peers []types.PeerID
+	bots  []types.PeerID
+}
+
+func (f fakePeers) ConnectedPeers() (peers, bots []types.PeerID) {
+	return f.peers, f.bots
+}
+
+// fakeStore is the contact storage behind contacts.Service, in memory. The peer
+// id is its own ghost id here: the real repository encrypts it, which the roster
+// does not care about.
+type fakeStore struct {
+	nodes map[types.GhostID]types.PeerID
+	alias map[types.GhostID]string
+	bots  map[types.GhostID]bool
+	specs map[types.GhostID][]byte
+}
+
+func newFakeStore() *fakeStore {
+	return &fakeStore{
+		nodes: map[types.GhostID]types.PeerID{},
+		alias: map[types.GhostID]string{},
+		bots:  map[types.GhostID]bool{},
+		specs: map[types.GhostID][]byte{},
+	}
+}
+
+func (f *fakeStore) Alias(id types.GhostID) string     { return f.alias[id] }
+func (f *fakeStore) AliasPeer(id types.PeerID) string  { return f.alias[types.GhostID(id)] }
+func (f *fakeStore) DeletePeer(id types.GhostID) error { return nil }
+func (f *fakeStore) SaveAlias(id types.GhostID, alias string) error {
+	f.alias[id] = alias
+	return nil
+}
+func (f *fakeStore) MarkPeerAsBot(id types.GhostID) error {
+	f.bots[id] = true
+	return nil
+}
+func (f *fakeStore) LoadPeers(fn func(id types.GhostID, alias string, bot bool) bool) error {
+	for id, alias := range f.alias {
+		if !fn(id, alias, f.bots[id]) {
+			break
+		}
+	}
+	return nil
+}
+func (f *fakeStore) BotFlag(id types.GhostID) bool { return f.bots[id] }
+func (f *fakeStore) SavePeer(id types.PeerID, bot bool) error {
+	ghost := types.GhostID(id)
+	f.nodes[ghost] = id
+	f.alias[ghost] = "ghost-" + string(ghost)
+	if bot {
+		f.bots[ghost] = true
+	}
+	return nil
+}
+func (f *fakeStore) PeerSaved(id types.GhostID) bool                 { return f.nodes[id] != "" }
+func (f *fakeStore) PeerNode(id types.GhostID) (types.PeerID, error) { return f.nodes[id], nil }
+func (f *fakeStore) GhostID(id types.PeerID) types.GhostID           { return types.GhostID(id) }
+func (f *fakeStore) SaveRoom(room string) error                      { return nil }
+func (f *fakeStore) DeleteRoom(room string) error                    { return nil }
+
+func (f *fakeStore) DeleteSpec(id types.GhostID) error {
+	delete(f.specs, id)
+	return nil
+}
+func (f *fakeStore) LoadSpec(id types.GhostID) ([]byte, error) { return f.specs[id], nil }
+func (f *fakeStore) UpdateSpec(id types.GhostID, bs64 []byte) error {
+	f.specs[id] = bs64
+	return nil
+}
+
+// htmlSink keeps the last roster the model rendered.
+type htmlSink struct {
+	last []byte
+}
+
+func (s *htmlSink) NotifyContactsUpdate(text []byte) { s.last = append([]byte(nil), text...) }
+
+// A bot serves the message protocol as well, so ConnectedPeers returns it in both
+// lists. Storing it as a plain contact hid the command menu in the UI.
+func TestRosterModelStoresABotThatAlsoServesMessages(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeStore()
+	peers := fakePeers{
+		peers: []types.PeerID{"peer-bot"},
+		bots:  []types.PeerID{"peer-bot"},
+	}
+	sink := &htmlSink{}
+
+	NewRosterModel(peers, contacts.NewService(store), sink, "me").refresh()
+
+	if !store.bots["peer-bot"] {
+		t.Fatal("❌ the peer that announced the bot protocol is not marked as a bot")
+	}
+	if !strings.Contains(string(sink.last), "is-bot") {
+		t.Fatalf("❌ the rendered entry is not a bot entry: %s", sink.last)
+	}
+}
+
+// A contact that is already stored has to be upgraded in place: Add rewrites the
+// alias, so the roster must not re-add a contact it knows.
+func TestRosterModelUpgradesASavedContactToBot(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeStore()
+	if err := store.SavePeer("peer-bot", false); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := store.SaveAlias("peer-bot", "Custom Alias"); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	peers := fakePeers{
+		peers: []types.PeerID{"peer-bot"},
+		bots:  []types.PeerID{"peer-bot"},
+	}
+	sink := &htmlSink{}
+
+	NewRosterModel(peers, contacts.NewService(store), sink, "me").refresh()
+
+	if !store.bots["peer-bot"] {
+		t.Fatal("❌ the stored contact was not upgraded to a bot")
+	}
+	if store.alias["peer-bot"] != "Custom Alias" {
+		t.Fatalf("❌ the alias was rewritten: %q", store.alias["peer-bot"])
+	}
+	if !strings.Contains(string(sink.last), "is-bot") {
+		t.Fatalf("❌ the rendered entry is not a bot entry: %s", sink.last)
 	}
 }
