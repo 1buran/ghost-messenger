@@ -32,12 +32,13 @@ go.work.sum
 .vscode/
 
 # The Android library the release task builds and its digest; both are release
-# assets of a tag, never committed:
+# assets of a tag, never committed. The bind also writes a sources jar next to
+# the library, named after it:
 ghost.aar
 ghost.aar.sha256
 ghost-v*.aar
 ghost-v*.aar.sha256
-ghost-sources.jar
+ghost*-sources.jar
 ghost-messenger.iml
 
 # dist static files (regenerated with tailwindcss cli):
