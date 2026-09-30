@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.4.2] - 2026-09-30
+
 ### Fixed
 
 - A contact that turns out to be a bot is marked as one. A bot serves the bot
