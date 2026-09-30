@@ -92,6 +92,17 @@ Check it:
 ```sh
 gh release view vX.Y.Z --json assets --jq '[.assets[].name]'
 unzip -l "ghost-vX.Y.Z.aar" | grep jni/   # exactly one: jni/arm64-v8a/libgojni.so
+
+# Which version the library declares about itself. `-s -w` strips the symbols,
+# not the build info, and the flags the release task used are recorded there:
+# the app compares this with its pin before it builds, so a release cut from the
+# wrong commit or uploaded under the wrong name cannot go unnoticed.
+unzip -p "ghost-vX.Y.Z.aar" 'jni/*/libgojni.so' > /tmp/libgojni.so
+go version -m /tmp/libgojni.so | grep ldflags
+#   -ldflags="-s -w -X github.com/1buran/ghost-messenger.Version=vX.Y.Z -checklinkname=0"
+# Without the Go toolchain the same field is a string in the library:
+#   unzip -p "ghost-vX.Y.Z.aar" 'jni/*/libgojni.so' \
+#       | grep -a -o 'ghost-messenger\.Version=v[^ "]*'
 ```
 
 ## 2. The app: pin the core, bump the version, write the changelog
