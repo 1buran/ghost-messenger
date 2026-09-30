@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.4.1] - 2026-09-30
+
 ### Changed
 
 - Release assets carry the tag: the library is published as `ghost-vX.Y.Z.aar`
