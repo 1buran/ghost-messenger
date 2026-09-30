@@ -21,7 +21,7 @@ Instructions for AI agents working in this repository.
 Ghost Messenger is a decentralized messenger built on libp2p:
 
 - the repository is the Go module `github.com/1buran/ghost-messenger`, the core
-  of the messenger: it is built into the Android library `ghost.aar` via
+  of the messenger: it is built into the Android library `ghost-vX.Y.Z.aar` via
   `gomobile bind` and also runs as a web client.
 - `static/src` — web client (Vite + Tailwind + Alpine.js); the assets are
   embedded into the binary via `//go:embed static/*`.
@@ -55,12 +55,12 @@ npm run build
 ```
 
 Releasing the core. A release is one plain tag plus the Android library as a
-release asset; the app in
+release asset, named after that tag; the app in
 [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android)
-takes `ghost.aar` from there and pins the tag in its `ghost.version`.
+takes `ghost-vX.Y.Z.aar` from there and pins the tag in its `ghost.version`.
 
 ```sh
-xc "release" 0.3.0   # tagged commit only: builds ghost.aar, writes its digest, gh release create
+xc "release" 0.3.0   # tagged commit only: builds ghost-v0.3.0.aar with its digest, gh release create
 ```
 
 The task refuses to run on a dirty tree or when `HEAD` is not the tag, because

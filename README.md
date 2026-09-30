@@ -9,7 +9,7 @@ Requirements:
 - Go 1.27
 - Tailwind CSS cli (and node) for the web client
 - Android SDK 11 (api version 30) with the NDK and `gomobile`, only to build the
-  Android library `ghost.aar`
+  Android library `ghost-vX.Y.Z.aar`
 - Java OpenJDK 17 (jdk17-openjdk)
 
 Export env settings:
@@ -31,9 +31,9 @@ go test ./...
 
 The Android library is not built by hand here: the `release` task binds it from a
 tagged commit with `-ldflags="-s -w"` and for `arm64-v8a` alone, writes its
-digest and creates the GitHub release the Android app takes `ghost.aar` from (see
-below). `-s -w` costs nothing for a release build and keeps the published APK
-inside the upload limit of the app's F-Droid repository.
+digest and creates the GitHub release the Android app takes `ghost-vX.Y.Z.aar`
+from (see below). `-s -w` costs nothing for a release build and keeps the
+published APK inside the upload limit of the app's F-Droid repository.
 
 The whole release — this repository, the Android app and the F-Droid publish —
 is a step-by-step runbook in [RELEASING.md](RELEASING.md).
@@ -55,7 +55,8 @@ Inputs: VERSION
 req:  build-css
 
 Tag the release commit, build the Android library from it and publish it as a
-release asset; the Android app takes `ghost.aar` from there
+release asset named after the tag, `ghost-vX.Y.Z.aar`, so the version is visible
+in the release and on disk; the Android app takes it from there
 
 ```
 TAG="v${VERSION}"
@@ -72,10 +73,11 @@ fi
 export GOPRIVATE="${GOPRIVATE:+$GOPRIVATE,}github.com/1buran/*"
 gomobile bind -v -target=android/arm64 -androidapi 30 \
     -ldflags="-s -w -X github.com/1buran/ghost-messenger.Version=${TAG} -checklinkname=0" \
-    -o ghost.aar .
-sha256sum ghost.aar > ghost.aar.sha256
-gh release create "$TAG" ghost.aar ghost.aar.sha256 --title "$TAG" --generate-notes
-echo "✅ $TAG published with ghost.aar and its digest"
+    -o "ghost-${TAG}.aar" .
+sha256sum "ghost-${TAG}.aar" > "ghost-${TAG}.aar.sha256"
+gh release create "$TAG" "ghost-${TAG}.aar" "ghost-${TAG}.aar.sha256" \
+    --title "$TAG" --generate-notes
+echo "✅ $TAG published with ghost-${TAG}.aar and its digest"
 ```
 
 Only `arm64-v8a` is built: that is the ABI the app ships, and the other three
@@ -131,6 +133,6 @@ The Android app and the private F-Droid repository it ships through are a
 separate repository, [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android):
 the Gradle project, the listing, the Worker, the repository description and the
 icon. It pins the core it was built against in `ghost.version` and takes
-`ghost.aar` from the release the `release` task publishes; the publishing itself
-is the standalone command
+`ghost-vX.Y.Z.aar` from the release the `release` task publishes; the publishing
+itself is the standalone command
 [fdroidrepo](https://github.com/1buran/fdroidrepo).

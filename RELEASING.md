@@ -5,16 +5,16 @@ repositories involved. The tasks below do all of it; every step also lists the
 commands the task runs, so the same release can be cut by hand.
 
 ```
-ghost-messenger (core)                ghost-messenger-android            phone
-┌──────────────────────┐              ┌──────────────────────┐          ┌─────────┐
-│ tag vX.Y.Z           │              │ ghost.version = tag  │          │ F-Droid │
-│ xc "release"         │──ghost.aar──▶│ xc "core"  (sha256)  │          │ client  │
-│   bind + sha256      │  + .sha256   │ xc "fdroid version"  │          │         │
-│   gh release create  │              │ changelogs/<vc>.txt  │          │         │
-└──────────────────────┘              │ xc "build" → APK     │          │         │
-                                      │ xc "fdroid publish"  │──index──▶│         │
-                                      │ xc "fdroid check"    │          └─────────┘
-                                      └──────────────────────┘
+ghost-messenger (core)                         ghost-messenger-android            phone
+┌──────────────────────┐                     ┌──────────────────────┐          ┌─────────┐
+│ tag vX.Y.Z           │                     │ ghost.version = tag  │          │ F-Droid │
+│ xc "release"         │──ghost-vX.Y.Z.aar──▶│ xc "core"  (sha256)  │          │ client  │
+│   bind + sha256      │  + .sha256          │ xc "fdroid version"  │          │         │
+│   gh release create  │                     │ changelogs/<vc>.txt  │          │         │
+└──────────────────────┘                     │ xc "build" → APK     │          │         │
+                                             │ xc "fdroid publish"  │──index──▶│         │
+                                             │ xc "fdroid check"    │          └─────────┘
+                                             └──────────────────────┘
 ```
 
 One release = one core tag (only when the core changed) + one app version +
@@ -74,20 +74,24 @@ TAG=vX.Y.Z
 npm run build                      # the web assets are embedded into the binary
 gomobile bind -v -target=android/arm64 -androidapi 30 \
     -ldflags="-s -w -X github.com/1buran/ghost-messenger.Version=${TAG} -checklinkname=0" \
-    -o ghost.aar .
-sha256sum ghost.aar > ghost.aar.sha256
-gh release create "$TAG" ghost.aar ghost.aar.sha256 --title "$TAG" --generate-notes
+    -o "ghost-${TAG}.aar" .
+sha256sum "ghost-${TAG}.aar" > "ghost-${TAG}.aar.sha256"
+gh release create "$TAG" "ghost-${TAG}.aar" "ghost-${TAG}.aar.sha256" \
+    --title "$TAG" --generate-notes
 ```
 
 Only `arm64-v8a` is bound, and the digest is published next to the library: the
 app checks it before it assembles an APK. `ghost-sources.jar`, which the bind
 also writes, is gitignored and is not published.
 
+Both the artifact and its digest carry the tag, so the release list and the
+checkout say which version they hold without opening anything.
+
 Check it:
 
 ```sh
 gh release view vX.Y.Z --json assets --jq '[.assets[].name]'
-unzip -l ghost.aar | grep jni/     # exactly one: jni/arm64-v8a/libgojni.so
+unzip -l "ghost-vX.Y.Z.aar" | grep jni/   # exactly one: jni/arm64-v8a/libgojni.so
 ```
 
 ## 2. The app: pin the core, bump the version, write the changelog
@@ -124,9 +128,10 @@ git push
 
 By hand: steps 1, 3 and 4 are files — `ghost.version`, `versionCode` and
 `versionName` in `android/app/build.gradle`, and the changelog file. Step 2 is
-`gh release download vX.Y.Z --repo 1buran/ghost-messenger --pattern 'ghost.aar*'
---dir android/app/libs --clobber` followed by `(cd android/app/libs && sha256sum
--c ghost.aar.sha256)`. Step 5 is `cd android && ./gradlew --quiet
+`gh release download vX.Y.Z --repo 1buran/ghost-messenger --pattern
+'ghost-vX.Y.Z.aar*' --dir android/app/libs --clobber`, then `(cd android/app/libs
+&& sha256sum -c ghost-vX.Y.Z.aar.sha256)` and a rename of the artifact onto the
+name the build reads, `ghost.aar`. Step 5 is `cd android && ./gradlew --quiet
 assembleRelease`.
 
 Only the app's `versionCode` must strictly increase; `versionName` is free text
@@ -174,27 +179,27 @@ Then:
 
 ## What went wrong before, and why
 
-| Symptom                                                       | Cause and fix                                                                                                                                        |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `git add … changelogs/3.txt` fails: no such file              | The changelog was not written. Write it **before** publishing, then re-run `xc "fdroid publish"` — a re-publish is safe and adds the notes.          |
-| The published version has no release notes                    | The changelog file was missing at publish time. Create `changelogs/<versionCode>.txt` and publish again.                                             |
-| Clients never see the update                                  | `versionCode` did not increase, or `android/app/build.gradle` was left uncommitted and the next build went back to the old number. Commit it.        |
-| `gomobile: go mod tidy failed … 404` / it asks for a username | The private core could not be fetched: export `GOPRIVATE` for `github.com/1buran/*` and make sure the git credential works.                          |
-| `❌ the tree is dirty, commit or stash first`                 | The release task builds from a clean checkout of the tag on purpose. Commit or stash; `ghost.aar*` and `ghost-sources.jar` are already gitignored.   |
-| `xc: no xc compatible markdown file found`                    | `xc` only collects tasks under a `## Tasks` heading.                                                                                                 |
-| `403` while uploading                                         | `ADMIN_TOKEN` does not match the host secret. The value is read literally: no quotes, no escaping, no trailing space.                                |
-| `failed to upload … is over the … limit`                      | The APK grew past the host's request body limit. Keep `ndk.abiFilters` at `arm64-v8a` and the core bound with `-s -w`, or move the upload elsewhere. |
-| `publish` cannot find an APK                                  | `xc "build"` was not run, or it produced an unsigned APK because `android/keystore.properties` is missing on this machine.                           |
+| Symptom                                                       | Cause and fix                                                                                                                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `git add … changelogs/3.txt` fails: no such file              | The changelog was not written. Write it **before** publishing, then re-run `xc "fdroid publish"` — a re-publish is safe and adds the notes.                   |
+| The published version has no release notes                    | The changelog file was missing at publish time. Create `changelogs/<versionCode>.txt` and publish again.                                                      |
+| Clients never see the update                                  | `versionCode` did not increase, or `android/app/build.gradle` was left uncommitted and the next build went back to the old number. Commit it.                 |
+| `gomobile: go mod tidy failed … 404` / it asks for a username | The private core could not be fetched: export `GOPRIVATE` for `github.com/1buran/*` and make sure the git credential works.                                   |
+| `❌ the tree is dirty, commit or stash first`                 | The release task builds from a clean checkout of the tag on purpose. Commit or stash; the library, its digest and `ghost-sources.jar` are already gitignored. |
+| `xc: no xc compatible markdown file found`                    | `xc` only collects tasks under a `## Tasks` heading.                                                                                                          |
+| `403` while uploading                                         | `ADMIN_TOKEN` does not match the host secret. The value is read literally: no quotes, no escaping, no trailing space.                                         |
+| `failed to upload … is over the … limit`                      | The APK grew past the host's request body limit. Keep `ndk.abiFilters` at `arm64-v8a` and the core bound with `-s -w`, or move the upload elsewhere.          |
+| `publish` cannot find an APK                                  | `xc "build"` was not run, or it produced an unsigned APK because `android/keystore.properties` is missing on this machine.                                    |
 
 ## What each moving part is
 
-| Thing                                                       | What it is                                                                                                                  |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Core tag `vX.Y.Z`                                           | The version of the Go module: it is what the SDK and the app pin.                                                           |
-| `ghost.aar` + `.sha256`                                     | The core compiled for Android, published as release assets; the digest is checked before the APK is built.                  |
-| `ghost.version`                                             | The app's pin: which core release the APK is built from.                                                                    |
-| `versionCode` / `versionName`                               | The app's own version, in `android/app/build.gradle`; the client compares `versionCode` to decide what is an update.        |
-| `fastlane/metadata/android/<locale>/`                       | The listing the client shows, including `changelogs/<versionCode>.txt`.                                                     |
-| `fdroid/repo.json`                                          | The facts the index carries that the APK cannot say: licence, author, links, categories, first-publish date, icons.         |
-| `index-v1.json`, `index-v2.json`, `entry.json`, `entry.jar` | What `fdroidrepo` builds and uploads; `entry.jar` is signed and is the file the client fetches first.                       |
-| `fdroid/worker.js`                                          | The host: Basic auth on reads, admin token on writes, an R2 bucket behind it. Deployed by hand in the Cloudflare dashboard. |
+| Thing                                                       | What it is                                                                                                                     |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Core tag `vX.Y.Z`                                           | The version of the Go module: it is what the SDK and the app pin.                                                              |
+| `ghost-vX.Y.Z.aar` + `.sha256`                              | The core compiled for Android, published as release assets named after the tag; the digest is checked before the APK is built. |
+| `ghost.version`                                             | The app's pin: which core release the APK is built from.                                                                       |
+| `versionCode` / `versionName`                               | The app's own version, in `android/app/build.gradle`; the client compares `versionCode` to decide what is an update.           |
+| `fastlane/metadata/android/<locale>/`                       | The listing the client shows, including `changelogs/<versionCode>.txt`.                                                        |
+| `fdroid/repo.json`                                          | The facts the index carries that the APK cannot say: licence, author, links, categories, first-publish date, icons.            |
+| `index-v1.json`, `index-v2.json`, `entry.json`, `entry.jar` | What `fdroidrepo` builds and uploads; `entry.jar` is signed and is the file the client fetches first.                          |
+| `fdroid/worker.js`                                          | The host: Basic auth on reads, admin token on writes, an R2 bucket behind it. Deployed by hand in the Cloudflare dashboard.    |

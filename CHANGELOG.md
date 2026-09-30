@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Release assets carry the tag: the library is published as `ghost-vX.Y.Z.aar`
+  with `ghost-vX.Y.Z.aar.sha256` next to it, instead of `ghost.aar`. The bind
+  output and its digest are named the same way in the working tree, so both the
+  release list and the checkout say which version they hold. The Android app
+  looks for the versioned name first and falls back to the old one, so releases
+  cut before this still pin.
+
 ## [v0.4.0] - 2026-09-30
 
 ### Added
