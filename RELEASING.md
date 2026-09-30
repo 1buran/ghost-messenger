@@ -129,10 +129,13 @@ git push
 By hand: steps 1, 3 and 4 are files — `ghost.version`, `versionCode` and
 `versionName` in `android/app/build.gradle`, and the changelog file. Step 2 is
 `gh release download vX.Y.Z --repo 1buran/ghost-messenger --pattern
-'ghost-vX.Y.Z.aar*' --dir android/app/libs --clobber`, then `(cd android/app/libs
-&& sha256sum -c ghost-vX.Y.Z.aar.sha256)` and a rename of the artifact onto the
-name the build reads, `ghost.aar`. Step 5 is `cd android && ./gradlew --quiet
-assembleRelease`.
+'ghost-vX.Y.Z.aar*' --dir android/app/libs --clobber` followed by `(cd
+android/app/libs && sha256sum -c ghost-vX.Y.Z.aar.sha256)`. The artifact keeps the
+name it was published under, so the previous `*.aar` goes from `libs` first: the
+build picks up every one of them and two would collide. Step 5 is `cd android &&
+./gradlew --quiet assembleRelease`. Releases cut before the assets carried the tag
+published `ghost.aar` and `ghost.aar.sha256`; the `core` task falls back to those
+names.
 
 Only the app's `versionCode` must strictly increase; `versionName` is free text
 the client shows. A release without a new changelog file publishes without
