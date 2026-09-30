@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The web client keeps a history entry per screen, so the platform Back can walk
+  the screens. The Android app renders the client in a WebView, where
+  `canGoBack()` stayed false because the screens are sections of one document:
+  every Back press asked whether to exit and the screens could not be walked at
+  all. The boot console is replaced instead of pushed, so Back returns to the
+  roster and the exit question appears only from there.
+
 ### Changed
 
 - `node.NewHost` installs a libp2p resource manager, so the streams and the

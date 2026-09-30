@@ -35,6 +35,12 @@ document.addEventListener("alpine:init", () => {
     section: "logs", // start screen
     isGlow: false,
 
+    // The screens are sections of one document, so the WebView cannot see them:
+    // without a history entry per screen canGoBack() stays false and the Android
+    // Back has to ask about exiting on every press. This flag marks the boot
+    // transition, which replaces the entry instead of stacking another one on it.
+    replaceHistoryEntry: false,
+
     peer: {
       id: "",
       name: "ghost-xxx",
@@ -216,6 +222,9 @@ document.addEventListener("alpine:init", () => {
       setTimeout(() => {
         this.isGlow = true;
         setTimeout(() => {
+          // The boot screen is not a place Back should return to: the roster
+          // takes its slot in the history instead of being pushed over it.
+          this.replaceHistoryEntry = true;
           this.section = "roster";
           setTimeout(() => (this.isGlow = false), 1000);
         }, 2000);
@@ -242,6 +251,26 @@ document.addEventListener("alpine:init", () => {
     },
 
     init() {
+      // The page is a single document and the screens are sections of it, so
+      // nothing tells the WebView that it moved. Mirroring them into the history
+      // is what makes the Android Back walk the screens and offer to exit only at
+      // the root of the app; pushState entries are part of its back list.
+      history.replaceState({ section: this.section }, "");
+      window.addEventListener("popstate", (event) => {
+        this.section = event.state?.section ?? "logs";
+      });
+      this.$watch("section", (value) => {
+        // The history already moved: this is the popstate settling into the view.
+        if (history.state?.section === value) return;
+
+        if (this.replaceHistoryEntry) {
+          this.replaceHistoryEntry = false;
+          history.replaceState({ section: value }, "");
+          return;
+        }
+        history.pushState({ section: value }, "");
+      });
+
       this.$watch("sendIcon", () => {
         this.$nextTick(() => window.refreshIcons());
       });
