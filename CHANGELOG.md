@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.4.3] - 2026-10-01
+
 ### Fixed
 
 - The command menu of a bot drops back to the base one (`/start`) when the bot
