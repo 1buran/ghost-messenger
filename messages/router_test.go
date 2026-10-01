@@ -322,6 +322,57 @@ func TestRouterDispatchesUnsubscribe(t *testing.T) {
 	}
 }
 
+// TestRouterResetsTheBotMenuWhenTheBotStops covers the client side of /stop as
+// one business rule: the manifest arrives on SPEC, and the unsubscribe control
+// drops it and tells the UI, so the open chat falls back to the base command
+// menu (/start). Without the notification the chat keeps the commands of the bot
+// that stopped — the roster refresh does not reach an open chat.
+func TestRouterResetsTheBotMenuWhenTheBotStops(t *testing.T) {
+	t.Parallel()
+
+	router, roster, _, notifier := newTestRouter(t)
+
+	// the manifest of a running bot, like the one /start sends
+	manifest := base64.StdEncoding.EncodeToString([]byte("[COMMANDS]\n/help: list commands"))
+	eff := router.Update(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_SPEC,
+		Text:     manifest,
+		SenderId: "peer-1",
+	})
+	if eff == nil {
+		t.Fatal("❌ expected an effect for SPEC")
+	}
+	eff()
+
+	if len(roster.specs["peer-1"]) == 0 {
+		t.Fatal("❌ the manifest was not stored on SPEC")
+	}
+	if !bytes.Equal(roster.specs["peer-1"], notifier.spec) {
+		t.Fatalf("❌ stored %q, published %q, want the same manifest",
+			roster.specs["peer-1"], notifier.spec)
+	}
+
+	// the bot stops: the manifest goes and the UI is told to reset the menu
+	eff = router.Update(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_UNSUBSCRIBE,
+		Id:       testUUID,
+		Text:     "ghost-room-news",
+		SenderId: "peer-1",
+	})
+	if eff == nil {
+		t.Fatal("❌ expected an effect for UNSUBSCRIBE")
+	}
+	eff()
+
+	if roster.deletedSpec != "peer-1" {
+		t.Fatalf("❌ DeleteBotSpec(%q), want peer-1", roster.deletedSpec)
+	}
+	if !notifier.specSet || len(notifier.spec) != 0 {
+		t.Fatalf("❌ the menu was not reset: specSet=%v spec=%q, want an empty spec",
+			notifier.specSet, notifier.spec)
+	}
+}
+
 func TestRouterDispatchesAck(t *testing.T) {
 	t.Parallel()
 

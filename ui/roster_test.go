@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -160,5 +161,34 @@ func TestRosterModelUpgradesASavedContactToBot(t *testing.T) {
 	}
 	if !strings.Contains(string(sink.last), "is-bot") {
 		t.Fatalf("❌ the rendered entry is not a bot entry: %s", sink.last)
+	}
+}
+
+// A stopped bot has no manifest left, and the rendered entry has to say so: the
+// client draws the base command menu (/start) from an empty data-spec, the
+// inverse of the manifest it draws from a filled one.
+func TestRosterModelRendersABotWithoutItsSpec(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeStore()
+	service := contacts.NewService(store)
+	if err := store.SavePeer("peer-bot", true); err != nil {
+		t.Fatal("❌", err)
+	}
+	spec := base64.StdEncoding.EncodeToString([]byte("[COMMANDS]\n/start: start the bot"))
+	service.UpdateBotSpec("peer-bot", []byte(spec))
+
+	sink := &htmlSink{}
+	NewRosterModel(fakePeers{}, service, sink, "me").refresh()
+
+	if !strings.Contains(string(sink.last), `data-spec="`+spec+`"`) {
+		t.Fatalf("❌ the manifest is not in the rendered entry: %s", sink.last)
+	}
+
+	service.DeleteBotSpec("peer-bot")
+	NewRosterModel(fakePeers{}, service, sink, "me").refresh()
+
+	if !strings.Contains(string(sink.last), `data-spec=""`) {
+		t.Fatalf("❌ the deleted manifest is still rendered: %s", sink.last)
 	}
 }
