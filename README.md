@@ -56,7 +56,9 @@ req:  build-css
 
 Tag the release commit, build the Android library from it and publish it as a
 release asset named after the tag, `ghost-vX.Y.Z.aar`, so the version is visible
-in the release and on disk; the Android app takes it from there
+in the release and on disk; the Android app takes it from there. The release body
+is the `CHANGELOG.md` section of the version — what changed since the previous
+release — plus the compare link to that release.
 
 ```
 TAG="v${VERSION}"
@@ -75,8 +77,23 @@ gomobile bind -v -target=android/arm64 -androidapi 30 \
     -ldflags="-s -w -X github.com/1buran/ghost-messenger.Version=${TAG} -checklinkname=0" \
     -o "ghost-${TAG}.aar" .
 sha256sum "ghost-${TAG}.aar" > "ghost-${TAG}.aar.sha256"
+# the body of the release: the CHANGELOG section of this version, then the
+# compare link to the previous release
+NOTES=$(mktemp)
+awk -v tag="[$TAG]" '
+    index($0, "## " tag) == 1 {inside=1; next}
+    inside && index($0, "## [") == 1 {exit}
+    inside && !started && $0 == "" {next}
+    inside {started=1; print}
+' CHANGELOG.md > "$NOTES"
+PREV=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$TAG^" 2>/dev/null || true)
+if [ -n "$PREV" ]; then
+    printf '\n**Full Changelog**: https://github.com/1buran/ghost-messenger/compare/%s...%s\n' \
+        "$PREV" "$TAG" >> "$NOTES"
+fi
 gh release create "$TAG" "ghost-${TAG}.aar" "ghost-${TAG}.aar.sha256" \
-    --title "$TAG" --generate-notes
+    --title "$TAG" --notes-file "$NOTES"
+rm -f "$NOTES"
 echo "✅ $TAG published with ghost-${TAG}.aar and its digest"
 ```
 

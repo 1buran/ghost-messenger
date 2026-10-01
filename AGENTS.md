@@ -168,6 +168,10 @@ repository does not carry it.
   the plain tag is what the module proxy and the dependants
   (`ghost-messenger-sdk`) resolve. Do not move a published tag: the proxy caches
   it immutably, so a fix needs a new patch version.
+- The GitHub release of a version carries the `CHANGELOG.md` section of that
+  version — what changed since the previous release — followed by a
+  `**Full Changelog**: .../compare/PREV...TAG` line. The `release` task builds
+  the body from the changelog; do not ship the GitHub-generated notes.
 - Do not edit the `Version` fallback in `bridge.go`: it is only a placeholder,
   and the real version is injected at build time from `git describe --tags` via
   ldflags (see `README.md`).
