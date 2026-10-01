@@ -140,6 +140,9 @@ func (b *Bus) NotifyAck(messageID string) {
 	b.dispatch.Send(SSEMessage{Type: AcknMsg, Text: []byte(messageID)})
 }
 
+// NotifySpec publishes the manifest of a bot to the open chat. A nil payload
+// tells the client the manifest is gone, so its command menu falls back to the
+// base one (/start).
 func (b *Bus) NotifySpec(bs64 []byte) {
 	b.dispatch.Send(SSEMessage{Type: SpecMsg, Text: bs64})
 }

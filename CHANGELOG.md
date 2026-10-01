@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The command menu of a bot drops back to the base one (`/start`) when the bot
+  is stopped. The unsubscribe control deleted the stored manifest but told the
+  open chat nothing, so the chat kept showing the commands of the bot that had
+  already stopped — the roster refresh alone did not reach it. The router now
+  publishes an empty specification on `UNSUBSCRIBE`, the inverse of the
+  specification it publishes on `SPEC`.
+
 ## [v0.4.2] - 2026-09-30
 
 ### Fixed

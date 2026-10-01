@@ -45,6 +45,8 @@ type notifier interface {
 	NotifySubscribe(text string)
 	NotifyUnsubscribe(text string)
 	NotifyAck(messageID string)
+	// NotifySpec publishes the manifest of a bot; a nil payload tells the client
+	// the manifest is gone and drops its menu back to the base one (/start).
 	NotifySpec(bs64 []byte)
 	NotifyInfo(text string)
 }
@@ -166,6 +168,11 @@ func (r *Router) handleUnsubscribe(msg *protocol.GhostMessage) core.Effect {
 	return func() core.Msg {
 		r.roster.ExitRoom(msg.GetText())
 		r.roster.DeleteBotSpec(from)
+		// The manifest is gone, so the client has to drop its command menu back
+		// to the base one (/start). An open chat keeps its own copy of the peer:
+		// the roster refresh alone does not reach it, and without this the chat
+		// keeps the commands of the bot that stopped.
+		r.notify.NotifySpec(nil)
 		_ = r.ack.SendAck(msg.GetId(), from)
 		r.notify.NotifyUnsubscribe("you are unsubscribed from " + msg.GetText())
 		return nil
