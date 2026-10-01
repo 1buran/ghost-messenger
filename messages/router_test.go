@@ -64,6 +64,7 @@ type fakeNotifier struct {
 	unsubText string
 	ackID     string
 	spec      []byte
+	specSet   bool
 	infoText  string
 }
 
@@ -82,7 +83,7 @@ func (f *fakeNotifier) NotifyUnsubscribe(text string) {
 	f.unsubText = text
 }
 func (f *fakeNotifier) NotifyAck(messageID string) { f.ackID = messageID }
-func (f *fakeNotifier) NotifySpec(bs64 []byte)     { f.spec = bs64 }
+func (f *fakeNotifier) NotifySpec(bs64 []byte)     { f.spec = bs64; f.specSet = true }
 func (f *fakeNotifier) NotifyInfo(text string)     { f.infoText = text }
 
 const testUUID = "123e4567-e89b-12d3-a456-426614174000"
@@ -308,6 +309,10 @@ func TestRouterDispatchesUnsubscribe(t *testing.T) {
 	}
 	if roster.deletedSpec != "peer-1" {
 		t.Fatalf("❌ DeleteBotSpec(%q), want peer-1", roster.deletedSpec)
+	}
+	if !notifier.specSet || len(notifier.spec) != 0 {
+		t.Fatalf("❌ the spec was not reset: specSet=%v spec=%q, want an empty payload",
+			notifier.specSet, notifier.spec)
 	}
 	if !acker.called {
 		t.Fatal("❌ ack was not sent")
