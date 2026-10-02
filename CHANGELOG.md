@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.7.2] - 2026-10-02
+
+### Fixed
+
+- The client no longer flashes the contacts screen before the boot console. The
+  body carried `x-cloak` from the start, but the stylesheet had no `[x-cloak]`
+  rule, so the attribute did nothing: until Alpine applied `x-show`, the sections
+  were painted in document order — the roster first, the console last. The rule
+  is in the base layer now, and nothing is drawn before the tree is initialized.
+
 ## [v0.7.1] - 2026-10-02
 
 ### Fixed
