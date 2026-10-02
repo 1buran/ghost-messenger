@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A quit button in the client header, next to Settings: it asks to quit the way
+  the Back gesture does on the last screen — the app's own Exit, Restart, Cancel
+  prompt — so reaching that prompt no longer takes one press per screen the
+  session has walked through. In a browser the button is disabled, there is
+  nothing to quit there; the client tells the two environments apart by the
+  `window.GhostAndroid` bridge the app injects, and the whole contract with the
+  host — the bridge method, relative URLs, the node's page being the only
+  document the app loads — is written down in the README.
+
 ## [v0.5.0] - 2026-10-01
 
 ### Backward Incompatible Changes

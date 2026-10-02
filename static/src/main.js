@@ -3,7 +3,7 @@ import htmx from "htmx.org";
 import "htmx-ext-sse";
 import "htmx-ext-response-targets";
 import Alpine from "alpinejs";
-import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, Check, Bot, CodeXml, Menu } from "lucide";
+import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, Check, Bot, CodeXml, Menu, Power } from "lucide";
 
 const icons = {
   Paperclip,
@@ -17,6 +17,7 @@ const icons = {
   ChevronLeft,
   Check,
   Bot,
+  Power,
 };
 
 window.htmx = htmx;
@@ -68,6 +69,25 @@ document.addEventListener("alpine:init", () => {
         IDLE: "send",
       };
       return icons[this.currentAction];
+    },
+
+    /**
+     * The Android app injects its bridge into the WebView it renders the client
+     * in (`window.GhostAndroid`); a browser has no such thing, and nothing to
+     * shut down either, so the quit button stays disabled there.
+     */
+    get isAndroid() {
+      return typeof window.GhostAndroid !== "undefined";
+    },
+
+    /**
+     * Asks the Android app to confirm quitting: the same prompt the Back gesture
+     * ends with (Exit, Restart, Cancel), because the button is a shortcut to it,
+     * not a second way out. That dialog is native, the page cannot draw it, and in
+     * the browser there is nothing to quit — the button is disabled there.
+     */
+    confirmExit() {
+      window.GhostAndroid?.confirmExit();
     },
 
     submitMessage() {

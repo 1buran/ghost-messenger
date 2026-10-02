@@ -153,3 +153,22 @@ icon. It pins the core it was built against in `ghost.version` and takes
 `ghost-vX.Y.Z.aar` from the release the `release` task publishes; the publishing
 itself is the standalone command
 [fdroidrepo](https://github.com/1buran/fdroidrepo).
+
+## The host contract
+
+The client is a web page, so the few things it cannot do by itself are the host's
+job. The contract is this short:
+
+- **`window.GhostAndroid.confirmExit()`** — the quit button in the header asks to
+  leave through it. The Android app injects that object into its WebView
+  (`addJavascriptInterface`), the web client has none, and the button is drawn
+  disabled when the object is missing.
+- **Relative URLs only** — the page is served by the node on its own loopback port
+  and has to stay there: the Android app loads that page alone in its WebView and
+  hands every other link to the system browser, so an absolute URL to the node
+  would leave the app.
+- **Nothing but the node's page in that WebView** — the bridge is injected into
+  every frame, so a foreign document would run with it in reach. The app checks
+  the parsed host and the node's port on every navigation; the core's part is the
+  message sanitizer, which keeps frames, forms and non-standard schemes out of
+  the page.

@@ -37,6 +37,18 @@
         <button id="nav-settings" @click="section = 'settings'" :class="section == 'settings' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer p-1">
           <i data-lucide="settings" class="w-5 h-5"></i>
         </button>
+
+        <!-- Asks to quit the Android app, with the same prompt the Back gesture ends on; a browser has nothing to quit -->
+        <button
+          id="nav-quit"
+          @click="confirmExit()"
+          :disabled="!isAndroid"
+          :class="isAndroid ? 'opacity-40 hover:opacity-100 cursor-pointer' : 'opacity-20 cursor-not-allowed'"
+          :title="isAndroid ? 'Quit Ghost Messenger' : 'nothing to quit in the web client'"
+          class="nav-btn transition-all p-1"
+        >
+          <i data-lucide="power" class="w-5 h-5"></i>
+        </button>
       </nav>
 
       <!-- DYNAMIC SECTION HEADER -->
