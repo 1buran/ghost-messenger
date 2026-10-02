@@ -59,6 +59,10 @@ type fakeNotifier struct {
 	imageBs64  string
 	imageTitle string
 
+	incomingAlias string
+	incomingText  string
+	incomingPeer  types.GhostID
+
 	meetText  string
 	subText   string
 	unsubText string
@@ -76,6 +80,9 @@ func (f *fakeNotifier) NotifyRecvHTML(from, text string, peer types.GhostID) {
 }
 func (f *fakeNotifier) NotifyImage(from, bs64, title string, peer types.GhostID) {
 	f.imageFrom, f.imageBs64, f.imageTitle = from, bs64, title
+}
+func (f *fakeNotifier) NotifyIncomingMessage(alias, text string, peer types.GhostID) {
+	f.incomingAlias, f.incomingText, f.incomingPeer = alias, text, peer
 }
 func (f *fakeNotifier) NotifyMeet(text string)      { f.meetText = text }
 func (f *fakeNotifier) NotifySubscribe(text string) { f.subText = text }
@@ -116,6 +123,10 @@ func TestRouterDispatchesTextToTextHandler(t *testing.T) {
 	}
 	if !strings.Contains(notifier.recvText, "&lt;b&gt;hi&lt;/b&gt;<br>line2") {
 		t.Fatalf("❌ recvText does not contain escaped text: %s", notifier.recvText)
+	}
+	if notifier.incomingAlias != "Alice" || notifier.incomingText != "<b>hi</b>\nline2" || notifier.incomingPeer != "peer-1" {
+		t.Fatalf("❌ NotifyIncomingMessage(%q, %q, %q), want the raw body (Alice, <b>hi</b>\\nline2, peer-1)",
+			notifier.incomingAlias, notifier.incomingText, notifier.incomingPeer)
 	}
 	if !acker.called {
 		t.Fatal("❌ ack was not sent")
@@ -214,6 +225,9 @@ func TestRouterDispatchesHTML(t *testing.T) {
 	if notifier.htmlFrom != "Alice" || notifier.htmlText != "<b>hi</b>" {
 		t.Fatalf("❌ NotifyRecvHTML(%q, %q), want (Alice, <b>hi</b>)", notifier.htmlFrom, notifier.htmlText)
 	}
+	if notifier.incomingText != "<b>hi</b>" {
+		t.Fatalf("❌ incoming message = %q, want the body as it arrived", notifier.incomingText)
+	}
 	if !acker.called {
 		t.Fatal("❌ ack was not sent")
 	}
@@ -240,8 +254,36 @@ func TestRouterDispatchesImage(t *testing.T) {
 		t.Fatalf("❌ NotifyImage(%q, %q, %q), want (Alice, AQID, pic)",
 			notifier.imageFrom, notifier.imageBs64, notifier.imageTitle)
 	}
+	if notifier.incomingAlias != "Alice" || notifier.incomingText != "pic" || notifier.incomingPeer != "peer-1" {
+		t.Fatalf("❌ NotifyIncomingMessage(%q, %q, %q), want the image title (Alice, pic, peer-1)",
+			notifier.incomingAlias, notifier.incomingText, notifier.incomingPeer)
+	}
 	if !acker.called {
 		t.Fatal("❌ ack was not sent")
+	}
+}
+
+// TestRouterAnnouncesAnImageWithoutACaption covers the one message that has no
+// text to announce: a photo sent without a caption still has to say something in
+// the notification shade.
+func TestRouterAnnouncesAnImageWithoutACaption(t *testing.T) {
+	t.Parallel()
+
+	router, _, _, notifier := newTestRouter(t)
+
+	eff := router.Update(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_IMAGE,
+		Id:       testUUID,
+		Blob:     []byte{1, 2, 3},
+		SenderId: "peer-1",
+	})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	eff()
+
+	if notifier.incomingText != "Photo" {
+		t.Fatalf("❌ incoming message = %q, want the fallback Photo", notifier.incomingText)
 	}
 }
 

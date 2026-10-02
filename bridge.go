@@ -62,6 +62,31 @@ func GetPeerID() string { return getPeerID() }
 // ConnectToPeer connects to the given multiaddr and returns a status message.
 func ConnectToPeer(addr string) string { return connectToPeer(addr) }
 
+// AndroidMessageListener receives a one-line preview of every incoming message,
+// for the Android app: it shows them in the notification shade. The node calls
+// it from the goroutines that handle messages, so an implementation has to be
+// safe to call from any thread and must return quickly.
+type AndroidMessageListener interface {
+	OnIncomingMessage(alias, text, peer string)
+}
+
+// androidMessageAdapter adapts the Android app's listener — the exported
+// AndroidMessageListener — to the sse.AndroidMessageListener contract and
+// narrows the internal GhostID to a plain string at the boundary. The listener
+// is fixed when the node starts, so it needs no synchronization; a node started
+// without one — the web client — announces nothing.
+type androidMessageAdapter struct {
+	listener AndroidMessageListener
+}
+
+// OnIncomingMessage implements sse.AndroidMessageListener.
+func (a androidMessageAdapter) OnIncomingMessage(alias, text string, peer types.GhostID) {
+	if a.listener == nil {
+		return
+	}
+	a.listener.OnIncomingMessage(alias, text, string(peer))
+}
+
 // logger is the application logger, used to notify user about init progress.
 var logger = logging.New("init")
 
@@ -69,10 +94,16 @@ func init() {
 	fixTimezone()
 }
 
-func startListening(ctx context.Context, storagePath string) {
+func startListening(ctx context.Context, storagePath string, listener AndroidMessageListener) {
 	dispatch := core.NewDispatcher()
 	dispatch.RegisterConsumer(&sse.SSEMessage{})
 	bus := sse.NewBus(dispatch)
+	// Incoming messages are announced to the Android app here: the app has no UI
+	// frames of its own, and a notification must not depend on the WebView being
+	// alive. The web client starts the node without a listener.
+	if listener != nil {
+		bus.SetAndroidMessageListener(androidMessageAdapter{listener: listener})
+	}
 
 	// Every record goes to the console and, through this sink, to the UI log
 	// tab. sse.NotifyLog bypasses the dispatcher so log frames keep order.
@@ -188,14 +219,18 @@ func startListening(ctx context.Context, storagePath string) {
 	go func() { _ = server.Serve(ln) }()
 }
 
-// StartNode starts the node with a background context and returns the WebView port.
-func StartNode(storagePath string) int {
-	return startNode(context.Background(), storagePath)
+// StartNode starts the node with a background context and returns the WebView
+// port. Every accepted incoming message is announced to the listener, which may
+// be nil; it is the Android app that installs one.
+func StartNode(storagePath string, listener AndroidMessageListener) int {
+	return startNode(context.Background(), storagePath, listener)
 }
 
-// StartNodeWithContext starts the node with the given context and returns the WebView port.
+// StartNodeWithContext starts the node with the given context and returns the
+// WebView port. It is the web client path, which has no listener to announce the
+// messages to.
 func StartNodeWithContext(ctx context.Context, storagePath string) int {
-	return startNode(ctx, storagePath)
+	return startNode(ctx, storagePath, nil)
 }
 
 // StopNode stops the node and releases its resources.
@@ -225,9 +260,9 @@ func StopNode() {
 //     StopNode, releasing the loopback port;
 //   - reset servicePort, stopNode, nodeHost, nodeStore and the getP2PPort,
 //     getPeerID, connectToPeer hooks, so nothing points at the old node.
-func startNode(ctx context.Context, storagePath string) int {
+func startNode(ctx context.Context, storagePath string, listener AndroidMessageListener) int {
 	ctx, cancel := context.WithCancel(ctx)
 	stopNode = cancel
-	once.Do(func() { startListening(ctx, storagePath) })
+	once.Do(func() { startListening(ctx, storagePath, listener) })
 	return servicePort
 }

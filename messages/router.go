@@ -41,6 +41,10 @@ type notifier interface {
 	NotifyRecv(from string, text any, peer types.GhostID)
 	NotifyRecvHTML(from, text string, peer types.GhostID)
 	NotifyImage(from, bs64, title string, peer types.GhostID)
+	// NotifyIncomingMessage announces an incoming message to the Android app
+	// (the notification shade), apart from the UI frame that renders it: it
+	// carries the body as it arrived, not the markup.
+	NotifyIncomingMessage(alias, text string, peer types.GhostID)
 	NotifyMeet(text string)
 	NotifySubscribe(text string)
 	NotifyUnsubscribe(text string)
@@ -108,6 +112,7 @@ func (r *Router) handleText(msg *protocol.GhostMessage) core.Effect {
 	return func() core.Msg {
 		_ = r.ack.SendAck(msg.GetId(), from)
 		r.notify.NotifyRecv(alias, template.HTML(safeText), from) //nolint:gosec // safeText is escaped with html.EscapeString
+		r.notify.NotifyIncomingMessage(alias, msg.GetText(), from)
 		return nil
 	}
 }
@@ -118,6 +123,7 @@ func (r *Router) handleHTML(msg *protocol.GhostMessage) core.Effect {
 	return func() core.Msg {
 		_ = r.ack.SendAck(msg.GetId(), from)
 		r.notify.NotifyRecvHTML(alias, msg.GetText(), from)
+		r.notify.NotifyIncomingMessage(alias, msg.GetText(), from)
 		return nil
 	}
 }
@@ -126,9 +132,16 @@ func (r *Router) handleImage(msg *protocol.GhostMessage) core.Effect {
 	bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
 	from := msg.SenderID()
 	alias := r.roster.Alias(from)
+	// The Android app has no image to show in a notification, so the title
+	// carries it; a photo sent without a caption still has to say something.
+	title := strings.TrimSpace(msg.GetText())
+	if title == "" {
+		title = "Photo"
+	}
 	return func() core.Msg {
 		_ = r.ack.SendAck(msg.GetId(), from)
 		r.notify.NotifyImage(alias, bs64, msg.GetText(), from)
+		r.notify.NotifyIncomingMessage(alias, title, from)
 		return nil
 	}
 }

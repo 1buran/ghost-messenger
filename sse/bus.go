@@ -23,12 +23,32 @@ var SSEMEssageBus = make(chan SSEMessage, 100)
 // shared channel. Log records take a separate, ordered path: see NotifyLog.
 type Bus struct {
 	dispatch *core.Dispatcher
+
+	// androidMessageListener is the side channel incoming messages are
+	// announced on, apart from the UI frames. Only the Android app installs it,
+	// to raise notifications; the web client leaves it nil.
+	androidMessageListener AndroidMessageListener
+}
+
+// AndroidMessageListener receives a plain-text preview of every incoming
+// message. It exists for the Android app, which shows the message in the
+// notification shade and has no UI frames of its own; the web client installs no
+// listener.
+type AndroidMessageListener interface {
+	OnIncomingMessage(alias, text string, peer types.GhostID)
 }
 
 // NewBus returns a Bus that publishes through the given dispatcher. The
 // dispatcher must have the SSEMessage model registered (see SSEMessage.Update).
 func NewBus(dispatch *core.Dispatcher) *Bus {
 	return &Bus{dispatch: dispatch}
+}
+
+// SetAndroidMessageListener installs the Android listener incoming messages are
+// announced to, or clears it with nil. It must be called before the dispatcher
+// starts, so the field needs no synchronization.
+func (b *Bus) SetAndroidMessageListener(listener AndroidMessageListener) {
+	b.androidMessageListener = listener
 }
 
 type SSEMessageType string
@@ -98,6 +118,17 @@ func (b *Bus) NotifyRecvHTML(from, text string, peer types.GhostID) {
 func (b *Bus) NotifyImage(from, bs64, title string, peer types.GhostID) {
 	b.dispatch.Send(SSEMessage{
 		Type: RecvMsg, Text: htmlpart.MessageImageFrom(bs64, title, peer, from)})
+}
+
+// NotifyIncomingMessage announces an incoming message to the Android listener
+// alone. Unlike the other notifications it is not a UI frame, so it goes
+// straight to the listener and never reaches the SSE bus: a notification shows a
+// single plain-text line, not the markup the UI renders.
+func (b *Bus) NotifyIncomingMessage(alias, text string, peer types.GhostID) {
+	if b.androidMessageListener == nil {
+		return
+	}
+	b.androidMessageListener.OnIncomingMessage(alias, previewText(text), peer)
 }
 
 func (b *Bus) NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string) {

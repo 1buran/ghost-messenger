@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- `StartNode` takes the listener that receives the incoming messages the node
+  announces: `StartNode(storagePath string, listener AndroidMessageListener)`.
+  A caller that wants none passes nil; `StartNodeWithContext` is unchanged.
+
+### Added
+
+- The node announces every incoming message to the Android app: the
+  `AndroidMessageListener` handed to `StartNode` receives a one-line plain-text
+  preview of each accepted message — the sender, and the body with markup
+  dropped, whitespace collapsed and the result cut at 160 runes — so the app can
+  show it in the notification shade. The announcement does not go through the
+  WebView or the SSE stream, so it reaches the app even when no UI is connected.
+  The web client starts the node without a listener and is unaffected.
+
 ## [v0.4.3] - 2026-10-01
 
 ### Fixed
