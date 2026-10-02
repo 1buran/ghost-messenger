@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-10-02
+
 ### Added
 
 - A quit button in the client header, next to Settings: it asks to quit the way
