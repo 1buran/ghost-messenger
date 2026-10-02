@@ -42,6 +42,14 @@
 
 /* Base style  */
 @layer base {
+  /* The body carries `x-cloak` and Alpine drops the attribute when it has
+     initialized the tree; without this rule the attribute does nothing, and the
+     sections are painted in document order — the roster first — for the moment
+     before `x-show` has had its say. */
+  [x-cloak] {
+    display: none !important;
+  }
+
   html,
   body {
     height: 100%;
