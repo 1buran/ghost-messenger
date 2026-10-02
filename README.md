@@ -172,12 +172,24 @@ job. The contract is this short:
   the parsed host and the node's port on every navigation; the core's part is the
   message sanitizer, which keeps frames, forms and non-standard schemes out of
   the page.
+- **The screen is in the URL fragment** — `#roster`, `#logs`, `#settings` or
+  `#chat/<peer>`. The client owns it: it mirrors the section and the peer a reply
+  is aimed at there and restores them on load, so the host may remember the
+  fragment and load the page with it to put the user back where they were. The
+  peer is a reply target, not a conversation — the messages screen is one SSE-fed
+  stream and keeps no per-peer history yet.
 
 ## TODO
 
 Known gaps as they are found. The Android app keeps its own list in
 [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android).
 
+- **There is no per-peer conversation.** The messages screen is a single stream of
+  `In`/`Out` frames that every peer writes into, and the peer the fragment carries
+  is only where a reply is aimed: nothing fetches the history of a peer, and a
+  reload leaves the stream empty but for what arrives next. A direct-message
+  screen — the history from the store, filtered by peer — is what a link to a
+  chat, a tap on a notification and the peer in the fragment are all waiting for.
 - **The SSE stream does not replay what a client missed.** `/events` frames carry
   no `id:` and the handler keeps no history, so a client that reconnects after a
   gap silently loses the frames in between, and the UI log tab starts empty on
@@ -185,3 +197,13 @@ Known gaps as they are found. The Android app keeps its own list in
   ring buffer: the same buffer hands a fresh client the tail of the log, and a
   reconnect racing the previous connection — the single-client gate answers `409`
   while the old one is still closing — no longer loses what was sent in between.
+- **The front end has no tests.** Only the Go side is covered: `package.json`
+  still has the stub `test` script, and CI filters on `*.go` alone, so a change
+  under `static/` runs nothing at all. Three pieces, cheapest first: unit tests
+  for `static/src/modules/route.js` (pure functions, Vitest with jsdom);
+  component tests that mount the Alpine data on a DOM fixture, which wants the
+  factory moved out of `main.js` into a module of its own so htmx and the SSE
+  stream stay out of the tests; and one smoke test in a real headless browser
+  against the built bundle, because `hashchange` and Back are exactly where jsdom
+  and Chromium are known to part ways. The CI side is a `static/.*` path filter
+  and a `npm ci && npm test` job.

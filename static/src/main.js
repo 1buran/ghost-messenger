@@ -28,6 +28,7 @@ window.refreshIcons = () => {
 };
 
 import autoscroll from "./modules/autoscroll.js";
+import * as route from "./modules/route.js";
 
 Alpine.directive("autoscroll", autoscroll);
 
@@ -38,9 +39,16 @@ document.addEventListener("alpine:init", () => {
 
     // The screens are sections of one document, so the WebView cannot see them:
     // without a history entry per screen canGoBack() stays false and the Android
-    // Back has to ask about exiting on every press. This flag marks the boot
-    // transition, which replaces the entry instead of stacking another one on it.
-    replaceHistoryEntry: false,
+    // Back has to ask about exiting on every press. The fragment is that entry
+    // now, and the browser writes it — see `modules/route.js`.
+
+    // Set when the page starts on a route from the URL (#chat/<peer>): there is
+    // no boot console to welcome the user to, they asked for a screen.
+    skipWelcome: false,
+
+    // A route selected a peer the roster has not brought in yet; the roster swap
+    // asks for it again.
+    pendingPeer: "",
 
     peer: {
       id: "",
@@ -236,6 +244,52 @@ document.addEventListener("alpine:init", () => {
       if (this.section != "chat") this.section = "chat";
     },
 
+    /**
+     * The screen as the fragment it is shown at. The URL itself belongs to
+     * `modules/route.js`; this is the model side of it, and the `$watch` in
+     * `init` mirrors it into the address bar.
+     */
+    get screen() {
+      return route.hash(this.section, this.peer.id);
+    },
+
+    /**
+     * Follows a route: a chat route selects the peer a reply is aimed at, any
+     * other screen is taken as it is. That peer may arrive after the route did —
+     * the roster is swapped in over SSE — so `openPeer` waits for it.
+     */
+    applyRoute({ section, peer }) {
+      this.pendingPeer = peer;
+      if (peer) {
+        this.openPeer(peer);
+        return;
+      }
+      this.section = section || "logs";
+    },
+
+    /**
+     * Selects the peer a route points at as the one a reply goes to; the roster
+     * swap calls it again when the peer arrives after the route did. A peer
+     * missing from a roster that has arrived is a contact that is gone, and the
+     * route with it.
+     */
+    openPeer(id) {
+      if (!id) return;
+
+      const peerEl = document.getElementById("peer-" + id);
+      if (peerEl) {
+        this.pendingPeer = "";
+        const name = peerEl.querySelector(".peer-alias")?.textContent?.trim() || "";
+        this.selectPeer(id, name);
+        return;
+      }
+
+      if (document.querySelector("#peer-list .peer-id-box")) {
+        this.pendingPeer = "";
+        route.go("roster", "", { replace: true });
+      }
+    },
+
     b64ToUtf8(bs64) {
       if (!bs64) return "";
       try {
@@ -252,6 +306,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     triggerWelcomeGlow() {
+      if (this.skipWelcome) return;
       if (this.section !== "logs") return;
 
       setTimeout(() => {
@@ -259,8 +314,7 @@ document.addEventListener("alpine:init", () => {
         setTimeout(() => {
           // The boot screen is not a place Back should return to: the roster
           // takes its slot in the history instead of being pushed over it.
-          this.replaceHistoryEntry = true;
-          this.section = "roster";
+          route.go("roster", "", { replace: true });
           setTimeout(() => (this.isGlow = false), 1000);
         }, 2000);
       }, 500);
@@ -287,24 +341,16 @@ document.addEventListener("alpine:init", () => {
 
     init() {
       // The page is a single document and the screens are sections of it, so
-      // nothing tells the WebView that it moved. Mirroring them into the history
-      // is what makes the Android Back walk the screens and offer to exit only at
-      // the root of the app; pushState entries are part of its back list.
-      history.replaceState({ section: this.section }, "");
-      window.addEventListener("popstate", (event) => {
-        this.section = event.state?.section ?? "logs";
-      });
-      this.$watch("section", (value) => {
-        // The history already moved: this is the popstate settling into the view.
-        if (history.state?.section === value) return;
+      // nothing tells the WebView that it moved: the fragment is what makes the
+      // Android Back walk the screens and offer to exit only at the root of the
+      // app, and what a reload, a bookmark and the Android app come back through.
+      // `modules/route.js` owns the URL; the state follows it here and on every
+      // change of it, and the `$watch` below mirrors the state back.
+      this.skipWelcome = Boolean(route.read().section);
+      route.follow((r) => this.applyRoute(r));
 
-        if (this.replaceHistoryEntry) {
-          this.replaceHistoryEntry = false;
-          history.replaceState({ section: value }, "");
-          return;
-        }
-        history.pushState({ section: value }, "");
-      });
+      // The screen and the open peer are both part of the fragment.
+      this.$watch("screen", () => route.go(this.section, this.peer.id));
 
       this.$watch("sendIcon", () => {
         this.$nextTick(() => window.refreshIcons());
@@ -337,11 +383,16 @@ document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterSwap", (e) => {
   window.refreshIcons();
 
+  if (e.detail?.target?.id !== "peer-list") return;
+
+  const ghost = Alpine.$data?.(document.body);
+
   // The roster list was re-rendered: a peer may have been flagged as a bot since
   // the chat was opened, and the open chat has to follow it.
-  if (e.detail?.target?.id === "peer-list") {
-    Alpine.$data?.(document.body)?.syncPeerWithRoster?.();
-  }
+  ghost?.syncPeerWithRoster?.();
+
+  // A route may have been waiting for this roster to bring its peer in.
+  ghost?.openPeer?.(ghost.pendingPeer);
 });
 
 document.body.addEventListener("htmx:sseMessage", (e) => {
