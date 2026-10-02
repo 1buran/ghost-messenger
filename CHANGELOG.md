@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.7.1] - 2026-10-02
+
+### Fixed
+
+- The roster reaches a client that has just connected. The list was pushed over
+  the stream only when it changed, so a page that arrived after the last change —
+  the Android WebView, rebuilt every time the task is swiped away while the node
+  lives on in the service — rendered an empty contact list, and a URL fragment
+  naming a chat could not be resolved. The client asks the node for the list now
+  (`GET /roster` on load), and the handler renders it with the same code the
+  stream pushes through.
+
 ## [v0.7.0] - 2026-10-02
 
 ### Added
