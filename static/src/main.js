@@ -42,8 +42,10 @@ document.addEventListener("alpine:init", () => {
     // Back has to ask about exiting on every press. The fragment is that entry
     // now, and the browser writes it — see `modules/route.js`.
 
-    // Set when the page starts on a route from the URL (#chat/<peer>): there is
-    // no boot console to welcome the user to, they asked for a screen.
+    // Set when the page starts on a chat route: the peer it names has to be
+    // resolved before anything else, and the boot console is where the page
+    // waits for the roster to bring it in. Every other screen — the console
+    // included — lets the welcome glow run its course.
     skipWelcome: false,
 
     // A route selected a peer the roster has not brought in yet; the roster swap
@@ -355,7 +357,11 @@ document.addEventListener("alpine:init", () => {
       // app, and what a reload, a bookmark and the Android app come back through.
       // `modules/route.js` owns the URL; the state follows it here and on every
       // change of it, and the `$watch` below mirrors the state back.
-      this.skipWelcome = Boolean(route.read().section);
+      // The console is the screen the page is drawn with, and the welcome glow is
+      // what carries it on to the roster once the node announces itself. Only a
+      // chat route has to keep the console in place: it is waiting there for the
+      // roster to bring its peer in.
+      this.skipWelcome = Boolean(route.read().peer);
       route.follow((r) => this.applyRoute(r));
 
       // The screen and the open peer are both part of the fragment.
