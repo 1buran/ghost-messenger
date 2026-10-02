@@ -60,8 +60,51 @@ var buffers = sync.Pool{
 	},
 }
 
+// RosterHTML renders the roster list the client shows: every contact of the
+// service but the node itself, the ones connected right now marked online, and a
+// bot with the command spec it serves.
+//
+// Two callers render the same list: the model below, which pushes it over the
+// stream when it changes, and the handler a client asks for it with when it has
+// just connected. The stream carries updates, not the state, so a client that
+// arrives after the last change — a WebView rebuilt after the Android task was
+// swiped away — would otherwise see an empty roster.
+func RosterHTML(roster *contacts.Service, peers, bots []types.PeerID, ignore types.GhostID) []byte {
+	online := make(map[types.GhostID]bool, len(peers)+len(bots))
+	for _, peerID := range bots {
+		online[roster.ID(peerID)] = true
+	}
+	for _, peerID := range peers {
+		online[roster.ID(peerID)] = true
+	}
+
+	buf := buffers.Get().(*bytes.Buffer)
+	defer buffers.Put(buf)
+
+	buf.Reset()
+
+	for contact := range roster.All() {
+		if contact.ID == ignore {
+			continue
+		}
+
+		if contact.Bot {
+			spec := roster.LoadBotSpec(contact.ID)
+			buf.Write(htmlpart.ContactBot(contact.ID, contact.Alias, spec, online[contact.ID]))
+			continue
+		}
+
+		buf.Write(htmlpart.ContactUser(contact.ID, contact.Alias, online[contact.ID]))
+	}
+
+	res := make([]byte, buf.Len())
+	copy(res, buf.Bytes())
+	return res
+}
+
+// refresh stores the contacts that just connected and pushes the list when it
+// has changed since the last push.
 func (m *RosterModel) refresh() {
-	online := make(map[types.GhostID]bool)
 	peers, bots := m.dis.ConnectedPeers()
 
 	// Bots come first on purpose. A bot serves the bot protocol and the message
@@ -72,7 +115,6 @@ func (m *RosterModel) refresh() {
 	// menu in the UI. A contact that turns out to be a bot is flagged in place.
 	for _, peerID := range bots {
 		id := m.roster.ID(peerID)
-		online[id] = true
 
 		switch {
 		case !m.roster.Saved(id):
@@ -84,42 +126,23 @@ func (m *RosterModel) refresh() {
 
 	for _, peerID := range peers {
 		id := m.roster.ID(peerID)
-		online[id] = true
 		if !m.roster.Saved(id) {
 			_ = m.roster.Add(peerID, false)
 		}
 	}
 
+	html := RosterHTML(m.roster, peers, bots, m.ignore)
+	if len(html) == 0 {
+		return
+	}
+
 	h := fnv.New64a()
-	buf := buffers.Get().(*bytes.Buffer)
-	defer buffers.Put(buf)
+	_, _ = h.Write(html)
 
-	buf.Reset()
-
-	for contact := range m.roster.All() {
-		if contact.ID == m.ignore {
-			continue
-		}
-
-		var html []byte
-		if contact.Bot {
-			spec := m.roster.LoadBotSpec(contact.ID)
-			html = htmlpart.ContactBot(contact.ID, contact.Alias, spec, online[contact.ID])
-		} else {
-			html = htmlpart.ContactUser(contact.ID, contact.Alias, online[contact.ID])
-		}
-
-		_, _ = h.Write(html)
-		buf.Write(html)
+	hash := h.Sum64()
+	if hash == m.lastUpdate {
+		return
 	}
-
-	if buf.Len() > 0 {
-		hash := h.Sum64()
-		if hash != m.lastUpdate {
-			res := make([]byte, buf.Len())
-			copy(res, buf.Bytes())
-			m.notify.NotifyContactsUpdate(res)
-			m.lastUpdate = hash
-		}
-	}
+	m.lastUpdate = hash
+	m.notify.NotifyContactsUpdate(html)
 }

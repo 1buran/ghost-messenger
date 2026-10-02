@@ -268,26 +268,35 @@ document.addEventListener("alpine:init", () => {
     },
 
     /**
-     * Selects the peer a route points at as the one a reply goes to; the roster
-     * swap calls it again when the peer arrives after the route did. A peer
-     * missing from a roster that has arrived is a contact that is gone, and the
-     * route with it.
+     * Selects the peer a route points at, as soon as the roster has rendered it:
+     * a route can arrive before the peer does, and `reconcileRoute` comes back to
+     * it when the roster is there.
      */
     openPeer(id) {
       if (!id) return;
 
       const peerEl = document.getElementById("peer-" + id);
-      if (peerEl) {
-        this.pendingPeer = "";
-        const name = peerEl.querySelector(".peer-alias")?.textContent?.trim() || "";
-        this.selectPeer(id, name);
+      if (!peerEl) return;
+
+      this.pendingPeer = "";
+      const name = peerEl.querySelector(".peer-alias")?.textContent?.trim() || "";
+      this.selectPeer(id, name);
+    },
+
+    /**
+     * The roster has just been rendered, and a route may have been waiting for
+     * its peer to arrive with it: the peer is either there now, or it is a
+     * contact that is gone — and the route goes with it, instead of leaving the
+     * user on a screen that cannot be shown.
+     */
+    reconcileRoute() {
+      if (!this.pendingPeer) return;
+
+      if (document.getElementById("peer-" + this.pendingPeer)) {
+        this.openPeer(this.pendingPeer);
         return;
       }
-
-      if (document.querySelector("#peer-list .peer-id-box")) {
-        this.pendingPeer = "";
-        route.go("roster", "", { replace: true });
-      }
+      route.go("roster", "", { replace: true });
     },
 
     b64ToUtf8(bs64) {
@@ -387,12 +396,13 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
 
   const ghost = Alpine.$data?.(document.body);
 
-  // The roster list was re-rendered: a peer may have been flagged as a bot since
-  // the chat was opened, and the open chat has to follow it.
+  // The roster list was re-rendered — on load through the handler that serves it,
+  // or by a frame that brought a change: a peer may have been flagged as a bot
+  // since the chat was opened, and the open chat has to follow it.
   ghost?.syncPeerWithRoster?.();
 
   // A route may have been waiting for this roster to bring its peer in.
-  ghost?.openPeer?.(ghost.pendingPeer);
+  ghost?.reconcileRoute?.();
 });
 
 document.body.addEventListener("htmx:sseMessage", (e) => {

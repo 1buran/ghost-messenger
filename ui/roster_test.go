@@ -192,3 +192,43 @@ func TestRosterModelRendersABotWithoutItsSpec(t *testing.T) {
 		t.Fatalf("❌ the deleted manifest is still rendered: %s", sink.last)
 	}
 }
+
+// The client asks for the list with a plain request when it has just connected —
+// the stream carries changes, not the state — so the rendering it gets has to be
+// the one the model pushes: the same contacts, the same online marks, and the
+// node itself left out.
+func TestRosterHTMLRendersTheListTheStreamPushes(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeStore()
+	for _, peer := range []types.PeerID{"alice", "bot", "carol", "me"} {
+		if err := store.SavePeer(peer, peer == "bot"); err != nil {
+			t.Fatal("❌", err)
+		}
+	}
+
+	html := string(RosterHTML(
+		contacts.NewService(store),
+		[]types.PeerID{"alice"},
+		[]types.PeerID{"bot"},
+		"me",
+	))
+
+	for _, want := range []string{`id="peer-alice"`, `id="peer-bot"`, `id="peer-carol"`, `is-bot`} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("❌ %s is missing from the rendered roster: %s", want, html)
+		}
+	}
+	if strings.Contains(html, `id="peer-me"`) {
+		t.Fatalf("❌ the node rendered itself in its own roster: %s", html)
+	}
+
+	// Alice is connected and so is the bot — a bot announces itself in both
+	// lists — while Carol is a contact that is not around right now.
+	if strings.Count(html, "online") != 2 {
+		t.Fatalf("❌ the online marks do not match the connected peers: %s", html)
+	}
+	if strings.Count(html, "is-bot") != 1 {
+		t.Fatalf("❌ the bot flag is not on the bot alone: %s", html)
+	}
+}

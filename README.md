@@ -197,6 +197,8 @@ Known gaps as they are found. The Android app keeps its own list in
   ring buffer: the same buffer hands a fresh client the tail of the log, and a
   reconnect racing the previous connection — the single-client gate answers `409`
   while the old one is still closing — no longer loses what was sent in between.
+  The roster is no longer at the mercy of this: the client asks for the list on
+  load. The messages and the log tab still are.
 - **The front end has no tests.** Only the Go side is covered: `package.json`
   still has the stub `test` script, and CI filters on `*.go` alone, so a change
   under `static/` runs nothing at all. Three pieces, cheapest first: unit tests

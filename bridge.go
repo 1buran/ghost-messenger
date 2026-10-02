@@ -206,6 +206,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/send", handlers.Send(dispatch))
 	mux.HandleFunc("/send-image", handlers.SendImage(dispatch))
 	mux.HandleFunc("/events", handlers.Events(bus))
+	mux.HandleFunc("/roster", handlers.Roster(roster, dis, id))
 	mux.HandleFunc("/set-alias", handlers.Alias(ident, domain.ValidateAlias))
 
 	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))
