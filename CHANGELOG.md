@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.7.3] - 2026-10-02
+
+### Fixed
+
+- The welcome glow runs again after a reload that starts on the boot console.
+  The glow was skipped whenever the URL named a screen at all, and the console
+  is a screen like any other: a client that came back to it — the Android app
+  remembers the screen its page was on — sat on the console and never moved on to
+  the roster. Only a chat route suppresses the glow now, which is the one screen
+  that has to stay put while the roster brings its peer in.
+
 ## [v0.7.2] - 2026-10-02
 
 ### Fixed
