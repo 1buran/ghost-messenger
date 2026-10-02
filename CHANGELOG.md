@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.7.0] - 2026-10-02
+
+### Added
+
+- The screen lives in the URL fragment: `#roster`, `#logs`, `#settings` and
+  `#chat/<peer>`. The client mirrors the section and the peer a reply is aimed at
+  there and restores them on load, so a reload no longer starts from the roster.
+  The fragment is part of the host contract now — a host may load the page with
+  one — which is how the Android app comes back to the screen the user left after
+  the task is swiped away. The peer is the reply target, not a conversation: the
+  messages screen is one SSE-fed stream and keeps no history of its own yet.
+
 ## [v0.6.0] - 2026-10-02
 
 ### Added
