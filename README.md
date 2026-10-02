@@ -172,3 +172,16 @@ job. The contract is this short:
   the parsed host and the node's port on every navigation; the core's part is the
   message sanitizer, which keeps frames, forms and non-standard schemes out of
   the page.
+
+## TODO
+
+Known gaps as they are found. The Android app keeps its own list in
+[ghost-messenger-android](https://github.com/1buran/ghost-messenger-android).
+
+- **The SSE stream does not replay what a client missed.** `/events` frames carry
+  no `id:` and the handler keeps no history, so a client that reconnects after a
+  gap silently loses the frames in between, and the UI log tab starts empty on
+  every reload. Give the frames an `id:` and answer `Last-Event-ID` from a bounded
+  ring buffer: the same buffer hands a fresh client the tail of the log, and a
+  reconnect racing the previous connection — the single-client gate answers `409`
+  while the old one is still closing — no longer loses what was sent in between.
