@@ -27,10 +27,23 @@ window.refreshIcons = () => {
   createIcons({ icons });
 };
 
-import autoscroll from "./modules/autoscroll.js";
+import { isAtBottom, isVisible, scrollToBottom, shouldFollow } from "./modules/scroll.js";
 import * as route from "./modules/route.js";
 
-Alpine.directive("autoscroll", autoscroll);
+// The chat scroll state is deliberately outside Alpine's reactive data: the
+// templates draw only the unread count, so scroll positions and the anchor must
+// not schedule reactive updates on every scroll or SSE frame.
+const chatScroll = {
+  el: null,
+  follow: false,
+  atBottom: true,
+  anchor: null,
+};
+
+/** The chat scroll container; htmx swaps its children, never the element. */
+function chatElement() {
+  return (chatScroll.el ??= document.getElementById("chat-messages"));
+}
 
 document.addEventListener("alpine:init", () => {
   Alpine.data("ghost", () => ({
@@ -62,6 +75,12 @@ document.addEventListener("alpine:init", () => {
 
     msgText: "",
     showCommands: false,
+
+    // The number of messages that arrived while the user was not at the
+    // bottom. The position and the first unread element live in `chatScroll`:
+    // the badge needs the count, the jump needs the element, and neither has
+    // to re-render on every scroll.
+    unread: 0,
 
     get currentAction() {
       if (this.msgText.length > 0) {
@@ -98,6 +117,91 @@ document.addEventListener("alpine:init", () => {
      */
     confirmExit() {
       window.GhostAndroid?.confirmExit();
+    },
+
+    /**
+     * Captures the chat position before an SSE frame is swapped in. The swap
+     * has already happened when `htmx:sseMessage` fires, and by then the
+     * container is taller, so the decision whether to follow the message has
+     * to be made here.
+     */
+    rememberChatPosition() {
+      const el = chatElement();
+      chatScroll.follow = Boolean(el) && shouldFollow(el);
+    },
+
+    /**
+     * Drops the unread counter and the anchor of the first unread message.
+     * Called when the user reaches the bottom, opens the chat that fits on
+     * screen, or jumps to the first unread message.
+     */
+    clearUnread() {
+      if (this.unread === 0 && !chatScroll.anchor) return;
+
+      const anchor = chatScroll.anchor;
+      chatScroll.anchor = null;
+      this.unread = 0;
+      anchor?.removeAttribute("data-unread-anchor");
+    },
+
+    /**
+     * Counts a message that arrived while the user was not at the bottom and
+     * marks the first of them: the counter jumps to that message, not to the
+     * newest one.
+     */
+    markUnread() {
+      const el = chatElement();
+      if (!el) return;
+
+      chatScroll.atBottom = false;
+      this.unread += 1;
+
+      if (chatScroll.anchor?.isConnected) return;
+
+      const message = el.lastElementChild;
+      if (message) {
+        chatScroll.anchor = message;
+        message.dataset.unreadAnchor = "true";
+      }
+    },
+
+    /** Scrolls to the first unread message, or to the bottom if it is gone. */
+    scrollToFirstUnread() {
+      const first = chatScroll.anchor;
+      const el = chatElement();
+      this.clearUnread();
+      chatScroll.atBottom = false;
+
+      if (first?.isConnected) {
+        first.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    },
+
+    /**
+     * Applies the scroll rule to a frame that has just been swapped into the
+     * chat. Incoming messages are counted unless the user was at the bottom;
+     * an outgoing message is an explicit action and is always shown.
+     */
+    handleChatFrame(type) {
+      const el = chatElement();
+      if (!el) return;
+
+      if (type === "Out") {
+        this.clearUnread();
+        chatScroll.atBottom = true;
+        scrollToBottom(el);
+        return;
+      }
+
+      if (chatScroll.follow) {
+        chatScroll.atBottom = true;
+        scrollToBottom(el);
+        return;
+      }
+
+      if (type === "In") this.markUnread();
     },
 
     submitMessage() {
@@ -370,22 +474,66 @@ document.addEventListener("alpine:init", () => {
       this.$watch("sendIcon", () => {
         this.$nextTick(() => window.refreshIcons());
       });
-      // Fix for Android keyboard: scroll to bottom when viewport changes
-      if (window.visualViewport) {
-        window.visualViewport.addEventListener("resize", () => {
-          const targets = document.querySelectorAll("#chat-messages, #section-logs");
 
-          targets.forEach((el) => {
-            if (el.offsetParent !== null) {
-              requestAnimationFrame(() => {
-                el.scrollTo({
-                  top: el.scrollHeight,
-                  behavior: "auto",
-                });
-              });
-            }
+      // A scroll event can fire several times per frame. Coalesce the work to
+      // one measurement per frame, and keep the position in plain state so a
+      // scroll does not schedule Alpine updates on its own.
+      const chat = chatElement();
+      let scrollFrame = 0;
+      chat?.addEventListener(
+        "scroll",
+        () => {
+          if (scrollFrame) return;
+          scrollFrame = requestAnimationFrame(() => {
+            scrollFrame = 0;
+            if (!chat) return;
+
+            chatScroll.atBottom = isAtBottom(chat);
+            if (chatScroll.atBottom) this.clearUnread();
+          });
+        },
+        { passive: true },
+      );
+
+      // A chat that fits on screen is at the bottom as soon as it is shown:
+      // messages counted while another section was open have been seen too.
+      // The measurement waits for the frame: `x-show` has just been applied,
+      // and a hidden section reports a zero-sized layout that would look like
+      // the bottom.
+      this.$watch("section", () => {
+        this.$nextTick(() => {
+          requestAnimationFrame(() => {
+            const el = chatElement();
+            if (this.section !== "chat" || !el || !isVisible(el)) return;
+
+            chatScroll.atBottom = isAtBottom(el);
+            if (chatScroll.atBottom) this.clearUnread();
           });
         });
+      });
+
+      // The Android keyboard changes the viewport, and the open screens have
+      // to keep their bottom edge. Coalesce the burst of resize events to one
+      // frame. The chat is pinned only when it was at the bottom before the
+      // resize: a user reading history must not be pulled down.
+      if (window.visualViewport) {
+        let viewportFrame = 0;
+        window.visualViewport.addEventListener(
+          "resize",
+          () => {
+            if (viewportFrame) return;
+            viewportFrame = requestAnimationFrame(() => {
+              viewportFrame = 0;
+
+              const logs = document.getElementById("section-logs");
+              if (logs && isVisible(logs)) scrollToBottom(logs);
+
+              const el = chatElement();
+              if (el && isVisible(el) && chatScroll.atBottom) scrollToBottom(el);
+            });
+          },
+          { passive: true },
+        );
       }
     },
   }));
@@ -393,14 +541,17 @@ document.addEventListener("alpine:init", () => {
 
 Alpine.start();
 
+// The body is the one `x-data="ghost"` root, and it is initialized now; the
+// stream handlers below can reuse the data object instead of looking it up on
+// every frame.
+const ghost = Alpine.$data?.(document.body);
+
 document.addEventListener("DOMContentLoaded", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterSwap", (e) => {
   window.refreshIcons();
 
   if (e.detail?.target?.id !== "peer-list") return;
-
-  const ghost = Alpine.$data?.(document.body);
 
   // The roster list was re-rendered — on load through the handler that serves it,
   // or by a frame that brought a change: a peer may have been flagged as a bot
@@ -411,9 +562,24 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
   ghost?.reconcileRoute?.();
 });
 
+// The scroll rule needs the chat position from before the swap: after it the
+// container has already grown. Ack and Spec frames target the hidden input,
+// and only the chat frames matter here. An outgoing frame is pinned by
+// `handleChatFrame` anyway, so it does not need the layout measurement.
+document.body.addEventListener("htmx:sseBeforeMessage", (e) => {
+  if (e.target?.id !== "chat-messages") return;
+  if (e.detail?.type === "Out") return;
+  ghost?.rememberChatPosition?.();
+});
+
 document.body.addEventListener("htmx:sseMessage", (e) => {
   if (e.detail.type === "Ack") {
     const msgEl = document.getElementById("msg-" + e.detail.data);
     if (msgEl) msgEl.classList.add("ack");
+    return;
   }
+
+  if (e.target?.id !== "chat-messages") return;
+
+  ghost?.handleChatFrame?.(e.detail.type);
 });

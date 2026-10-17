@@ -70,8 +70,23 @@
       <div x-show="section === 'roster'" class="flex flex-col h-full w-full p-1 overflow-y-auto">{{template "header" .}} {{template "roster" .}}</div>
 
       <!-- Chat Section -->
-      <div x-show="section === 'chat'" class="flex flex-col h-full w-full p-1 overflow-hidden">
-        <div id="tab-messages" :data-spec="peer.spec" class="flex-grow overflow-y-auto">{{template "chat" .}}</div>
+      <div x-show="section === 'chat'" class="relative flex flex-col h-full w-full p-1 overflow-hidden">
+        <div class="relative flex min-h-0 flex-grow flex-col">
+          <div id="tab-messages" :data-spec="peer.spec" class="min-h-0 flex-grow overflow-y-auto">{{template "chat" .}}</div>
+
+          <!-- Unread counter: jumps to the first message that arrived while the user was not at the bottom -->
+          <button
+            id="chat-unread"
+            type="button"
+            class="chat-unread"
+            x-show="unread > 0"
+            @click="scrollToFirstUnread()"
+            :title="`Jump to the first unread message (${unread})`"
+          >
+            <i data-lucide="message-square"></i>
+            <span x-text="unread > 99 ? '99+' : unread"></span>
+          </button>
+        </div>
         {{template "input-message" .}}
       </div>
 

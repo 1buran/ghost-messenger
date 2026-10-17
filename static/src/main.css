@@ -355,6 +355,29 @@
   padding-right: 4px;
 }
 
+/* The unread counter floats over the message list and uses the same neon as an
+   acknowledged message. */
+.chat-unread {
+  @apply absolute bottom-3 right-3 z-30 flex items-center gap-1 rounded-full border px-2 py-1 transition-all active:scale-90;
+
+  color: var(--color-ghost-neon);
+  border-color: color-mix(in oklab, var(--color-ghost-neon) 50%, transparent);
+  background: rgb(26 10 46 / 0.95);
+  box-shadow: 0 0 12px color-mix(in oklab, var(--color-ghost-neon) 55%, transparent);
+
+  & svg {
+    @apply h-4 w-4;
+  }
+
+  & span {
+    @apply text-[0.65rem] font-bold leading-none;
+  }
+
+  &:hover {
+    border-color: var(--color-ghost-neon);
+  }
+}
+
 #chat-messages,
 #peer-list,
 #msgText,

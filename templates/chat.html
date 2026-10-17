@@ -3,7 +3,7 @@
   <div
     id="chat-messages"
     sse-swap="In,Out,Meet,Alert,Info"
-    hx-swap="beforeend scroll:bottom"
+    hx-swap="beforeend"
     @click="const el = $event.target.closest('.name'); if(el) selectPeer(el.dataset.peer, el.dataset.name);"
     class="flex-grow overflow-y-auto text-[0.7rem] scroll-smooth leading-relaxed"
   >
