@@ -18,9 +18,11 @@ ghost-messenger (core)                         ghost-messenger-android          
 ```
 
 One release = one core tag (only when the core changed) + one app version +
-one publish. The app version and the core version move independently: an
-app-only change needs steps 2 and 3 only, a core-only change that the app should
-ship needs all three.
+one publish. Only the core is tagged: the app carries no tags at all, its
+`versionCode` is the marker the client compares, and the release notes live in
+`fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`. The app version
+and the core version move independently: an app-only change needs steps 2 and 3
+only, a core-only change that the app should ship needs all three.
 
 ## One-time setup
 
