@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The chat screen no longer jumps to the bottom on every incoming message. It
+  follows new messages only while the user is already at the bottom; a user who
+  has scrolled up keeps the position and gets a `message-square` counter with the
+  number of unread messages, which jumps to the first unread one when tapped.
+  Messages that arrive while another screen is open are counted too. The counter
+  belongs to the single message stream, not to a peer, because the client still
+  keeps no per-peer conversations.
+
 ## [v0.7.3] - 2026-10-02
 
 ### Fixed

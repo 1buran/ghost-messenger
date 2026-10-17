@@ -179,6 +179,15 @@ job. The contract is this short:
   peer is a reply target, not a conversation — the messages screen is one SSE-fed
   stream and keeps no per-peer history yet.
 
+## Chat scrolling
+
+The chat follows new messages only while the user is already at the bottom. A
+user who has scrolled up keeps the position; incoming messages are counted by
+the `message-square` button, which jumps to the first unread one when tapped.
+Messages that arrive while another screen is open are counted too. The counter
+belongs to the single message stream, not to a peer, because there is no
+per-peer history yet.
+
 ## TODO
 
 Known gaps as they are found. The Android app keeps its own list in
