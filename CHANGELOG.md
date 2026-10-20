@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.9.1] - 2026-10-20
+
+### Fixed
+
+- Technical messages (`tech`, `warn`, `error`, `alert`, `info` and room
+  notices) now render their timestamp; all template data uses `map[string]any`,
+  so the renderer's default time injection applies.
+
 ## [v0.9.0] - 2026-10-20
 
 ### Backward Incompatible Changes
