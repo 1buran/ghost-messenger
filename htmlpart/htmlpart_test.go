@@ -2,6 +2,7 @@ package htmlpart
 
 import (
 	"bytes"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +85,31 @@ func TestMessageTemplates(t *testing.T) {
 			t.Parallel()
 			if !strings.Contains(string(tt.html), tt.want) {
 				t.Fatalf("❌ %s = %s, want it to contain %q", tt.name, tt.html, tt.want)
+			}
+		})
+	}
+}
+
+func TestTechnicalMessagesHaveTimestamp(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string][]byte{
+		"alert":       MessageAlert("alert"),
+		"info":        MessageInfo("info"),
+		"meet":        MessageMeet("meet"),
+		"subscribe":   MessageSubscribe("subscribe"),
+		"unsubscribe": MessageUnsubscribe("unsubscribe"),
+		"tech":        MessageTech("tech"),
+		"warn":        MessageWarn("warn"),
+		"error":       MessageError("error"),
+	}
+	timePattern := regexp.MustCompile(`\d{2}:\d{2}:\d{2}`)
+
+	for name, html := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if !timePattern.Match(html) {
+				t.Fatalf("❌ %s has no timestamp: %s", name, html)
 			}
 		})
 	}

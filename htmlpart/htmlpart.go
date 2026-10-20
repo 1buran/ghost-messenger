@@ -110,25 +110,23 @@ func MessageFrom(text any, peer types.GhostID, alias any, ts time.Time) []byte {
 }
 
 func MessageAlert(text string) []byte {
-	return renderTemplate("msg-sys.html", map[string]string{"Type": "alert", "Text": text})
+	return renderTemplate("msg-sys.html", map[string]any{"Type": "alert", "Text": text})
 }
 
 func MessageInfo(text string) []byte {
-	return renderTemplate("msg-sys.html", map[string]string{"Type": "info", "Text": text})
+	return renderTemplate("msg-sys.html", map[string]any{"Type": "info", "Text": text})
 }
 
 func MessageMeet(text string) []byte {
-	return renderTemplate("msg-chat.html", map[string]string{"Type": "meet", "Text": text})
+	return renderTemplate("msg-chat.html", map[string]any{"Type": "meet", "Text": text})
 }
 
 func MessageSubscribe(text string) []byte {
-	return renderTemplate("msg-chat.html",
-		map[string]string{"Type": "subscribe", "Text": text})
+	return renderTemplate("msg-chat.html", map[string]any{"Type": "subscribe", "Text": text})
 }
 
 func MessageUnsubscribe(text string) []byte {
-	return renderTemplate("msg-chat.html",
-		map[string]string{"Type": "unsubscribe", "Text": text})
+	return renderTemplate("msg-chat.html", map[string]any{"Type": "unsubscribe", "Text": text})
 }
 
 func MessageImageFrom(bs64, title string, peer types.GhostID, alias string, ts time.Time) []byte {
@@ -147,15 +145,15 @@ func MessageImageTo(id, bs64, title string, peer types.GhostID, alias string, ts
 
 // MessageTech renders an informational log line for the UI log tab.
 func MessageTech(text string) []byte {
-	return renderTemplate("msg-log.html", map[string]string{"Type": "tech", "Text": text})
+	return renderTemplate("msg-log.html", map[string]any{"Type": "tech", "Text": text})
 }
 
 // MessageWarn renders a warning log line for the UI log tab.
 func MessageWarn(text string) []byte {
-	return renderTemplate("msg-log.html", map[string]string{"Type": "warn", "Text": text})
+	return renderTemplate("msg-log.html", map[string]any{"Type": "warn", "Text": text})
 }
 
 // MessageError renders an error log line for the UI log tab.
 func MessageError(text string) []byte {
-	return renderTemplate("msg-log.html", map[string]string{"Type": "error", "Text": text})
+	return renderTemplate("msg-log.html", map[string]any{"Type": "error", "Text": text})
 }
