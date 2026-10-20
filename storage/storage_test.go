@@ -171,7 +171,7 @@ func TestMessagesRoundTrip(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 	if len(items) != 1 || !bytes.Equal(items[0].Data, []byte("one")) {
-		t.Fatalf("❌ LoadMessages = %q, want [one]", items)
+		t.Fatalf("❌ LoadMessages = %v, want [one]", items)
 	}
 
 	if err := store.UpdateMessageStatus([]byte("id-1"), func(msg.Status) msg.Status {

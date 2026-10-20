@@ -54,10 +54,14 @@ func TestSaveLoadFeedAndRawMessage(t *testing.T) {
 			t.Fatalf("❌ Load(peer-a) returned %d messages, want 2", len(loaded))
 		}
 		if !bytes.Equal(loaded[0].Data, []byte("one")) || !bytes.Equal(loaded[1].Data, []byte("two")) {
-			t.Fatalf("❌ Load(peer-a) = %q, want [one two]", loaded)
+			t.Fatalf("❌ Load(peer-a) = %v, want [one two]", loaded)
 		}
 		if len(loaded[0].Cursor) == 0 {
 			t.Fatal("❌ Load(peer-a) returned an empty cursor")
+		}
+		if loaded[0].Timestamp == 0 || loaded[0].Timestamp >= loaded[1].Timestamp {
+			t.Fatalf("❌ timestamps = %d, %d, want increasing non-zero values",
+				loaded[0].Timestamp, loaded[1].Timestamp)
 		}
 
 		older, err := history.Load("peer-a", loaded[1].Cursor, 10)
@@ -65,7 +69,7 @@ func TestSaveLoadFeedAndRawMessage(t *testing.T) {
 			t.Fatal("❌", err)
 		}
 		if len(older) != 1 || !bytes.Equal(older[0].Data, []byte("one")) {
-			t.Fatalf("❌ Load(peer-a, before second) = %q, want [one]", older)
+			t.Fatalf("❌ Load(peer-a, before second) = %v, want [one]", older)
 		}
 
 		none, err := history.Load("peer-a", loaded[0].Cursor, 10)
@@ -73,7 +77,7 @@ func TestSaveLoadFeedAndRawMessage(t *testing.T) {
 			t.Fatal("❌", err)
 		}
 		if len(none) != 0 {
-			t.Fatalf("❌ Load(peer-a, before first) = %q, want empty", none)
+			t.Fatalf("❌ Load(peer-a, before first) = %v, want empty", none)
 		}
 
 		other, err := history.Load("peer-b", nil, 10)
@@ -81,7 +85,7 @@ func TestSaveLoadFeedAndRawMessage(t *testing.T) {
 			t.Fatal("❌", err)
 		}
 		if len(other) != 1 || !bytes.Equal(other[0].Data, []byte("three")) {
-			t.Fatalf("❌ Load(peer-b) = %q, want [three]", other)
+			t.Fatalf("❌ Load(peer-b) = %v, want [three]", other)
 		}
 
 		feed, err := history.Feed(nil, 10)
@@ -94,7 +98,7 @@ func TestSaveLoadFeedAndRawMessage(t *testing.T) {
 		if !bytes.Equal(feed[0].Data, []byte("one")) ||
 			!bytes.Equal(feed[1].Data, []byte("two")) ||
 			!bytes.Equal(feed[2].Data, []byte("three")) {
-			t.Fatalf("❌ Feed() = %q, want [one two three]", feed)
+			t.Fatalf("❌ Feed() = %v, want [one two three]", feed)
 		}
 
 		feedOlder, err := history.Feed(feed[1].Cursor, 10)
@@ -102,7 +106,7 @@ func TestSaveLoadFeedAndRawMessage(t *testing.T) {
 			t.Fatal("❌", err)
 		}
 		if len(feedOlder) != 1 || !bytes.Equal(feedOlder[0].Data, []byte("one")) {
-			t.Fatalf("❌ Feed(before second) = %q, want [one]", feedOlder)
+			t.Fatalf("❌ Feed(before second) = %v, want [one]", feedOlder)
 		}
 
 		body, err := history.RawMessage([]byte("id-2"))
@@ -137,7 +141,7 @@ func TestLoadPagination(t *testing.T) {
 			t.Fatal("❌", err)
 		}
 		if len(page) != 2 || !bytes.Equal(page[0].Data, []byte("four")) || !bytes.Equal(page[1].Data, []byte("five")) {
-			t.Fatalf("❌ first page = %q, want [four five]", page)
+			t.Fatalf("❌ first page = %v, want [four five]", page)
 		}
 
 		page, err = history.Load("peer-a", page[0].Cursor, 2)
@@ -145,7 +149,7 @@ func TestLoadPagination(t *testing.T) {
 			t.Fatal("❌", err)
 		}
 		if len(page) != 2 || !bytes.Equal(page[0].Data, []byte("two")) || !bytes.Equal(page[1].Data, []byte("three")) {
-			t.Fatalf("❌ second page = %q, want [two three]", page)
+			t.Fatalf("❌ second page = %v, want [two three]", page)
 		}
 
 		page, err = history.Load("peer-a", page[0].Cursor, 2)
@@ -153,7 +157,7 @@ func TestLoadPagination(t *testing.T) {
 			t.Fatal("❌", err)
 		}
 		if len(page) != 1 || !bytes.Equal(page[0].Data, []byte("one")) {
-			t.Fatalf("❌ third page = %q, want [one]", page)
+			t.Fatalf("❌ third page = %v, want [one]", page)
 		}
 
 		page, err = history.Load("peer-a", page[0].Cursor, 2)
@@ -161,7 +165,7 @@ func TestLoadPagination(t *testing.T) {
 			t.Fatal("❌", err)
 		}
 		if len(page) != 0 {
-			t.Fatalf("❌ fourth page = %q, want empty", page)
+			t.Fatalf("❌ fourth page = %v, want empty", page)
 		}
 	})
 }
@@ -183,7 +187,7 @@ func TestSaveRejectsDuplicateID(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 	if len(items) != 1 || !bytes.Equal(items[0].Data, []byte("one")) {
-		t.Fatalf("❌ Load(peer-a) = %q, want one stored copy of [one]", items)
+		t.Fatalf("❌ Load(peer-a) = %v, want one stored copy of [one]", items)
 	}
 }
 
@@ -401,7 +405,7 @@ func TestLoadSkipsDanglingIndex(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 	if len(items) != 1 || !bytes.Equal(items[0].Data, []byte("one")) {
-		t.Fatalf("❌ Load(peer-a) = %q, want [one]", items)
+		t.Fatalf("❌ Load(peer-a) = %v, want [one]", items)
 	}
 }
 

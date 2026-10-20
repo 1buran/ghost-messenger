@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
@@ -117,10 +118,10 @@ func (h Repo) UpdateStatus(id []byte, update func(current msg.Status) msg.Status
 			return fmt.Errorf("message status %d is unknown", next)
 		}
 		if current.direction == msg.Incoming && next != msg.Received {
-			return fmt.Errorf("incoming message must be received")
+			return errors.New("incoming message must be received")
 		}
 		if current.direction == msg.Outgoing && next == msg.Received {
-			return fmt.Errorf("outgoing message cannot be received")
+			return errors.New("outgoing message cannot be received")
 		}
 		value, err := appendMeta(nil, next, current.direction, current.peer, current.nano)
 		if err != nil {
@@ -232,7 +233,11 @@ func (h Repo) page(prefix, before []byte, limit int, prefetchValues bool) ([]msg
 				return err
 			}
 			if !bytes.Equal(m.nano, suffix[:nanoWidth]) {
-				return fmt.Errorf("message meta nano does not match its key")
+				return errors.New("message meta nano does not match its key")
+			}
+			timestamp, err := strconv.ParseInt(string(m.nano), 10, 64)
+			if err != nil {
+				return fmt.Errorf("failed to parse message timestamp: %w", err)
 			}
 
 			var data []byte
@@ -250,6 +255,7 @@ func (h Repo) page(prefix, before []byte, limit int, prefetchValues bool) ([]msg
 
 			items = append(items, msg.Message{
 				Cursor:    suffix,
+				Timestamp: timestamp,
 				Peer:      m.peer,
 				Direction: m.direction,
 				Status:    m.status,

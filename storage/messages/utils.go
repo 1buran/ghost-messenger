@@ -1,6 +1,7 @@
 package messages
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/dgraph-io/badger/v4"
@@ -50,7 +51,7 @@ func parseMeta(value, id []byte) (meta, error) {
 		return meta{}, fmt.Errorf("message meta has invalid length %d", len(value))
 	}
 	if len(id) == 0 {
-		return meta{}, fmt.Errorf("message id is empty")
+		return meta{}, errors.New("message id is empty")
 	}
 	status := msg.Status(value[0])
 	if !status.Valid() {
@@ -62,14 +63,14 @@ func parseMeta(value, id []byte) (meta, error) {
 	}
 	peer := value[2 : len(value)-nanoWidth]
 	if len(peer) == 0 {
-		return meta{}, fmt.Errorf("message meta has an empty peer")
+		return meta{}, errors.New("message meta has an empty peer")
 	}
 	nano := value[len(value)-nanoWidth:]
 	if direction == msg.Incoming && status != msg.Received {
-		return meta{}, fmt.Errorf("incoming message must be received")
+		return meta{}, errors.New("incoming message must be received")
 	}
 	if direction == msg.Outgoing && status == msg.Received {
-		return meta{}, fmt.Errorf("outgoing message cannot be received")
+		return meta{}, errors.New("outgoing message cannot be received")
 	}
 	return meta{
 		status:    status,
@@ -81,7 +82,7 @@ func parseMeta(value, id []byte) (meta, error) {
 
 func appendMeta(dst []byte, status msg.Status, direction msg.Direction, peer types.GhostID, nano []byte) ([]byte, error) {
 	if peer == "" || len(nano) != nanoWidth {
-		return nil, fmt.Errorf("message meta has an empty peer or an invalid nano")
+		return nil, errors.New("message meta has an empty peer or an invalid nano")
 	}
 	if !status.Valid() {
 		return nil, fmt.Errorf("message status %d is unknown", status)

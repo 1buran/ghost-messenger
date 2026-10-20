@@ -7,8 +7,10 @@
     @click="const el = $event.target.closest('.name'); if(el) selectPeer(el.dataset.peer, el.dataset.name);"
     class="flex-grow overflow-y-auto text-[0.7rem] scroll-smooth leading-relaxed"
   >
-    <!-- Initial boot sequence indicator -->
-    <div class="text-[0.5rem] opacity-20 italic tracking-[0.4em] mb-6 border-b border-purple-900/20 pb-2">--- SECURE_SESSION_ESTABLISHED ---</div>
+    <div id="chat-history" hx-get="/history" hx-trigger="load" hx-swap="innerHTML">
+      <!-- Initial boot sequence indicator -->
+      <div class="text-[0.5rem] opacity-20 italic tracking-[0.4em] mb-6 border-b border-purple-900/20 pb-2">--- SECURE_SESSION_ESTABLISHED ---</div>
+    </div>
   </div>
   <div sse-swap="Ack,Spec" hx-swap="none" class="hidden"></div>
 </div>

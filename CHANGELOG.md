@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pending -> sent|failed -> delivered`; incoming messages are `received`;
   `delivered` and `received` are terminal. An incoming ACK is applied by
   `StatusModel`, so a status change never rewrites the message body.
+- On startup the chat feed loads the latest 50 stored messages through
+  `GET /history`; stored text, HTML and image messages render with their
+  original timestamps. `messages.Message` carries the timestamp used by the
+  history renderer.
 
 ### Changed
 
@@ -44,7 +48,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Incoming ACK, storage and status updates run as independent effects; `Router`
   only renders messages and handles control commands. Storage keeps one copy of
   a duplicate and it is still acknowledged, but the UI renders duplicates until
-  a separate dedupe model is added. The client does not read the history yet.
+  a separate dedupe model is added.
+- Message HTML parts take the timestamp from the render call instead of
+  formatting the current time, so live and stored messages share one renderer.
+
+### Fixed
+
+- History now renders the ACK indicator for outgoing messages whose stored
+  status is `delivered`; previously the history renderer ignored that status.
 
 ## [v0.8.0] - 2026-10-17
 

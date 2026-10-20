@@ -184,6 +184,20 @@ document.addEventListener("alpine:init", () => {
      * chat. Incoming messages are counted unless the user was at the bottom;
      * an outgoing message is an explicit action and is always shown.
      */
+    /**
+     * The initial history page has replaced the boot placeholder: show the
+     * newest stored message and drop any unread marker left by a frame that
+     * arrived while the request was in flight.
+     */
+    historyLoaded() {
+      const el = chatElement();
+      if (!el) return;
+
+      chatScroll.atBottom = true;
+      this.clearUnread();
+      scrollToBottom(el);
+    },
+
     handleChatFrame(type) {
       const el = chatElement();
       if (!el) return;
@@ -551,6 +565,10 @@ document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterSwap", (e) => {
   window.refreshIcons();
 
+  if (e.detail?.target?.id === "chat-history") {
+    ghost?.historyLoaded?.();
+    return;
+  }
   if (e.detail?.target?.id !== "peer-list") return;
 
   // The roster list was re-rendered — on load through the handler that serves it,

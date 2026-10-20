@@ -34,14 +34,7 @@ func ForceOneLine(b []byte) []byte {
 }
 
 func LoadParts() (parts *template.Template, err error) {
-	parts = template.New("").Funcs(template.FuncMap{
-		"now": func() string {
-			return time.Now().Format(time.TimeOnly) // "15:04:05"
-		},
-		"formatTime": func(t int64) string {
-			return time.Unix(t, 0).Format(time.TimeOnly)
-		},
-	})
+	parts = template.New("")
 
 	err = fs.WalkDir(partsFS, "parts", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".html" {
@@ -72,6 +65,12 @@ var buffers = sync.Pool{
 }
 
 func renderTemplate(name string, data any) []byte {
+	if data, ok := data.(map[string]any); ok {
+		if _, exists := data["Time"]; !exists {
+			data["Time"] = time.Now().Format(time.TimeOnly)
+		}
+	}
+
 	buf := buffers.Get().(*bytes.Buffer)
 	defer buffers.Put(buf)
 
@@ -96,14 +95,18 @@ func ContactUser(id types.GhostID, alias string, online bool) []byte {
 		map[string]any{"ID": id, "Alias": alias, "Online": online})
 }
 
-func MessageTo(msgID, text any, peer types.GhostID, alias any) []byte {
-	return renderTemplate("msg-to.html",
-		map[string]any{"ID": msgID, "Text": text, "Peer": peer, "Alias": alias})
+func MessageTo(msgID, text any, peer types.GhostID, alias any, ts time.Time, acked bool) []byte {
+	return renderTemplate("msg-to.html", map[string]any{
+		"ID": msgID, "Text": text, "Peer": peer, "Alias": alias,
+		"Time": ts.Format(time.TimeOnly), "Acked": acked,
+	})
 }
 
-func MessageFrom(text any, peer types.GhostID, alias any) []byte {
-	return renderTemplate("msg-from.html",
-		map[string]any{"Text": text, "Peer": peer, "Alias": alias})
+func MessageFrom(text any, peer types.GhostID, alias any, ts time.Time) []byte {
+	return renderTemplate("msg-from.html", map[string]any{
+		"Text": text, "Peer": peer, "Alias": alias,
+		"Time": ts.Format(time.TimeOnly),
+	})
 }
 
 func MessageAlert(text string) []byte {
@@ -128,14 +131,18 @@ func MessageUnsubscribe(text string) []byte {
 		map[string]string{"Type": "unsubscribe", "Text": text})
 }
 
-func MessageImageFrom(bs64, title string, peer types.GhostID, alias string) []byte {
-	return renderTemplate("img-from.html",
-		map[string]any{"Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias})
+func MessageImageFrom(bs64, title string, peer types.GhostID, alias string, ts time.Time) []byte {
+	return renderTemplate("img-from.html", map[string]any{
+		"Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias,
+		"Time": ts.Format(time.TimeOnly),
+	})
 }
 
-func MessageImageTo(id, bs64, title string, peer types.GhostID, alias string) []byte {
-	return renderTemplate("img-to.html",
-		map[string]any{"ID": id, "Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias})
+func MessageImageTo(id, bs64, title string, peer types.GhostID, alias string, ts time.Time, acked bool) []byte {
+	return renderTemplate("img-to.html", map[string]any{
+		"ID": id, "Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias,
+		"Time": ts.Format(time.TimeOnly), "Acked": acked,
+	})
 }
 
 // MessageTech renders an informational log line for the UI log tab.

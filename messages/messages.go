@@ -72,6 +72,8 @@ func (s Status) String() string {
 type Message struct {
 	// Cursor is an opaque page cursor.
 	Cursor []byte
+	// Timestamp is the message time in Unix nanoseconds.
+	Timestamp int64
 	// Peer is the counterpart of the message.
 	Peer types.GhostID
 	// Direction is the message direction.

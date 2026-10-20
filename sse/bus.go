@@ -107,17 +107,17 @@ func (m SSEMessage) Bytes() []byte {
 }
 
 func (b *Bus) NotifyRecv(from string, text any, peer types.GhostID) {
-	b.dispatch.Send(SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(text, peer, from)})
+	b.dispatch.Send(SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(text, peer, from, time.Now())})
 }
 
 func (b *Bus) NotifyRecvHTML(from, text string, peer types.GhostID) {
 	b.dispatch.Send(SSEMessage{
-		Type: RecvMsg, Text: htmlpart.MessageFrom(template.HTML(Sanitize(text)), peer, from)}) //nolint:gosec // text is sanitized with bluemonday
+		Type: RecvMsg, Text: htmlpart.MessageFrom(template.HTML(Sanitize(text)), peer, from, time.Now())}) //nolint:gosec // text is sanitized with bluemonday
 }
 
 func (b *Bus) NotifyImage(from, bs64, title string, peer types.GhostID) {
 	b.dispatch.Send(SSEMessage{
-		Type: RecvMsg, Text: htmlpart.MessageImageFrom(bs64, title, peer, from)})
+		Type: RecvMsg, Text: htmlpart.MessageImageFrom(bs64, title, peer, from, time.Now())})
 }
 
 // NotifyIncomingMessage announces an incoming message to the Android listener
@@ -135,12 +135,12 @@ func (b *Bus) NotifySendImage(msgID, bs64, title string, to types.GhostID, alias
 	// todo: this outgoing image uses RecvMsg instead of SendMsg, so the UI
 	// renders the sent image as an incoming message.
 	b.dispatch.Send(SSEMessage{
-		Type: RecvMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias)})
+		Type: RecvMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias, time.Now(), false)})
 }
 
 func (b *Bus) NotifySend(msgID string, text any, to types.GhostID, alias string) {
 	b.dispatch.Send(SSEMessage{
-		Type: SendMsg, Text: htmlpart.MessageTo(msgID, text, to, alias)})
+		Type: SendMsg, Text: htmlpart.MessageTo(msgID, text, to, alias, time.Now(), false)})
 }
 
 func (b *Bus) NotifyMeet(text string) {
