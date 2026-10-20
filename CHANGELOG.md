@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.9.0] - 2026-10-20
+
 ### Backward Incompatible Changes
 
 - `chat.Channel.Send` and `node.P2PChannel.Send` now take a marshaled protobuf
