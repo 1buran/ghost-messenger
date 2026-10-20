@@ -16,12 +16,14 @@ import (
 )
 
 type fakeHistoryStore struct {
-	items []messages.Message
-	err   error
-	limit int
+	items  []messages.Message
+	err    error
+	before []byte
+	limit  int
 }
 
-func (s *fakeHistoryStore) FeedMessages(_ []byte, limit int) ([]messages.Message, error) {
+func (s *fakeHistoryStore) FeedMessages(before []byte, limit int) ([]messages.Message, error) {
+	s.before = before
 	s.limit = limit
 	return s.items, s.err
 }
@@ -64,8 +66,8 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	if got := rr.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
 		t.Fatalf("❌ Content-Type = %q", got)
 	}
-	if store.limit != historyLimit {
-		t.Fatalf("❌ limit = %d, want %d", store.limit, historyLimit)
+	if store.limit != historyLimit+1 {
+		t.Fatalf("❌ limit = %d, want %d", store.limit, historyLimit+1)
 	}
 
 	body := rr.Body.String()
@@ -85,6 +87,52 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	}
 	if strings.Contains(body, "not a message") {
 		t.Fatal("❌ invalid stored payload was rendered")
+	}
+}
+
+func TestHistoryRendersMoreButton(t *testing.T) {
+	t.Parallel()
+
+	items := make([]messages.Message, 0, historyLimit+1)
+	for i := range historyLimit + 1 {
+		data, err := proto.Marshal(protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello"))
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		items = append(items, messages.Message{
+			Cursor:    []byte("cursor-" + string(rune('a'+i))),
+			Peer:      "peer-1",
+			Direction: messages.Incoming,
+			Timestamp: time.Now().UnixNano(),
+			Data:      data,
+		})
+	}
+
+	store := &fakeHistoryStore{items: items}
+	rr := httptest.NewRecorder()
+	History(store, fakeAliasSource{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+
+	body := rr.Body.String()
+	if !strings.Contains(body, "history-more") || !strings.Contains(body, `hx-get="/history?before=cursor-b"`) {
+		t.Fatalf("❌ history has no pagination button:\n%s", body)
+	}
+	if got := strings.Count(body, `class="msg-chat`); got != historyLimit {
+		t.Fatalf("❌ rendered %d messages, want %d", got, historyLimit)
+	}
+	if string(store.before) != "" {
+		t.Fatalf("❌ initial before = %q, want empty", store.before)
+	}
+}
+
+func TestHistoryUsesBeforeCursor(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeHistoryStore{}
+	rr := httptest.NewRecorder()
+	History(store, fakeAliasSource{})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?before=cursor-z", nil))
+
+	if string(store.before) != "cursor-z" {
+		t.Fatalf("❌ before = %q, want cursor-z", store.before)
 	}
 }
 

@@ -3,9 +3,11 @@ package handlers
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"html"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -18,7 +20,7 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
-const historyLimit = 50
+const historyLimit = 25
 
 // HistorySource reads a page of the stored message feed.
 type HistorySource interface {
@@ -33,13 +35,27 @@ type AliasSource interface {
 // History renders the latest stored messages as HTML for the chat feed.
 func History(store HistorySource, roster AliasSource) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		items, err := store.FeedMessages(nil, historyLimit)
+		var before []byte
+		if value := r.URL.Query().Get("before"); value != "" {
+			before = []byte(value)
+		}
+
+		items, err := store.FeedMessages(before, historyLimit+1)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 
+		more := len(items) > historyLimit
+		if more {
+			items = items[len(items)-historyLimit:]
+		}
+
 		var buf bytes.Buffer
+		if more {
+			moreURL := "/history?before=" + url.QueryEscape(string(items[0].Cursor))
+			_, _ = fmt.Fprintf(&buf, `<button type="button" class="history-more flex w-full items-center justify-center gap-2 py-2 text-[0.55rem] uppercase text-ghost-neon opacity-70 transition-opacity hover:opacity-100 cursor-pointer" hx-get="%s" hx-target="this" hx-swap="outerHTML show:none" hx-disabled-elt="this"><i data-lucide="chevron-up" class="h-3 w-3"></i><span class="tracking-[0.3em] -mr-[0.3em]">more</span><i data-lucide="chevron-up" class="h-3 w-3"></i></button>`, html.EscapeString(moreURL))
+		}
 		for _, item := range items {
 			buf.Write(historyMessage(item, roster.Alias(item.Peer)))
 		}

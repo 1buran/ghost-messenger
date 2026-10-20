@@ -3,7 +3,7 @@ import htmx from "htmx.org";
 import "htmx-ext-sse";
 import "htmx-ext-response-targets";
 import Alpine from "alpinejs";
-import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, Check, Bot, CodeXml, Menu, Power } from "lucide";
+import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, ChevronUp, Check, Bot, CodeXml, Menu, Power } from "lucide";
 
 const icons = {
   Paperclip,
@@ -15,6 +15,7 @@ const icons = {
   Terminal,
   Settings,
   ChevronLeft,
+  ChevronUp,
   Check,
   Bot,
   Power,
@@ -564,6 +565,14 @@ document.addEventListener("DOMContentLoaded", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterSwap", (e) => {
   window.refreshIcons();
+
+  if (e.detail?.target?.classList?.contains("history-more")) {
+    // Older messages are inserted at the top; stay at the top so the newly
+    // loaded page is visible instead of scrolling down to the old anchor.
+    const el = chatElement();
+    if (el) el.scrollTop = 0;
+    return;
+  }
 
   if (e.detail?.target?.id === "chat-history") {
     ghost?.historyLoaded?.();

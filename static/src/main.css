@@ -225,6 +225,15 @@
   filter: drop-shadow(0 0 2px var(--color-ghost-neon));
 }
 
+.history-more {
+  color: var(--color-ghost-neon);
+  text-shadow: 0 0 6px var(--color-ghost-neon);
+}
+
+.history-more svg {
+  filter: drop-shadow(0 0 4px var(--color-ghost-neon));
+}
+
 .peer-id-box {
   @apply text-[0.65rem] bg-[#16062d] border-l-2 border-transparent px-2 py-1.5 flex items-center gap-2 cursor-pointer transition-all;
 
@@ -352,6 +361,7 @@
 #chat-messages {
   word-break: break-word;
   overflow-x: hidden;
+  overflow-anchor: none;
   padding-right: 4px;
 }
 

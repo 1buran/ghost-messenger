@@ -35,10 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pending -> sent|failed -> delivered`; incoming messages are `received`;
   `delivered` and `received` are terminal. An incoming ACK is applied by
   `StatusModel`, so a status change never rewrites the message body.
-- On startup the chat feed loads the latest 50 stored messages through
+- On startup the chat feed loads the latest stored messages through
   `GET /history`; stored text, HTML and image messages render with their
   original timestamps. `messages.Message` carries the timestamp used by the
   history renderer.
+- The history feed is cursor-paginated: a `more` control at the top loads older
+  messages, and the viewport stays at the top of each loaded page. The page size
+  is 25 messages.
 
 ### Changed
 
@@ -56,6 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - History now renders the ACK indicator for outgoing messages whose stored
   status is `delivered`; previously the history renderer ignored that status.
+- Pagination no longer jumps the chat down when older messages are inserted:
+  the viewport stays at the top of the newly loaded page, and the `more` control
+  is now a brighter neon button with a `chevron-up` icon on each side.
 
 ## [v0.8.0] - 2026-10-17
 
