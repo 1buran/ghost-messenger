@@ -7,7 +7,9 @@ import (
 
 	"github.com/dgraph-io/badger/v4"
 
+	msg "github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/storage/events"
+	"github.com/1buran/ghost-messenger/storage/messages"
 	"github.com/1buran/ghost-messenger/storage/peers"
 	"github.com/1buran/ghost-messenger/storage/rooms"
 	"github.com/1buran/ghost-messenger/storage/specs"
@@ -16,13 +18,17 @@ import (
 
 const storageDir = "badgerdb"
 
+// Storage is a facade to lowe level stores - repositories.
+// It should implement duplicates of all low-level methods to able forward specific actions
+// to underlayed layer.
 type Storage struct {
 	db *badger.DB
 
-	rooms  *rooms.Repo
-	specs  *specs.Repo
-	peers  *peers.Repo
-	events *events.Repo
+	rooms    *rooms.Repo
+	specs    *specs.Repo
+	peers    *peers.Repo
+	events   *events.Repo
+	messages *messages.Repo
 }
 
 // SaveRoom adds a room to the rooms repository.
@@ -96,6 +102,31 @@ func (s Storage) IterEvents(prefix, tag, afterID []byte, fn events.IterFunc) err
 	return s.events.Iter(prefix, tag, afterID, fn)
 }
 
+// SaveMessage stores one message and returns its cursor.
+func (s Storage) SaveMessage(peer types.GhostID, id, data []byte, status msg.Status, direction msg.Direction) ([]byte, error) {
+	return s.messages.Save(peer, id, data, status, direction)
+}
+
+// LoadMessages returns up to limit messages of the peer, oldest first.
+func (s Storage) LoadMessages(peer types.GhostID, before []byte, limit int) ([]msg.Message, error) {
+	return s.messages.Load(peer, before, limit)
+}
+
+// FeedMessages returns up to limit messages across all conversations, oldest first.
+func (s Storage) FeedMessages(before []byte, limit int) ([]msg.Message, error) {
+	return s.messages.Feed(before, limit)
+}
+
+// UpdateMessageStatus updates the delivery status of the message with the given ID.
+func (s Storage) UpdateMessageStatus(id []byte, update func(current msg.Status) msg.Status) error {
+	return s.messages.UpdateStatus(id, update)
+}
+
+// RawMessage returns the stored body of the message with the given protocol ID.
+func (s Storage) RawMessage(id []byte) ([]byte, error) {
+	return s.messages.RawMessage(id)
+}
+
 // Database returns the underlying BadgerDB.
 func (s Storage) Database() *badger.DB { return s.db }
 func (s Storage) runBackgroundDBCompactor(ctx context.Context) {
@@ -139,6 +170,7 @@ func InitStore(ctx context.Context, basePath string) (*Storage, error) {
 	s.specs = specs.New(db)
 	s.peers = peers.New(db)
 	s.events = events.New(db)
+	s.messages = messages.New(db)
 	go s.runBackgroundDBCompactor(ctx)
 
 	return s, nil

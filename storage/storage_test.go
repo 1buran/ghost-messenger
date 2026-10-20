@@ -5,6 +5,8 @@ import (
 	"context"
 	"slices"
 	"testing"
+
+	msg "github.com/1buran/ghost-messenger/messages"
 )
 
 func newTestStore(t *testing.T) *Storage {
@@ -148,5 +150,49 @@ func TestEventsRoundTrip(t *testing.T) {
 	}
 	if len(got) != 1 || !bytes.Equal(got[0], []byte("news")) {
 		t.Fatalf("❌ IterEvents data = %q, want [news]", got)
+	}
+}
+
+func TestMessagesRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+
+	suffix, err := store.SaveMessage("peer-a", []byte("id-1"), []byte("one"), msg.Pending, msg.Outgoing)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(suffix) == 0 {
+		t.Fatal("❌ SaveMessage returned an empty cursor")
+	}
+
+	items, err := store.LoadMessages("peer-a", nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(items) != 1 || !bytes.Equal(items[0].Data, []byte("one")) {
+		t.Fatalf("❌ LoadMessages = %q, want [one]", items)
+	}
+
+	if err := store.UpdateMessageStatus([]byte("id-1"), func(msg.Status) msg.Status {
+		return msg.Sent
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	feed, err := store.FeedMessages(nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(feed) != 1 || feed[0].Status != msg.Sent {
+		t.Fatalf("❌ FeedMessages = %+v, want one Sent item", feed)
+	}
+
+	body, err := store.RawMessage([]byte("id-1"))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !bytes.Equal(body, []byte("one")) {
+		t.Fatalf("❌ RawMessage = %q, want one", body)
 	}
 }

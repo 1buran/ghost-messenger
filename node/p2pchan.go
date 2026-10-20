@@ -23,7 +23,8 @@ var (
 	ErrWriteStream = errors.New("write to stream failure")
 )
 
-func (c P2PChannel) Send(ctx context.Context, msg *protocol.GhostMessage, peerID types.PeerID) error {
+// Send writes an already marshaled message payload to peerID.
+func (c P2PChannel) Send(ctx context.Context, payload []byte, peerID types.PeerID) error {
 	peer, err := peerID.Decode()
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrPeerAddress, err) // BUG: this error appears on send, but the message is delivered anyway
@@ -35,7 +36,7 @@ func (c P2PChannel) Send(ctx context.Context, msg *protocol.GhostMessage, peerID
 	}
 	defer func() { _ = s.Close() }() // todo: check how we can keep alive it
 
-	if _, err := protocol.Write(s, msg, c.priv); err != nil {
+	if _, err := protocol.WritePayload(s, payload, c.priv); err != nil {
 		return fmt.Errorf("%w: %w", ErrWriteStream, err)
 	}
 

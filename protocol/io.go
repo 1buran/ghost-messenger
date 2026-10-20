@@ -30,7 +30,18 @@ const ReadTimeout = 30 * time.Second
 // forever. The budget could be a constant reserve plus the claimed length
 // divided by a guaranteed speed, for example length / 100 KiB/s.
 
-func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender string) bool) (*GhostMessage, error) {
+// Incoming is a validated protocol message together with its raw protobuf
+// payload as received on the wire. The payload can be stored without marshaling
+// the decoded message again.
+type Incoming struct {
+	// Message is the decoded protocol message.
+	Message *GhostMessage
+	// Payload is the raw protobuf payload as received on the wire.
+	Payload []byte
+}
+
+// ReadIncoming reads and validates a message and returns its raw payload too.
+func ReadIncoming(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender string) bool) (*Incoming, error) {
 	lengthBuf := make([]byte, 4)
 	if _, err := io.ReadFull(r, lengthBuf); err != nil {
 		return nil, err
@@ -55,8 +66,9 @@ func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender str
 		return nil, err
 	}
 
+	payload := envelope.GetPayload()
 	msg := &GhostMessage{}
-	if err := proto.Unmarshal(envelope.GetPayload(), msg); err != nil {
+	if err := proto.Unmarshal(payload, msg); err != nil {
 		return nil, err
 	}
 
@@ -69,11 +81,21 @@ func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender str
 		return nil, fmt.Errorf("extract public key failed: %w", err)
 	}
 
-	if valid, err := pubKey.Verify(envelope.GetPayload(), envelope.GetSign()); !valid || err != nil {
+	if valid, err := pubKey.Verify(payload, envelope.GetSign()); !valid || err != nil {
 		return nil, ErrVerificationFailed
 	}
 
-	return msg, nil
+	return &Incoming{Message: msg, Payload: payload}, nil
+}
+
+// Read reads and validates a message and returns its decoded form. Use
+// ReadIncoming when the raw payload is needed as well.
+func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender string) bool) (*GhostMessage, error) {
+	in, err := ReadIncoming(r, peerID, identical)
+	if err != nil {
+		return nil, err
+	}
+	return in.Message, nil
 }
 
 // IdleReader wraps the stream so that every read carries its own deadline (see
@@ -95,12 +117,18 @@ func (r idleReader) Read(p []byte) (int, error) {
 	return r.stream.Read(p)
 }
 
+// Write marshals msg, signs it and writes the length-prefixed envelope.
 func Write(w io.Writer, msg *GhostMessage, priv crypto.PrivKey) (int, error) {
 	payload, err := proto.Marshal(msg)
 	if err != nil {
 		return 0, err
 	}
+	return WritePayload(w, payload, priv)
+}
 
+// WritePayload signs an already marshaled payload and writes the length-prefixed
+// envelope.
+func WritePayload(w io.Writer, payload []byte, priv crypto.PrivKey) (int, error) {
 	sign, err := priv.Sign(payload)
 	if err != nil {
 		return 0, err

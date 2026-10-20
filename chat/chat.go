@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"html"
 	"html/template"
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/1buran/ghost-messenger/logging"
+	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
@@ -19,8 +23,9 @@ import (
 var logger = logging.New("chat")
 
 type Channel interface {
-	// Send sends msg to the given peer and returns an error if delivery failed.
-	Send(ctx context.Context, msg *protocol.GhostMessage, to types.PeerID) error
+	// Send sends an already marshaled message payload to the given peer and
+	// returns an error if delivery failed.
+	Send(ctx context.Context, payload []byte, to types.PeerID) error
 }
 
 type Repository interface {
@@ -35,21 +40,101 @@ type Notifier interface {
 	NotifyAlert(text string)
 }
 
+// messageStore stores outgoing messages and their delivery status.
+type messageStore interface {
+	SaveMessage(peer types.GhostID, id, data []byte, status messages.Status, direction messages.Direction) ([]byte, error)
+	UpdateMessageStatus(id []byte, update func(current messages.Status) messages.Status) error
+}
+
 type Service struct {
 	channel Channel
 	timeout time.Duration
 	repo    Repository
 	notify  Notifier
+	store   messageStore
 
 	from   string
 	fromID types.GhostID
 }
 
+// marshal marshals msg once so the same bytes go to storage and the wire.
+func (s Service) marshal(msg *protocol.GhostMessage, to types.GhostID) ([]byte, error) {
+	data, err := proto.Marshal(msg)
+	if err != nil {
+		logger.Fail("failed to marshal message", "to", s.repo.Alias(to), "error", err)
+		s.notify.NotifyAlert(err.Error())
+		return nil, fmt.Errorf("failed to marshal message: %w", err)
+	}
+	return data, nil
+}
+
+// save stores an outgoing message. A storage failure is logged and does not
+// block delivery: the message is still sent and shown.
+func (s Service) save(msg *protocol.GhostMessage, data []byte, to types.GhostID) {
+	if s.store == nil {
+		return
+	}
+	if _, err := s.store.SaveMessage(to, []byte(msg.GetId()), data, messages.Pending, messages.Outgoing); err != nil {
+		logger.Warn("failed to save outgoing message", "to", s.repo.Alias(to), "error", err)
+	}
+}
+
+// setStatus updates the delivery status of a recorded outgoing message. A
+// storage failure is logged and does not change the send result.
+func (s Service) setStatus(msgID string, status messages.Status) {
+	if s.store == nil {
+		return
+	}
+	err := s.store.UpdateMessageStatus([]byte(msgID), func(current messages.Status) messages.Status {
+		if current == messages.Delivered || current == messages.Received {
+			return current
+		}
+		return status
+	})
+	if err != nil {
+		logger.Warn("failed to update outgoing message status", "id", msgID, "error", err)
+	}
+}
+
+// sendData sends an already marshaled payload and reports transport errors.
+func (s Service) sendData(data []byte, to types.GhostID) (err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
+	defer cancel()
+
+	peer := s.repo.PeerID(to)
+	if err = s.channel.Send(ctx, data, peer); err != nil {
+		logger.Fail("failed to send message", "to", s.repo.Alias(to), "error", err)
+		if alert := errors.Unwrap(err); alert != nil {
+			s.notify.NotifyAlert(alert.Error())
+		} else {
+			s.notify.NotifyAlert(err.Error())
+		}
+	}
+	return
+}
+
+// sendWithStatus sends the marshaled message and records the transport result:
+// Sent on success, Failed on error. The original error is returned.
+func (s Service) sendWithStatus(msg *protocol.GhostMessage, data []byte, to types.GhostID) error {
+	err := s.sendData(data, to)
+	if err != nil {
+		s.setStatus(msg.GetId(), messages.Failed)
+	} else {
+		s.setStatus(msg.GetId(), messages.Sent)
+	}
+	return err
+}
+
 func (s Service) SendText(text string, to types.GhostID) (string, error) {
 	safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
+	data, err := s.marshal(msg, to)
+	if err != nil {
+		return msg.GetId(), err
+	}
+	s.save(msg, data, to)
 	s.notify.NotifySend(msg.GetId(), template.HTML(safeText), to, s.repo.Alias(to)) //nolint:gosec // safeText is escaped with html.EscapeString
-	return msg.GetId(), s.Send(msg, to)
+	return msg.GetId(), s.sendWithStatus(msg, data, to)
 }
 
 func (s Service) SendRawHTML(html string, to types.GhostID) (string, error) {
@@ -58,8 +143,13 @@ func (s Service) SendRawHTML(html string, to types.GhostID) (string, error) {
 	// boundary for bot HTML.
 	safeText := strings.ReplaceAll(html, "\n", "")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_HTML, safeText)
+	data, err := s.marshal(msg, to)
+	if err != nil {
+		return msg.GetId(), err
+	}
+	s.save(msg, data, to)
 	s.notify.NotifySend(msg.GetId(), safeText, to, s.repo.Alias(to))
-	return msg.GetId(), s.Send(msg, to)
+	return msg.GetId(), s.sendWithStatus(msg, data, to)
 }
 
 func (s Service) SendMeet(alias string, to types.GhostID) {
@@ -74,9 +164,14 @@ func (s Service) SendBotManifest(manifest string, to types.GhostID) {
 
 func (s Service) SendImage(data []byte, title string, to types.GhostID) {
 	msg := protocol.NewBlobMessage(s.fromID, protocol.GhostMessage_IMAGE, data, title)
+	payload, err := s.marshal(msg, to)
+	if err != nil {
+		return
+	}
+	s.save(msg, payload, to)
 	bs64 := base64.StdEncoding.EncodeToString(data)
 	s.notify.NotifySendImage(msg.GetId(), bs64, title, to, s.repo.Alias(to))
-	_ = s.Send(msg, to)
+	_ = s.sendWithStatus(msg, payload, to)
 }
 
 func (s Service) SendSubscribe(room string, to types.GhostID) (string, error) {
@@ -95,22 +190,14 @@ func (s Service) SendAck(msgID string, to types.GhostID) error {
 	return s.Send(msg, to)
 }
 
-func (s Service) Send(msg *protocol.GhostMessage, to types.GhostID) (err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
-	defer cancel()
-
-	peer := s.repo.PeerID(to)
-	if err = s.channel.Send(ctx, msg, peer); err != nil {
-		logger.Fail("failed to send message", "to", s.repo.Alias(to), "error", err)
-		if alert := errors.Unwrap(err); alert != nil {
-			s.notify.NotifyAlert(alert.Error())
-		} else {
-			s.notify.NotifyAlert(err.Error())
-		}
+func (s Service) Send(msg *protocol.GhostMessage, to types.GhostID) error {
+	data, err := s.marshal(msg, to)
+	if err != nil {
+		return err
 	}
-	return
+	return s.sendData(data, to)
 }
 
-func NewService(id types.GhostID, alias string, channel Channel, repo Repository, timeout time.Duration, notifier Notifier) Service {
-	return Service{from: alias, fromID: id, channel: channel, repo: repo, timeout: timeout, notify: notifier}
+func NewService(id types.GhostID, alias string, channel Channel, repo Repository, timeout time.Duration, notifier Notifier, store messageStore) Service {
+	return Service{from: alias, fromID: id, channel: channel, repo: repo, timeout: timeout, notify: notifier, store: store}
 }

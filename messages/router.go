@@ -1,5 +1,5 @@
-// Package messages routes incoming protocol messages to per-type handlers
-// through the core dispatcher.
+// Package messages owns the message domain: it routes incoming protocol
+// messages to per-type handlers and stores the chat history.
 package messages
 
 import (
@@ -14,11 +14,16 @@ import (
 
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
+	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
 
 var strictPolicy = bluemonday.StrictPolicy()
+
+// logger is the package logger: history failures go to the console and to the
+// UI log tab.
+var logger = logging.New("messages")
 
 // roster is the contact state used by message handlers.
 type roster interface {
@@ -29,11 +34,6 @@ type roster interface {
 	ExitRoom(room string)
 	DeleteBotSpec(id types.GhostID)
 	UpdateBotSpec(id types.GhostID, bs64 []byte)
-}
-
-// acker sends message acknowledgments.
-type acker interface {
-	SendAck(msgID string, to types.GhostID) error
 }
 
 // notifier is the UI notification contract used by message handlers.
@@ -55,52 +55,52 @@ type notifier interface {
 	NotifyInfo(text string)
 }
 
-// Router dispatches *protocol.GhostMessage events to per-type handlers.
-// It implements core.Model.
+// Router renders incoming messages; SaveModel persists renderable ones and
+// AckModel acknowledges them. It implements core.Model.
 type Router struct {
 	roster roster
-	ack    acker
 	notify notifier
 }
 
 // NewRouter returns a Router with the dependencies the handlers need.
 // All dependencies must be non-nil.
-func NewRouter(roster roster, ack acker, notify notifier) (*Router, error) {
+func NewRouter(roster roster, notify notifier) (*Router, error) {
 	switch {
 	case roster == nil:
 		return nil, errors.New("roster is nil")
-	case ack == nil:
-		return nil, errors.New("ack is nil")
 	case notify == nil:
 		return nil, errors.New("notify is nil")
 	}
-	return &Router{roster: roster, ack: ack, notify: notify}, nil
+	return &Router{roster: roster, notify: notify}, nil
 }
 
 // Update implements core.Model.
 func (r *Router) Update(msg core.Msg) core.Effect {
-	gm, ok := msg.(*protocol.GhostMessage)
-	if !ok {
+	in, ok := msg.(*protocol.Incoming)
+	if !ok || in == nil || in.Message == nil {
 		return nil
 	}
+	return r.dispatch(in.Message)
+}
 
-	switch gm.GetType() {
+func (r *Router) dispatch(msg *protocol.GhostMessage) core.Effect {
+	switch msg.GetType() {
 	case protocol.GhostMessage_TEXT:
-		return r.handleText(gm)
+		return r.handleText(msg)
 	case protocol.GhostMessage_MEET:
-		return r.handleMeet(gm)
+		return r.handleMeet(msg)
 	case protocol.GhostMessage_HTML:
-		return r.handleHTML(gm)
+		return r.handleHTML(msg)
 	case protocol.GhostMessage_IMAGE:
-		return r.handleImage(gm)
+		return r.handleImage(msg)
 	case protocol.GhostMessage_SUBSCRIBE:
-		return r.handleSubscribe(gm)
+		return r.handleSubscribe(msg)
 	case protocol.GhostMessage_UNSUBSCRIBE:
-		return r.handleUnsubscribe(gm)
+		return r.handleUnsubscribe(msg)
 	case protocol.GhostMessage_ACK:
-		return r.handleAck(gm)
+		return r.handleAck(msg)
 	case protocol.GhostMessage_SPEC:
-		return r.handleSpec(gm)
+		return r.handleSpec(msg)
 	}
 	return nil
 }
@@ -110,7 +110,6 @@ func (r *Router) handleText(msg *protocol.GhostMessage) core.Effect {
 	from := msg.SenderID()
 	alias := r.roster.Alias(from)
 	return func() core.Msg {
-		_ = r.ack.SendAck(msg.GetId(), from)
 		r.notify.NotifyRecv(alias, template.HTML(safeText), from) //nolint:gosec // safeText is escaped with html.EscapeString
 		r.notify.NotifyIncomingMessage(alias, msg.GetText(), from)
 		return nil
@@ -121,7 +120,6 @@ func (r *Router) handleHTML(msg *protocol.GhostMessage) core.Effect {
 	from := msg.SenderID()
 	alias := r.roster.Alias(from)
 	return func() core.Msg {
-		_ = r.ack.SendAck(msg.GetId(), from)
 		r.notify.NotifyRecvHTML(alias, msg.GetText(), from)
 		r.notify.NotifyIncomingMessage(alias, msg.GetText(), from)
 		return nil
@@ -139,7 +137,6 @@ func (r *Router) handleImage(msg *protocol.GhostMessage) core.Effect {
 		title = "Photo"
 	}
 	return func() core.Msg {
-		_ = r.ack.SendAck(msg.GetId(), from)
 		r.notify.NotifyImage(alias, bs64, msg.GetText(), from)
 		r.notify.NotifyIncomingMessage(alias, title, from)
 		return nil
@@ -164,10 +161,8 @@ func (r *Router) handleSubscribe(msg *protocol.GhostMessage) core.Effect {
 	if !domain.IsRoomName(msg.GetText()) {
 		return nil
 	}
-	from := msg.SenderID()
 	return func() core.Msg {
 		r.roster.JoinRoom(msg.GetText())
-		_ = r.ack.SendAck(msg.GetId(), from)
 		r.notify.NotifySubscribe("you are subscribed to " + msg.GetText())
 		return nil
 	}
@@ -186,7 +181,6 @@ func (r *Router) handleUnsubscribe(msg *protocol.GhostMessage) core.Effect {
 		// the roster refresh alone does not reach it, and without this the chat
 		// keeps the commands of the bot that stopped.
 		r.notify.NotifySpec(nil)
-		_ = r.ack.SendAck(msg.GetId(), from)
 		r.notify.NotifyUnsubscribe("you are unsubscribed from " + msg.GetText())
 		return nil
 	}
@@ -196,8 +190,9 @@ func (r *Router) handleAck(msg *protocol.GhostMessage) core.Effect {
 	if !domain.IsUUID(msg.GetText()) {
 		return nil
 	}
+	messageID := msg.GetText()
 	return func() core.Msg {
-		r.notify.NotifyAck(msg.GetText())
+		r.notify.NotifyAck(messageID)
 		return nil
 	}
 }

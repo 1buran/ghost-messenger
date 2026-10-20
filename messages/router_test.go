@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
+	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
@@ -44,6 +47,43 @@ type fakeAcker struct {
 
 func (f *fakeAcker) SendAck(msgID string, to types.GhostID) error {
 	f.called, f.msgID, f.to = true, msgID, to
+	return nil
+}
+
+type savedMessage struct {
+	peer      types.GhostID
+	direction Direction
+	status    Status
+	data      []byte
+	msg       *protocol.GhostMessage
+}
+
+type fakeStore struct {
+	records []savedMessage
+	err     error
+
+	statuses  map[string]Status
+	statusErr error
+}
+
+func (f *fakeStore) SaveMessage(peer types.GhostID, id, data []byte, status Status, direction Direction) ([]byte, error) {
+	msg := &protocol.GhostMessage{}
+	if err := proto.Unmarshal(data, msg); err != nil {
+		return nil, err
+	}
+	f.records = append(f.records, savedMessage{peer: peer, direction: direction, status: status, data: data, msg: msg})
+	return []byte("suffix"), f.err
+}
+
+func (f *fakeStore) UpdateMessageStatus(id []byte, update func(current Status) Status) error {
+	if f.statusErr != nil {
+		return f.statusErr
+	}
+	if f.statuses == nil {
+		f.statuses = make(map[string]Status)
+	}
+	key := string(id)
+	f.statuses[key] = update(f.statuses[key])
 	return nil
 }
 
@@ -95,28 +135,31 @@ func (f *fakeNotifier) NotifyInfo(text string)     { f.infoText = text }
 
 const testUUID = "123e4567-e89b-12d3-a456-426614174000"
 
+func incoming(msg *protocol.GhostMessage) *protocol.Incoming {
+	return &protocol.Incoming{Message: msg}
+}
+
 func TestRouterDispatchesTextToTextHandler(t *testing.T) {
 	t.Parallel()
 
 	roster := &fakeRoster{aliases: map[types.GhostID]string{"peer-1": "Alice"}, specs: make(map[types.GhostID][]byte)}
-	acker := &fakeAcker{}
 	notifier := &fakeNotifier{}
 
-	router, err := NewRouter(roster, acker, notifier)
+	router, err := NewRouter(roster, notifier)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
 
-	eff := router.Update(&protocol.GhostMessage{
+	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_TEXT,
 		Id:       testUUID,
 		Text:     "<b>hi</b>\nline2",
 		SenderId: "peer-1",
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if notifier.recvFrom != "Alice" {
 		t.Fatalf("❌ recvFrom = %q, want Alice", notifier.recvFrom)
@@ -128,9 +171,6 @@ func TestRouterDispatchesTextToTextHandler(t *testing.T) {
 		t.Fatalf("❌ NotifyIncomingMessage(%q, %q, %q), want the raw body (Alice, <b>hi</b>\\nline2, peer-1)",
 			notifier.incomingAlias, notifier.incomingText, notifier.incomingPeer)
 	}
-	if !acker.called {
-		t.Fatal("❌ ack was not sent")
-	}
 }
 
 func TestRouterDispatchesMeetToMeetHandler(t *testing.T) {
@@ -139,20 +179,20 @@ func TestRouterDispatchesMeetToMeetHandler(t *testing.T) {
 	roster := &fakeRoster{aliases: map[types.GhostID]string{"peer-1": "old"}, specs: make(map[types.GhostID][]byte)}
 	notifier := &fakeNotifier{}
 
-	router, err := NewRouter(roster, &fakeAcker{}, notifier)
+	router, err := NewRouter(roster, notifier)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
 
-	eff := router.Update(&protocol.GhostMessage{
+	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_MEET,
 		Text:     "Alice",
 		SenderId: "peer-1",
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if roster.aliases["peer-1"] != "Alice" {
 		t.Fatalf("❌ alias = %q, want Alice", roster.aliases["peer-1"])
@@ -162,33 +202,40 @@ func TestRouterDispatchesMeetToMeetHandler(t *testing.T) {
 	}
 }
 
-func newTestRouter(t *testing.T) (*Router, *fakeRoster, *fakeAcker, *fakeNotifier) {
+func newTestRouter(t *testing.T) (*Router, *fakeRoster, *fakeNotifier) {
 	t.Helper()
 
 	roster := &fakeRoster{
 		aliases: map[types.GhostID]string{"peer-1": "Alice"},
 		specs:   make(map[types.GhostID][]byte),
 	}
-	acker := &fakeAcker{}
 	notifier := &fakeNotifier{}
 
-	router, err := NewRouter(roster, acker, notifier)
+	router, err := NewRouter(roster, notifier)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	return router, roster, acker, notifier
+	return router, roster, notifier
+}
+
+func drain(t *testing.T, model core.Model, eff core.Effect) {
+	t.Helper()
+	for eff != nil {
+		next := eff()
+		if next == nil {
+			return
+		}
+		eff = model.Update(next)
+	}
 }
 
 func TestNewRouterRejectsNilDependencies(t *testing.T) {
 	t.Parallel()
 
-	if _, err := NewRouter(nil, &fakeAcker{}, &fakeNotifier{}); err == nil {
+	if _, err := NewRouter(nil, &fakeNotifier{}); err == nil {
 		t.Fatal("❌ NewRouter(nil roster) succeeded, want error")
 	}
-	if _, err := NewRouter(&fakeRoster{}, nil, &fakeNotifier{}); err == nil {
-		t.Fatal("❌ NewRouter(nil ack) succeeded, want error")
-	}
-	if _, err := NewRouter(&fakeRoster{}, &fakeAcker{}, nil); err == nil {
+	if _, err := NewRouter(&fakeRoster{}, nil); err == nil {
 		t.Fatal("❌ NewRouter(nil notify) succeeded, want error")
 	}
 }
@@ -196,12 +243,12 @@ func TestNewRouterRejectsNilDependencies(t *testing.T) {
 func TestRouterIgnoresUnknownMessages(t *testing.T) {
 	t.Parallel()
 
-	router, _, _, _ := newTestRouter(t)
+	router, _, _ := newTestRouter(t)
 
 	if eff := router.Update("not a message"); eff != nil {
 		t.Fatal("❌ expected no effect for non-GhostMessage input")
 	}
-	if eff := router.Update(&protocol.GhostMessage{Type: protocol.GhostMessage_Type(999)}); eff != nil {
+	if eff := router.Update(incoming(&protocol.GhostMessage{Type: protocol.GhostMessage_Type(999)})); eff != nil {
 		t.Fatal("❌ expected no effect for an unknown GhostMessage type")
 	}
 }
@@ -209,18 +256,18 @@ func TestRouterIgnoresUnknownMessages(t *testing.T) {
 func TestRouterDispatchesHTML(t *testing.T) {
 	t.Parallel()
 
-	router, _, acker, notifier := newTestRouter(t)
+	router, _, notifier := newTestRouter(t)
 
-	eff := router.Update(&protocol.GhostMessage{
+	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_HTML,
 		Id:       testUUID,
 		Text:     "<b>hi</b>",
 		SenderId: "peer-1",
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if notifier.htmlFrom != "Alice" || notifier.htmlText != "<b>hi</b>" {
 		t.Fatalf("❌ NotifyRecvHTML(%q, %q), want (Alice, <b>hi</b>)", notifier.htmlFrom, notifier.htmlText)
@@ -228,27 +275,24 @@ func TestRouterDispatchesHTML(t *testing.T) {
 	if notifier.incomingText != "<b>hi</b>" {
 		t.Fatalf("❌ incoming message = %q, want the body as it arrived", notifier.incomingText)
 	}
-	if !acker.called {
-		t.Fatal("❌ ack was not sent")
-	}
 }
 
 func TestRouterDispatchesImage(t *testing.T) {
 	t.Parallel()
 
-	router, _, acker, notifier := newTestRouter(t)
+	router, _, notifier := newTestRouter(t)
 
-	eff := router.Update(&protocol.GhostMessage{
+	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_IMAGE,
 		Id:       testUUID,
 		Blob:     []byte{1, 2, 3},
 		Text:     "pic",
 		SenderId: "peer-1",
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if notifier.imageFrom != "Alice" || notifier.imageBs64 != "AQID" || notifier.imageTitle != "pic" {
 		t.Fatalf("❌ NotifyImage(%q, %q, %q), want (Alice, AQID, pic)",
@@ -258,9 +302,6 @@ func TestRouterDispatchesImage(t *testing.T) {
 		t.Fatalf("❌ NotifyIncomingMessage(%q, %q, %q), want the image title (Alice, pic, peer-1)",
 			notifier.incomingAlias, notifier.incomingText, notifier.incomingPeer)
 	}
-	if !acker.called {
-		t.Fatal("❌ ack was not sent")
-	}
 }
 
 // TestRouterAnnouncesAnImageWithoutACaption covers the one message that has no
@@ -269,18 +310,18 @@ func TestRouterDispatchesImage(t *testing.T) {
 func TestRouterAnnouncesAnImageWithoutACaption(t *testing.T) {
 	t.Parallel()
 
-	router, _, _, notifier := newTestRouter(t)
+	router, _, notifier := newTestRouter(t)
 
-	eff := router.Update(&protocol.GhostMessage{
+	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_IMAGE,
 		Id:       testUUID,
 		Blob:     []byte{1, 2, 3},
 		SenderId: "peer-1",
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if notifier.incomingText != "Photo" {
 		t.Fatalf("❌ incoming message = %q, want the fallback Photo", notifier.incomingText)
@@ -290,24 +331,21 @@ func TestRouterAnnouncesAnImageWithoutACaption(t *testing.T) {
 func TestRouterDispatchesSubscribe(t *testing.T) {
 	t.Parallel()
 
-	router, roster, acker, notifier := newTestRouter(t)
+	router, roster, notifier := newTestRouter(t)
 
-	eff := router.Update(&protocol.GhostMessage{
+	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_SUBSCRIBE,
 		Id:       testUUID,
 		Text:     "ghost-room-news",
 		SenderId: "peer-1",
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if len(roster.rooms) != 1 || roster.rooms[0] != "ghost-room-news" {
 		t.Fatalf("❌ JoinRoom(%v), want [ghost-room-news]", roster.rooms)
-	}
-	if !acker.called {
-		t.Fatal("❌ ack was not sent")
 	}
 	if !strings.Contains(notifier.subText, "ghost-room-news") {
 		t.Fatalf("❌ subscribe notification = %q, want it to mention the room", notifier.subText)
@@ -317,34 +355,34 @@ func TestRouterDispatchesSubscribe(t *testing.T) {
 func TestRouterIgnoresSubscribeWithInvalidRoom(t *testing.T) {
 	t.Parallel()
 
-	router, roster, acker, _ := newTestRouter(t)
+	router, roster, _ := newTestRouter(t)
 
-	if eff := router.Update(&protocol.GhostMessage{
+	if eff := router.Update(incoming(&protocol.GhostMessage{
 		Type: protocol.GhostMessage_SUBSCRIBE,
 		Text: "not-a-room",
-	}); eff != nil {
+	})); eff != nil {
 		t.Fatal("❌ expected no effect for an invalid room")
 	}
-	if len(roster.rooms) != 0 || acker.called {
-		t.Fatal("❌ JoinRoom or SendAck was called for an invalid room")
+	if len(roster.rooms) != 0 {
+		t.Fatal("❌ JoinRoom was called for an invalid room")
 	}
 }
 
 func TestRouterDispatchesUnsubscribe(t *testing.T) {
 	t.Parallel()
 
-	router, roster, acker, notifier := newTestRouter(t)
+	router, roster, notifier := newTestRouter(t)
 
-	eff := router.Update(&protocol.GhostMessage{
+	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_UNSUBSCRIBE,
 		Id:       testUUID,
 		Text:     "ghost-room-news",
 		SenderId: "peer-1",
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if len(roster.exitedRooms) != 1 || roster.exitedRooms[0] != "ghost-room-news" {
 		t.Fatalf("❌ ExitRoom(%v), want [ghost-room-news]", roster.exitedRooms)
@@ -355,9 +393,6 @@ func TestRouterDispatchesUnsubscribe(t *testing.T) {
 	if !notifier.specSet || len(notifier.spec) != 0 {
 		t.Fatalf("❌ the spec was not reset: specSet=%v spec=%q, want an empty payload",
 			notifier.specSet, notifier.spec)
-	}
-	if !acker.called {
-		t.Fatal("❌ ack was not sent")
 	}
 	if !strings.Contains(notifier.unsubText, "ghost-room-news") {
 		t.Fatalf("❌ unsubscribe notification = %q, want it to mention the room", notifier.unsubText)
@@ -372,19 +407,19 @@ func TestRouterDispatchesUnsubscribe(t *testing.T) {
 func TestRouterResetsTheBotMenuWhenTheBotStops(t *testing.T) {
 	t.Parallel()
 
-	router, roster, _, notifier := newTestRouter(t)
+	router, roster, notifier := newTestRouter(t)
 
 	// the manifest of a running bot, like the one /start sends
 	manifest := base64.StdEncoding.EncodeToString([]byte("[COMMANDS]\n/help: list commands"))
-	eff := router.Update(&protocol.GhostMessage{
+	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_SPEC,
 		Text:     manifest,
 		SenderId: "peer-1",
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect for SPEC")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if len(roster.specs["peer-1"]) == 0 {
 		t.Fatal("❌ the manifest was not stored on SPEC")
@@ -395,16 +430,16 @@ func TestRouterResetsTheBotMenuWhenTheBotStops(t *testing.T) {
 	}
 
 	// the bot stops: the manifest goes and the UI is told to reset the menu
-	eff = router.Update(&protocol.GhostMessage{
+	eff = router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_UNSUBSCRIBE,
 		Id:       testUUID,
 		Text:     "ghost-room-news",
 		SenderId: "peer-1",
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect for UNSUBSCRIBE")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if roster.deletedSpec != "peer-1" {
 		t.Fatalf("❌ DeleteBotSpec(%q), want peer-1", roster.deletedSpec)
@@ -418,16 +453,16 @@ func TestRouterResetsTheBotMenuWhenTheBotStops(t *testing.T) {
 func TestRouterDispatchesAck(t *testing.T) {
 	t.Parallel()
 
-	router, _, _, notifier := newTestRouter(t)
+	router, _, notifier := newTestRouter(t)
 
-	eff := router.Update(&protocol.GhostMessage{
+	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type: protocol.GhostMessage_ACK,
 		Text: testUUID,
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if notifier.ackID != testUUID {
 		t.Fatalf("❌ NotifyAck(%q), want %q", notifier.ackID, testUUID)
@@ -437,12 +472,12 @@ func TestRouterDispatchesAck(t *testing.T) {
 func TestRouterIgnoresAckWithInvalidID(t *testing.T) {
 	t.Parallel()
 
-	router, _, _, notifier := newTestRouter(t)
+	router, _, notifier := newTestRouter(t)
 
-	if eff := router.Update(&protocol.GhostMessage{
+	if eff := router.Update(incoming(&protocol.GhostMessage{
 		Type: protocol.GhostMessage_ACK,
 		Text: "not-a-uuid",
-	}); eff != nil {
+	})); eff != nil {
 		t.Fatal("❌ expected no effect for an invalid ACK id")
 	}
 	if notifier.ackID != "" {
@@ -456,17 +491,17 @@ func TestRouterDispatchesSpec(t *testing.T) {
 	spec := "[COMMANDS]\n/help: list commands\n/stop: stop"
 	bs64 := base64.StdEncoding.EncodeToString([]byte(spec))
 
-	router, roster, _, notifier := newTestRouter(t)
+	router, roster, notifier := newTestRouter(t)
 
-	eff := router.Update(&protocol.GhostMessage{
+	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_SPEC,
 		Text:     bs64,
 		SenderId: "peer-1",
-	})
+	}))
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	drain(t, router, eff)
 
 	if roster.botMarked != "peer-1" {
 		t.Fatalf("❌ SetBot(%q), want peer-1: a spec declares its sender a bot", roster.botMarked)
@@ -489,12 +524,12 @@ func TestRouterDispatchesSpec(t *testing.T) {
 func TestRouterIgnoresSpecWithInvalidBase64(t *testing.T) {
 	t.Parallel()
 
-	router, _, _, notifier := newTestRouter(t)
+	router, _, notifier := newTestRouter(t)
 
-	if eff := router.Update(&protocol.GhostMessage{
+	if eff := router.Update(incoming(&protocol.GhostMessage{
 		Type: protocol.GhostMessage_SPEC,
 		Text: "not base64!",
-	}); eff != nil {
+	})); eff != nil {
 		t.Fatal("❌ expected no effect for invalid base64")
 	}
 	if notifier.spec != nil {
@@ -506,12 +541,12 @@ func TestRouterIgnoresSpecWithInvalidManifest(t *testing.T) {
 	t.Parallel()
 
 	bs64 := base64.StdEncoding.EncodeToString([]byte("no manifest header"))
-	router, _, _, notifier := newTestRouter(t)
+	router, _, notifier := newTestRouter(t)
 
-	if eff := router.Update(&protocol.GhostMessage{
+	if eff := router.Update(incoming(&protocol.GhostMessage{
 		Type: protocol.GhostMessage_SPEC,
 		Text: bs64,
-	}); eff != nil {
+	})); eff != nil {
 		t.Fatal("❌ expected no effect for an invalid manifest")
 	}
 	if notifier.spec != nil {
@@ -522,12 +557,12 @@ func TestRouterIgnoresSpecWithInvalidManifest(t *testing.T) {
 func TestRouterIgnoresMeetWithInvalidAlias(t *testing.T) {
 	t.Parallel()
 
-	router, roster, _, _ := newTestRouter(t)
+	router, roster, _ := newTestRouter(t)
 
-	if eff := router.Update(&protocol.GhostMessage{
+	if eff := router.Update(incoming(&protocol.GhostMessage{
 		Type: protocol.GhostMessage_MEET,
 		Text: "abcd",
-	}); eff != nil {
+	})); eff != nil {
 		t.Fatal("❌ expected no effect for an invalid alias")
 	}
 	if roster.aliases["peer-1"] != "Alice" {

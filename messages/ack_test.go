@@ -1,0 +1,114 @@
+package messages
+
+import (
+	"testing"
+
+	"github.com/1buran/ghost-messenger/protocol"
+)
+
+func TestAckModelAcksSupportedTypes(t *testing.T) {
+	t.Parallel()
+
+	for _, typ := range []protocol.GhostMessage_Type{
+		protocol.GhostMessage_TEXT,
+		protocol.GhostMessage_HTML,
+		protocol.GhostMessage_IMAGE,
+		protocol.GhostMessage_SUBSCRIBE,
+		protocol.GhostMessage_UNSUBSCRIBE,
+	} {
+		t.Run(typ.String(), func(t *testing.T) {
+			t.Parallel()
+
+			acker := &fakeAcker{}
+			model, err := NewAckModel(acker)
+			if err != nil {
+				t.Fatal("❌", err)
+			}
+
+			eff := model.Update(&protocol.Incoming{Message: &protocol.GhostMessage{
+				Type:     typ,
+				Id:       testUUID,
+				Text:     "ghost-room-news",
+				SenderId: "peer-1",
+			}})
+			if eff == nil {
+				t.Fatal("❌ expected an effect")
+			}
+			drain(t, model, eff)
+
+			if !acker.called || acker.msgID != testUUID || acker.to != "peer-1" {
+				t.Fatalf("❌ SendAck(%q, %q), want (%q, peer-1)", acker.msgID, acker.to, testUUID)
+			}
+		})
+	}
+}
+
+func TestAckModelSkipsOtherTypes(t *testing.T) {
+	t.Parallel()
+
+	for _, typ := range []protocol.GhostMessage_Type{
+		protocol.GhostMessage_MEET,
+		protocol.GhostMessage_ACK,
+		protocol.GhostMessage_SPEC,
+	} {
+		t.Run(typ.String(), func(t *testing.T) {
+			t.Parallel()
+
+			acker := &fakeAcker{}
+			model, err := NewAckModel(acker)
+			if err != nil {
+				t.Fatal("❌", err)
+			}
+
+			if eff := model.Update(&protocol.Incoming{Message: &protocol.GhostMessage{
+				Type:     typ,
+				Id:       testUUID,
+				SenderId: "peer-1",
+			}}); eff != nil {
+				t.Fatal("❌ expected no effect")
+			}
+			if acker.called {
+				t.Fatal("❌ unexpected ACK")
+			}
+		})
+	}
+}
+
+func TestAckModelSkipsInvalidRoom(t *testing.T) {
+	t.Parallel()
+
+	for _, typ := range []protocol.GhostMessage_Type{
+		protocol.GhostMessage_SUBSCRIBE,
+		protocol.GhostMessage_UNSUBSCRIBE,
+	} {
+		t.Run(typ.String(), func(t *testing.T) {
+			t.Parallel()
+
+			acker := &fakeAcker{}
+			model, err := NewAckModel(acker)
+			if err != nil {
+				t.Fatal("❌", err)
+			}
+
+			if eff := model.Update(&protocol.Incoming{Message: &protocol.GhostMessage{
+				Type:     typ,
+				Id:       testUUID,
+				Text:     "not-a-room",
+				SenderId: "peer-1",
+			}}); eff != nil {
+				t.Fatal("❌ expected no effect for an invalid room")
+			}
+			if acker.called {
+				t.Fatal("❌ unexpected ACK")
+			}
+		})
+	}
+}
+
+func TestNewAckModelRejectsNil(t *testing.T) {
+	t.Parallel()
+
+	if _, err := NewAckModel(nil); err == nil {
+		t.Fatal("❌ NewAckModel(nil) succeeded, want error")
+	}
+}

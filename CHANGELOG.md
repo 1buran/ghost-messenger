@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- `chat.Channel.Send` and `node.P2PChannel.Send` now take a marshaled protobuf
+  payload. `protocol.WritePayload` writes it to the stream; `protocol.Write`
+  remains a wrapper. The transport reads with `protocol.ReadIncoming`, and
+  `protocol.Read` remains a compatibility wrapper.
+- Incoming processing is split into independent dispatcher consumers:
+  `messages.AckModel`, `messages.SaveModel` and `messages.StatusModel` handle
+  ACKs, persistence and delivery status instead of `messages.Router`.
+  `messages.NewRouter` now takes only the roster and notifier, and the models
+  accept only `protocol.Incoming`.
+- The history page item is now `messages.Message` instead of `messages.Item`,
+  and its opaque pagination field is `Cursor` instead of `Key`.
+
+### Added
+
+- Chat history is persisted in BadgerDB. Text, HTML and image messages are
+  stored as raw protobuf bodies under `msg:body:<nano>:<uuid>`, with a per-peer
+  index under `msg:peer:<ghostID>:<nano>:<uuid>` and metadata under
+  `msg:meta:<uuid>`. The metadata holds status, direction, peer and the
+  fixed-width nano; it also deduplicates message IDs. The global feed is a
+  reverse scan of the body keys. `storage.Storage` exposes `SaveMessage`,
+  `LoadMessages`, `FeedMessages`, `UpdateMessageStatus` and `RawMessage` for the
+  upcoming history UI.
+- Message delivery state is tracked: outgoing messages move
+  `pending -> sent|failed -> delivered`; incoming messages are `received`;
+  `delivered` and `received` are terminal. An incoming ACK is applied by
+  `StatusModel`, so a status change never rewrites the message body.
+
+### Changed
+
+- Outgoing and incoming messages are marshaled once: outgoing bytes go to both
+  the history and `protocol.WritePayload`; incoming storage uses the payload
+  returned by `protocol.ReadIncoming`. Control messages are not stored.
+- Incoming ACK, storage and status updates run as independent effects; `Router`
+  only renders messages and handles control commands. Storage keeps one copy of
+  a duplicate and it is still acknowledged, but the UI renders duplicates until
+  a separate dedupe model is added. The client does not read the history yet.
+
 ## [v0.8.0] - 2026-10-17
 
 ### Changed

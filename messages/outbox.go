@@ -26,6 +26,12 @@ type sender interface {
 	SendImage(data []byte, title string, to types.GhostID)
 }
 
+// todo: a failed send currently becomes a chat.Service.NotifyAlert while the
+// history already records Failed. Publish status changes over SSE so the UI
+// can mark the message with "!" and offer a retry action instead of showing a
+// blocking alert. A retry needs a send path for an already stored outgoing
+// message so it reuses the same message ID.
+
 // Outbox handles outgoing messages: the actual network send happens inside
 // the returned effects, so producers never block on delivery. It implements
 // core.Model.

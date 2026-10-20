@@ -1,0 +1,61 @@
+package messages
+
+import (
+	"errors"
+
+	"github.com/1buran/ghost-messenger/core"
+	"github.com/1buran/ghost-messenger/domain"
+	"github.com/1buran/ghost-messenger/protocol"
+	"github.com/1buran/ghost-messenger/types"
+)
+
+// acker sends message acknowledgments.
+type acker interface {
+	SendAck(msgID string, to types.GhostID) error
+}
+
+// AckModel acknowledges incoming message types that require an ACK. It is a
+// separate dispatcher consumer from Router, so ACK and storage are independent
+// effects.
+type AckModel struct {
+	ack acker
+}
+
+// NewAckModel returns an AckModel backed by ack.
+func NewAckModel(ack acker) (*AckModel, error) {
+	if ack == nil {
+		return nil, errors.New("acker is nil")
+	}
+	return &AckModel{ack: ack}, nil
+}
+
+// Update implements core.Model.
+func (m *AckModel) Update(msg core.Msg) core.Effect {
+	in, ok := msg.(*protocol.Incoming)
+	if !ok || in == nil || in.Message == nil {
+		return nil
+	}
+	gm := in.Message
+	if !needsAck(gm) {
+		return nil
+	}
+	return func() core.Msg {
+		_ = m.ack.SendAck(gm.GetId(), gm.SenderID())
+		return nil
+	}
+}
+
+// needsAck reports whether a message requires an acknowledgment.
+func needsAck(msg *protocol.GhostMessage) bool {
+	switch msg.GetType() {
+	case protocol.GhostMessage_TEXT,
+		protocol.GhostMessage_HTML,
+		protocol.GhostMessage_IMAGE:
+		return true
+	case protocol.GhostMessage_SUBSCRIBE,
+		protocol.GhostMessage_UNSUBSCRIBE:
+		return domain.IsRoomName(msg.GetText())
+	default:
+		return false
+	}
+}

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,19 +11,28 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/1buran/ghost-messenger/logging"
+	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
 
 type fakeChannel struct {
-	msg *protocol.GhostMessage
-	to  types.PeerID
-	err error
+	msg  *protocol.GhostMessage
+	data []byte
+	to   types.PeerID
+	err  error
 }
 
-func (f *fakeChannel) Send(_ context.Context, msg *protocol.GhostMessage, to types.PeerID) error {
-	f.msg, f.to = msg, to
+func (f *fakeChannel) Send(_ context.Context, data []byte, to types.PeerID) error {
+	f.data = data
+	f.msg = &protocol.GhostMessage{}
+	if err := proto.Unmarshal(data, f.msg); err != nil {
+		return err
+	}
+	f.to = to
 	return f.err
 }
 
@@ -59,18 +69,56 @@ func (f *fakeNotifier) NotifySendImage(msgID, bs64, title string, to types.Ghost
 
 func (f *fakeNotifier) NotifyAlert(text string) { f.alertText = text }
 
-func newTestService() (Service, *fakeChannel, *fakeRepo, *fakeNotifier) {
+type savedMessage struct {
+	peer      types.GhostID
+	direction messages.Direction
+	status    messages.Status
+	data      []byte
+	msg       *protocol.GhostMessage
+}
+
+type fakeStore struct {
+	records []savedMessage
+	err     error
+
+	statuses  map[string]messages.Status
+	statusErr error
+}
+
+func (f *fakeStore) SaveMessage(peer types.GhostID, id, data []byte, status messages.Status, direction messages.Direction) ([]byte, error) {
+	msg := &protocol.GhostMessage{}
+	if err := proto.Unmarshal(data, msg); err != nil {
+		return nil, err
+	}
+	f.records = append(f.records, savedMessage{peer: peer, direction: direction, status: status, data: data, msg: msg})
+	return []byte("suffix"), f.err
+}
+
+func (f *fakeStore) UpdateMessageStatus(id []byte, update func(current messages.Status) messages.Status) error {
+	if f.statusErr != nil {
+		return f.statusErr
+	}
+	if f.statuses == nil {
+		f.statuses = make(map[string]messages.Status)
+	}
+	key := string(id)
+	f.statuses[key] = update(f.statuses[key])
+	return nil
+}
+
+func newTestService() (Service, *fakeChannel, *fakeRepo, *fakeNotifier, *fakeStore) {
 	channel := &fakeChannel{}
 	repo := &fakeRepo{peer: "peer-1", alias: "Alice"}
 	notify := &fakeNotifier{}
-	svc := NewService("me", "Me", channel, repo, time.Second, notify)
-	return svc, channel, repo, notify
+	rec := &fakeStore{}
+	svc := NewService("me", "Me", channel, repo, time.Second, notify, rec)
+	return svc, channel, repo, notify, rec
 }
 
 func TestServiceSendText(t *testing.T) {
 	t.Parallel()
 
-	svc, channel, _, notify := newTestService()
+	svc, channel, _, notify, rec := newTestService()
 
 	id, err := svc.SendText("<b>hi</b>\nline2", "ghost-1")
 	if err != nil {
@@ -95,12 +143,15 @@ func TestServiceSendText(t *testing.T) {
 	if notify.sendTo != "ghost-1" || notify.sendAlias != "Alice" {
 		t.Fatalf("❌ NotifySend(%q, %q), want (ghost-1, Alice)", notify.sendTo, notify.sendAlias)
 	}
+	if len(rec.records) != 1 || !bytes.Equal(rec.records[0].data, channel.data) {
+		t.Fatal("❌ stored and sent message payloads differ")
+	}
 }
 
 func TestServiceSendRawHTML(t *testing.T) {
 	t.Parallel()
 
-	svc, channel, _, notify := newTestService()
+	svc, channel, _, notify, _ := newTestService()
 
 	_, err := svc.SendRawHTML("<b>hi</b>\n<b>there</b>", "ghost-1")
 	if err != nil {
@@ -121,7 +172,7 @@ func TestServiceSendRawHTML(t *testing.T) {
 func TestServiceSendImage(t *testing.T) {
 	t.Parallel()
 
-	svc, channel, _, notify := newTestService()
+	svc, channel, _, notify, _ := newTestService()
 
 	svc.SendImage([]byte{1, 2, 3}, "pic", "ghost-1")
 
@@ -134,6 +185,81 @@ func TestServiceSendImage(t *testing.T) {
 	if notify.imageBs64 != "AQID" || notify.imageTitle != "pic" || notify.imageTo != "ghost-1" {
 		t.Fatalf("❌ NotifySendImage(%q, %q, %q), want (AQID, pic, ghost-1)",
 			notify.imageBs64, notify.imageTitle, notify.imageTo)
+	}
+}
+
+func TestServiceRecordsUserMessages(t *testing.T) {
+	t.Parallel()
+
+	svc, _, _, _, rec := newTestService()
+
+	if _, err := svc.SendText("hello", "ghost-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := svc.SendRawHTML("<b>hi</b>", "ghost-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	svc.SendImage([]byte{1, 2, 3}, "pic", "ghost-1")
+
+	if len(rec.records) != 3 {
+		t.Fatalf("❌ recorded %d messages, want 3", len(rec.records))
+	}
+
+	kinds := []protocol.GhostMessage_Type{
+		protocol.GhostMessage_TEXT,
+		protocol.GhostMessage_HTML,
+		protocol.GhostMessage_IMAGE,
+	}
+	for i, want := range kinds {
+		entry := rec.records[i]
+		if entry.peer != "ghost-1" || entry.direction != messages.Outgoing {
+			t.Fatalf("❌ record %d = %+v, want ghost-1 and Outgoing", i, entry)
+		}
+		if entry.status != messages.Pending {
+			t.Fatalf("❌ record %d status = %v, want Pending", i, entry.status)
+		}
+		if entry.msg.GetType() != want {
+			t.Fatalf("❌ record %d type = %v, want %v", i, entry.msg.GetType(), want)
+		}
+		if got := rec.statuses[entry.msg.GetId()]; got != messages.Sent {
+			t.Fatalf("❌ message %d status = %v, want Sent", i, got)
+		}
+	}
+}
+
+func TestServiceMarksFailedSend(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, _, rec := newTestService()
+	channel.err = errors.New("send refused for status test")
+
+	if _, err := svc.SendText("hello", "ghost-1"); err == nil {
+		t.Fatal("❌ SendText succeeded, want error")
+	}
+	if len(rec.records) != 1 || rec.records[0].status != messages.Pending {
+		t.Fatalf("❌ records = %+v, want one Pending record", rec.records)
+	}
+	if got := rec.statuses[rec.records[0].msg.GetId()]; got != messages.Failed {
+		t.Fatalf("❌ failed message status = %v, want Failed", got)
+	}
+}
+
+func TestServiceKeepsTerminalStatus(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []messages.Status{messages.Delivered, messages.Received} {
+		t.Run(status.String(), func(t *testing.T) {
+			t.Parallel()
+
+			svc, _, _, _, rec := newTestService()
+			rec.statuses = map[string]messages.Status{"id-1": status}
+
+			svc.setStatus("id-1", messages.Sent)
+
+			if got := rec.statuses["id-1"]; got != status {
+				t.Fatalf("❌ status = %v, want %v", got, status)
+			}
+		})
 	}
 }
 
@@ -194,11 +320,17 @@ func TestServiceControlMessages(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			svc, channel, _, _ := newTestService()
+			svc, channel, _, _, rec := newTestService()
 
 			_, err := tt.call(svc, channel)
 			if err != nil {
 				t.Fatal("❌", err)
+			}
+			if len(rec.records) != 0 {
+				t.Fatalf("❌ control message was recorded: %+v", rec.records)
+			}
+			if len(rec.statuses) != 0 {
+				t.Fatalf("❌ control message status was recorded: %+v", rec.statuses)
 			}
 			if channel.msg == nil || channel.msg.GetType() != tt.wantType {
 				t.Fatalf("❌ channel.msg type = %v, want %v", channel.msg.GetType(), tt.wantType)
@@ -237,7 +369,7 @@ func TestServiceSendFailureAlerts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			svc, channel, _, notify := newTestService()
+			svc, channel, _, notify, _ := newTestService()
 			channel.err = tt.err
 
 			_, err := svc.SendText("hello", "ghost-1")

@@ -162,14 +162,35 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	dis.Start(ctx)
 
 	alias := roster.Alias(id)
-	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute, bus)
+	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute, bus, store)
 
-	router, err := messages.NewRouter(roster, messenger, bus)
+	saveModel, err := messages.NewSaveModel(store)
+	if err != nil {
+		logger.Error("create save model failed", "error", err)
+		return
+	}
+	dispatch.RegisterConsumer(saveModel)
+
+	router, err := messages.NewRouter(roster, bus)
 	if err != nil {
 		logger.Error("create message router failed", "error", err)
 		return
 	}
 	dispatch.RegisterConsumer(router)
+
+	ackModel, err := messages.NewAckModel(messenger)
+	if err != nil {
+		logger.Error("create ack model failed", "error", err)
+		return
+	}
+	dispatch.RegisterConsumer(ackModel)
+
+	statusModel, err := messages.NewStatusModel(store)
+	if err != nil {
+		logger.Error("create status model failed", "error", err)
+		return
+	}
+	dispatch.RegisterConsumer(statusModel)
 
 	outbox, err := messages.NewOutbox(messenger)
 	if err != nil {

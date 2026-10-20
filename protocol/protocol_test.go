@@ -98,6 +98,33 @@ func TestWriteReadRoundTrip(t *testing.T) {
 	}
 }
 
+func TestReadIncomingReturnsPayload(t *testing.T) {
+	t.Parallel()
+
+	priv, id := newTestKey(t)
+	msg := NewTextMessage("ghost-1", GhostMessage_TEXT, "payload")
+
+	var buf bytes.Buffer
+	if _, err := Write(&buf, msg, priv); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	in, err := ReadIncoming(&buf, id, func(peer.ID, string) bool { return true })
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !proto.Equal(in.Message, msg) {
+		t.Fatalf("❌ ReadIncoming message = %v, want %v", in.Message, msg)
+	}
+	payload, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !bytes.Equal(in.Payload, payload) {
+		t.Fatal("❌ ReadIncoming payload differs from the marshaled message")
+	}
+}
+
 func TestReadRejectsSenderMismatch(t *testing.T) {
 	t.Parallel()
 

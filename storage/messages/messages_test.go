@@ -1,0 +1,449 @@
+package messages
+
+import (
+	"bytes"
+	"errors"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/dgraph-io/badger/v4"
+
+	msg "github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/types"
+)
+
+func newTestRepo(t *testing.T) *Repo {
+	t.Helper()
+
+	db, err := badger.Open(badger.DefaultOptions("").WithInMemory(true).WithLogger(nil))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	return New(db)
+}
+
+func TestSaveLoadFeedAndRawMessage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		history := newTestRepo(t)
+
+		saves := []struct {
+			peer types.GhostID
+			id   []byte
+			data []byte
+		}{
+			{peer: "peer-a", id: []byte("id-1"), data: []byte("one")},
+			{peer: "peer-a", id: []byte("id-2"), data: []byte("two")},
+			{peer: "peer-b", id: []byte("id-3"), data: []byte("three")},
+		}
+		for _, s := range saves {
+			if _, err := history.Save(s.peer, s.id, s.data, msg.Pending, msg.Outgoing); err != nil {
+				t.Fatal("❌", err)
+			}
+			time.Sleep(time.Millisecond)
+		}
+
+		loaded, err := history.Load("peer-a", nil, 10)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(loaded) != 2 {
+			t.Fatalf("❌ Load(peer-a) returned %d messages, want 2", len(loaded))
+		}
+		if !bytes.Equal(loaded[0].Data, []byte("one")) || !bytes.Equal(loaded[1].Data, []byte("two")) {
+			t.Fatalf("❌ Load(peer-a) = %q, want [one two]", loaded)
+		}
+		if len(loaded[0].Cursor) == 0 {
+			t.Fatal("❌ Load(peer-a) returned an empty cursor")
+		}
+
+		older, err := history.Load("peer-a", loaded[1].Cursor, 10)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(older) != 1 || !bytes.Equal(older[0].Data, []byte("one")) {
+			t.Fatalf("❌ Load(peer-a, before second) = %q, want [one]", older)
+		}
+
+		none, err := history.Load("peer-a", loaded[0].Cursor, 10)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(none) != 0 {
+			t.Fatalf("❌ Load(peer-a, before first) = %q, want empty", none)
+		}
+
+		other, err := history.Load("peer-b", nil, 10)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(other) != 1 || !bytes.Equal(other[0].Data, []byte("three")) {
+			t.Fatalf("❌ Load(peer-b) = %q, want [three]", other)
+		}
+
+		feed, err := history.Feed(nil, 10)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(feed) != 3 {
+			t.Fatalf("❌ Feed() returned %d messages, want 3", len(feed))
+		}
+		if !bytes.Equal(feed[0].Data, []byte("one")) ||
+			!bytes.Equal(feed[1].Data, []byte("two")) ||
+			!bytes.Equal(feed[2].Data, []byte("three")) {
+			t.Fatalf("❌ Feed() = %q, want [one two three]", feed)
+		}
+
+		feedOlder, err := history.Feed(feed[1].Cursor, 10)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(feedOlder) != 1 || !bytes.Equal(feedOlder[0].Data, []byte("one")) {
+			t.Fatalf("❌ Feed(before second) = %q, want [one]", feedOlder)
+		}
+
+		body, err := history.RawMessage([]byte("id-2"))
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if !bytes.Equal(body, []byte("two")) {
+			t.Fatalf("❌ RawMessage(id-2) = %q, want two", body)
+		}
+
+		if _, err := history.RawMessage([]byte("missing")); !errors.Is(err, badger.ErrKeyNotFound) {
+			t.Fatalf("❌ RawMessage(missing) error = %v, want ErrKeyNotFound", err)
+		}
+	})
+}
+
+func TestLoadPagination(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		history := newTestRepo(t)
+
+		ids := [][]byte{[]byte("id-1"), []byte("id-2"), []byte("id-3"), []byte("id-4"), []byte("id-5")}
+		bodies := [][]byte{[]byte("one"), []byte("two"), []byte("three"), []byte("four"), []byte("five")}
+		for i := range ids {
+			if _, err := history.Save("peer-a", ids[i], bodies[i], msg.Pending, msg.Outgoing); err != nil {
+				t.Fatal("❌", err)
+			}
+			time.Sleep(time.Millisecond)
+		}
+
+		page, err := history.Load("peer-a", nil, 2)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(page) != 2 || !bytes.Equal(page[0].Data, []byte("four")) || !bytes.Equal(page[1].Data, []byte("five")) {
+			t.Fatalf("❌ first page = %q, want [four five]", page)
+		}
+
+		page, err = history.Load("peer-a", page[0].Cursor, 2)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(page) != 2 || !bytes.Equal(page[0].Data, []byte("two")) || !bytes.Equal(page[1].Data, []byte("three")) {
+			t.Fatalf("❌ second page = %q, want [two three]", page)
+		}
+
+		page, err = history.Load("peer-a", page[0].Cursor, 2)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(page) != 1 || !bytes.Equal(page[0].Data, []byte("one")) {
+			t.Fatalf("❌ third page = %q, want [one]", page)
+		}
+
+		page, err = history.Load("peer-a", page[0].Cursor, 2)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(page) != 0 {
+			t.Fatalf("❌ fourth page = %q, want empty", page)
+		}
+	})
+}
+
+func TestSaveRejectsDuplicateID(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+
+	if _, err := history.Save("peer-a", []byte("id-1"), []byte("one"), msg.Pending, msg.Outgoing); err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := history.Save("peer-a", []byte("id-1"), []byte("again"), msg.Pending, msg.Outgoing); !errors.Is(err, msg.ErrDuplicate) {
+		t.Fatalf("❌ second save error = %v, want ErrDuplicate", err)
+	}
+
+	items, err := history.Load("peer-a", nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(items) != 1 || !bytes.Equal(items[0].Data, []byte("one")) {
+		t.Fatalf("❌ Load(peer-a) = %q, want one stored copy of [one]", items)
+	}
+}
+
+func TestSaveRejectsEmptyInput(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+
+	if _, err := history.Save("", []byte("id-1"), []byte("one"), msg.Pending, msg.Outgoing); err == nil {
+		t.Fatal("❌ Save with an empty peer succeeded, want an error")
+	}
+	if _, err := history.Save("peer-a", nil, []byte("one"), msg.Pending, msg.Outgoing); err == nil {
+		t.Fatal("❌ Save with an empty ID succeeded, want an error")
+	}
+}
+
+func TestSaveRejectsUnknownStatus(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+
+	if _, err := history.Save("peer-a", []byte("id-1"), []byte("one"), msg.Unknown, msg.Outgoing); err == nil {
+		t.Fatal("❌ Save with an unknown status succeeded, want an error")
+	}
+}
+
+func TestSaveLoadMeta(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+
+	if _, err := history.Save("peer-a", []byte("id-1"), []byte("one"), msg.Pending, msg.Outgoing); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	items, err := history.Load("peer-a", nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("❌ Load returned %d items, want 1", len(items))
+	}
+	if items[0].Peer != "peer-a" || items[0].Direction != msg.Outgoing || items[0].Status != msg.Pending {
+		t.Fatalf("❌ Load meta = %+v, want peer-a, Outgoing and Pending", items[0])
+	}
+
+	feed, err := history.Feed(nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(feed) != 1 {
+		t.Fatalf("❌ Feed returned %d items, want 1", len(feed))
+	}
+	if feed[0].Peer != "peer-a" || feed[0].Direction != msg.Outgoing || feed[0].Status != msg.Pending {
+		t.Fatalf("❌ Feed meta = %+v, want peer-a, Outgoing and Pending", feed[0])
+	}
+}
+
+func TestMetaRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	id := []byte("id-1")
+	nano := appendNano(nil, 1)
+
+	value, err := appendMeta(nil, msg.Sent, msg.Outgoing, "peer-a", nano)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(value) != 2+len("peer-a")+nanoWidth {
+		t.Fatalf("❌ meta length = %d, want %d", len(value), 2+len("peer-a")+nanoWidth)
+	}
+	if value[0] != byte(msg.Sent) || value[1] != byte(msg.Outgoing) {
+		t.Fatalf("❌ meta header = %v, want [Sent][Outgoing]", value[:2])
+	}
+	if !bytes.Equal(value[2:2+len("peer-a")], []byte("peer-a")) || !bytes.Equal(value[2+len("peer-a"):], nano) {
+		t.Fatalf("❌ meta body = %v, want peer-a and nano", value[2:])
+	}
+
+	m, err := parseMeta(value, id)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if m.status != msg.Sent || m.direction != msg.Outgoing || m.peer != "peer-a" || !bytes.Equal(m.nano, nano) {
+		t.Fatalf("❌ parsed meta = %+v, want Sent, Outgoing, peer-a and nano", m)
+	}
+}
+
+func TestParseMetaRejectsInvalidValues(t *testing.T) {
+	t.Parallel()
+
+	id := []byte("id-1")
+	nano := appendNano(nil, 1)
+	valid := func(status, direction byte, peer string) []byte {
+		value := []byte{status, direction}
+		value = append(value, peer...)
+		return append(value, nano...)
+	}
+
+	tests := []struct {
+		name  string
+		value []byte
+	}{
+		{name: "short", value: []byte{byte(msg.Pending), byte(msg.Outgoing)}},
+		{name: "unknown status", value: valid(0, byte(msg.Outgoing), "peer")},
+		{name: "unknown direction", value: valid(byte(msg.Pending), 2, "peer")},
+		{name: "incoming not received", value: valid(byte(msg.Pending), byte(msg.Incoming), "peer")},
+		{name: "outgoing received", value: valid(byte(msg.Received), byte(msg.Outgoing), "peer")},
+		{name: "empty peer", value: valid(byte(msg.Pending), byte(msg.Outgoing), "")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := parseMeta(tt.value, id); err == nil {
+				t.Fatalf("❌ parseMeta(%v) succeeded, want an error", tt.value)
+			}
+		})
+	}
+}
+
+func TestUpdateStatus(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+
+	if _, err := history.Save("peer-a", []byte("id-1"), []byte("one"), msg.Pending, msg.Outgoing); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	var current msg.Status
+	err := history.UpdateStatus([]byte("id-1"), func(status msg.Status) msg.Status {
+		current = status
+		return msg.Sent
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if current != msg.Pending {
+		t.Fatalf("❌ current status = %v, want Pending", current)
+	}
+
+	items, err := history.Load("peer-a", nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("❌ Load returned %d items, want 1", len(items))
+	}
+	if items[0].Status != msg.Sent {
+		t.Fatalf("❌ updated status = %v, want Sent", items[0].Status)
+	}
+	if items[0].Peer != "peer-a" || items[0].Direction != msg.Outgoing {
+		t.Fatalf("❌ meta changed on status update: %+v", items[0])
+	}
+}
+
+func TestUpdateStatusNotFound(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+
+	err := history.UpdateStatus([]byte("missing"), func(msg.Status) msg.Status {
+		return msg.Sent
+	})
+	if !errors.Is(err, msg.ErrNotFound) {
+		t.Fatalf("❌ UpdateStatus(missing) error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestLoadSkipsLegacyWithoutMeta(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+
+	_, err := history.Save("peer-a", []byte("id-1"), []byte("one"), msg.Pending, msg.Outgoing)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := history.db.Update(func(txn *badger.Txn) error {
+		return txn.Delete(metaKey([]byte("id-1")))
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	items, err := history.Load("peer-a", nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(items) != 0 {
+		t.Fatalf("❌ legacy record without meta was returned: %+v", items)
+	}
+}
+
+func TestLoadSkipsDanglingIndex(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+
+	if _, err := history.Save("peer-a", []byte("id-1"), []byte("one"), msg.Pending, msg.Outgoing); err != nil {
+		t.Fatal("❌", err)
+	}
+	suffix, err := history.Save("peer-a", []byte("id-2"), []byte("two"), msg.Pending, msg.Outgoing)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	if err := history.db.Update(func(txn *badger.Txn) error {
+		return txn.Delete(bodyKey(suffix))
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	items, err := history.Load("peer-a", nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(items) != 1 || !bytes.Equal(items[0].Data, []byte("one")) {
+		t.Fatalf("❌ Load(peer-a) = %q, want [one]", items)
+	}
+}
+
+func TestAppendNanoUsesFixedWidth(t *testing.T) {
+	t.Parallel()
+
+	if got := appendNano(nil, 100); !bytes.Equal(got, []byte("0000000000000000100")) {
+		t.Fatalf("❌ appendNano(100) = %q, want a 19-digit zero-padded value", got)
+	}
+	if got := appendNano(nil, 0); !bytes.Equal(got, []byte("0000000000000000000")) {
+		t.Fatalf("❌ appendNano(0) = %q, want 19 zeros", got)
+	}
+}
+
+func TestSaveDeduplicatesConcurrentWriters(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+
+	var wg sync.WaitGroup
+	results := make(chan error, 2)
+	for range 2 {
+		wg.Go(func() {
+			_, err := history.Save("peer-a", []byte("id-1"), []byte("one"), msg.Pending, msg.Outgoing)
+			results <- err
+		})
+	}
+	wg.Wait()
+	close(results)
+
+	var stored, duplicates int
+	for err := range results {
+		switch {
+		case err == nil:
+			stored++
+		case errors.Is(err, msg.ErrDuplicate):
+			duplicates++
+		default:
+			t.Fatalf("❌ concurrent save error = %v, want nil or ErrDuplicate", err)
+		}
+	}
+	if stored != 1 || duplicates != 1 {
+		t.Fatalf("❌ stored=%d duplicates=%d, want one of each", stored, duplicates)
+	}
+}

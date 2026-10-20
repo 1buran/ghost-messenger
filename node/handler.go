@@ -12,9 +12,9 @@ import (
 )
 
 // GhostMessageStreamHandler reads a message from the stream, validates the
-// transport envelope, and forwards the protocol message to the dispatcher.
-// Errors are logged through the logging package; message-type specific
-// handling lives in the messages router.
+// transport envelope, and forwards the incoming message with its payload to the
+// dispatcher. Errors are logged through the logging package; message-type
+// specific handling lives in the messages router.
 func GhostMessageStreamHandler(
 	roster *contacts.Service,
 	dispatch *core.Dispatcher,
@@ -22,7 +22,7 @@ func GhostMessageStreamHandler(
 	return func(s network.Stream) {
 		defer func() { _ = s.Close() }()
 
-		msg, err := protocol.Read(
+		in, err := protocol.ReadIncoming(
 			protocol.IdleReader(s), s.Conn().RemotePeer(), roster.PeerAddressMatch)
 		if err != nil {
 			if errors.Is(err, protocol.ErrVerificationFailed) ||
@@ -34,11 +34,11 @@ func GhostMessageStreamHandler(
 			return
 		}
 
-		if !domain.IsUUID(msg.GetId()) {
+		if !domain.IsUUID(in.Message.GetId()) {
 			logger.Fail("malformed packet", "peer", s.Conn().RemotePeer())
 			return
 		}
 
-		dispatch.Send(msg)
+		dispatch.Send(in)
 	}
 }
