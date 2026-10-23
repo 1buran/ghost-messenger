@@ -3,7 +3,7 @@ import htmx from "htmx.org";
 import "htmx-ext-sse";
 import "htmx-ext-response-targets";
 import Alpine from "alpinejs";
-import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, ChevronUp, Check, Bot, CodeXml, Menu, Power } from "lucide";
+import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, ChevronDown, ChevronUp, Check, Bot, CodeXml, Menu, Power, ArrowUpRight, X } from "lucide";
 
 const icons = {
   Paperclip,
@@ -15,10 +15,13 @@ const icons = {
   Terminal,
   Settings,
   ChevronLeft,
+  ChevronDown,
   ChevronUp,
   Check,
   Bot,
   Power,
+  ArrowUpRight,
+  X,
 };
 
 window.htmx = htmx;
@@ -89,6 +92,11 @@ document.addEventListener("alpine:init", () => {
     msgText: "",
     showCommands: false,
 
+    // IRC Mode quick reply: the next message is aimed at this peer without
+    // leaving the global feed.
+    quickReplyOpen: false,
+    targetPeers: [],
+
     // The number of messages that arrived while the user was not at the
     // bottom. The position and the first unread element live in `chatScroll`:
     // the badge needs the count, the jump needs the element, and neither has
@@ -101,6 +109,12 @@ document.addEventListener("alpine:init", () => {
 
     get unreadTotal() {
       return Object.values(this.unreadPeers).reduce((total, count) => total + count, 0);
+    },
+
+    // IRC Mode without a Quick Reply target is read-only: the composer is
+    // hidden and the feed is just watched, not written to.
+    get readOnly() {
+      return !this.direct && !this.peer.id;
     },
 
     get currentAction() {
@@ -299,11 +313,11 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
-    /** Opens the global feed while keeping the selected peer for replies. */
+    /** Opens IRC Mode in its read-only state. */
     openFeed() {
-      this.direct = false;
       this.pendingPeer = "";
       this.section = "chat";
+      this.clearTarget();
       this.clearAllUnread();
       this.loadHistory("");
     },
@@ -475,27 +489,108 @@ document.addEventListener("alpine:init", () => {
       return Boolean(peer && peer !== this.peer.id);
     },
 
-    selectPeer(id, name) {
+    /** Reads the peer row from the roster so both modes share one copy. */
+    peerData(id, name) {
       const peerEl = document.getElementById("peer-" + id);
-      if (!peerEl) return;
+      if (!peerEl) return null;
 
-      this.direct = true;
-
-      // Collect data from DOM
-      const isOnline = peerEl.classList.contains("online");
-      const isBot = peerEl.classList.contains("is-bot");
-      const b64Spec = peerEl.dataset.spec || "";
-
-      // Update model
-      this.peer = {
+      return {
         id: id,
         name: name || id.substring(0, 8),
-        isOnline: isOnline,
-        isBot: isBot,
-        spec: this.b64ToUtf8(b64Spec),
+        isOnline: peerEl.classList.contains("online"),
+        isBot: peerEl.classList.contains("is-bot"),
+        spec: this.b64ToUtf8(peerEl.dataset.spec || ""),
       };
+    },
 
-      // Sync with HTMX input
+    /** Chooses the Quick Reply recipient in IRC Mode. */
+    selectTarget(id, name) {
+      const peer = this.peerData(id, name);
+      if (!peer) return;
+
+      this.direct = false;
+      this.peer = peer;
+      this.quickReplyOpen = false;
+      this.showCommands = false;
+
+      const targetInput = document.getElementById("targetID");
+      if (targetInput) targetInput.value = id;
+
+      if (this.section != "chat") this.section = "chat";
+    },
+
+    /** Leaves Quick Reply and returns IRC Mode to its read-only state. */
+    clearTarget() {
+      this.direct = false;
+      this.peer = {
+        id: "",
+        name: "ghost-xxx",
+        isOnline: false,
+        isBot: false,
+        spec: "",
+      };
+      this.quickReplyOpen = false;
+      this.showCommands = false;
+      this.msgText = "";
+
+      const targetInput = document.getElementById("targetID");
+      if (targetInput) targetInput.value = "";
+
+      const textarea = this.$refs.textarea;
+      if (textarea) {
+        textarea.value = "";
+        textarea.style.height = "44px";
+      }
+    },
+
+    /** Opens the DM of the current Quick Reply target. */
+    openDirect() {
+      if (!this.peer.id) return;
+      this.selectPeer(this.peer.id, this.peer.name);
+    },
+
+    /** Shows the roster peers in the Quick Reply menu. */
+    toggleQuickReply() {
+      if (this.quickReplyOpen) {
+        this.quickReplyOpen = false;
+        return;
+      }
+
+      this.showCommands = false;
+      this.targetPeers = Array.from(document.querySelectorAll("#peer-list .peer-id-box")).map((el) => ({
+        id: el.dataset.peer || el.id.replace(/^peer-/, ""),
+        name: el.querySelector(".peer-alias")?.textContent?.trim() || el.id.slice(5),
+      }));
+      this.quickReplyOpen = true;
+    },
+
+    /** Reads the target from the clicked menu row, away from the x-for scope. */
+    selectTargetFromMenu(event) {
+      const el = event.currentTarget;
+      this.selectTarget(el.dataset.peer, el.dataset.name || "");
+    },
+
+    /** A name click enters DM inside a direct chat, but only picks a target in IRC Mode. */
+    pickMessagePeer(event) {
+      const el = event.target.closest(".name");
+      if (!el) return;
+
+      if (this.direct) {
+        this.selectPeer(el.dataset.peer, el.dataset.name);
+        return;
+      }
+      this.selectTarget(el.dataset.peer, el.dataset.name);
+    },
+
+    selectPeer(id, name) {
+      const peer = this.peerData(id, name);
+      if (!peer) return;
+
+      this.direct = true;
+      this.peer = peer;
+      this.quickReplyOpen = false;
+      this.showCommands = false;
+
       const targetInput = document.getElementById("targetID");
       if (targetInput) targetInput.value = id;
 
@@ -526,7 +621,10 @@ document.addEventListener("alpine:init", () => {
         return;
       }
       this.section = section || "logs";
-      if (this.section === "chat") this.loadHistory("");
+      if (this.section === "chat") {
+        this.clearTarget();
+        this.loadHistory("");
+      }
     },
 
     /**

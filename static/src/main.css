@@ -365,6 +365,11 @@
   padding-right: 4px;
 }
 
+.irc-mode {
+  color: var(--color-rose-400);
+  text-shadow: 0 0 6px currentColor;
+}
+
 /* The unread counter floats over the message list and uses the same neon as an
    acknowledged message. */
 .chat-unread {
@@ -391,7 +396,8 @@
 #chat-messages,
 #peer-list,
 #msgText,
-#section-logs {
+#section-logs,
+#quick-reply-list {
   /* Firefox */
   scrollbar-width: thin;
   scrollbar-color: #bc13fe rgba(13, 2, 33, 0.3);

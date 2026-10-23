@@ -154,6 +154,27 @@ icon. It pins the core it was built against in `ghost.version` and takes
 itself is the standalone command
 [fdroidrepo](https://github.com/1buran/fdroidrepo).
 
+## Chat modes
+
+The client has two chat modes. They share one message screen and one composer;
+the mode decides where the stream comes from and what the composer sends to.
+
+- **IRC Mode** (`#chat`) — one global, IRC-like stream of every incoming and
+  outgoing message. It starts **read-only**: there is no composer until a
+  message name is clicked. That opens **Quick Reply**, which aims the next
+  message at that peer without opening a DM. The `To:` chip can change the
+  peer, open the DM, or be closed with `×` to return to read-only. The chip
+  holds one recipient today; the same control can grow into multi-recipient
+  send later.
+- **DM (Direct Messaging)** (`#chat/<peer>`) — one conversation with one peer:
+  the stored history of that peer and only its live message frames. The header
+  names the peer; the `To:` chip is hidden because the recipient is fixed.
+
+These are the shared terms for the code and issues: `IRC Mode` is not a room or
+a group, `DM` is a direct conversation, `read-only` is IRC Mode without a
+composer, and `Quick Reply` is the IRC Mode target chip, not a separate
+conversation.
+
 ## The host contract
 
 The client is a web page, so the few things it cannot do by itself are the host's
@@ -172,33 +193,28 @@ job. The contract is this short:
   the parsed host and the node's port on every navigation; the core's part is the
   message sanitizer, which keeps frames, forms and non-standard schemes out of
   the page.
-- **The screen is in the URL fragment** — `#roster`, `#logs`, `#settings` or
-  `#chat/<peer>`. The client owns it: it mirrors the section and the peer a reply
-  is aimed at there and restores them on load, so the host may remember the
-  fragment and load the page with it to put the user back where they were. The
-  peer is a reply target, not a conversation — the messages screen is one SSE-fed
-  stream and keeps no per-peer history yet.
+- **The screen is in the URL fragment** — `#roster`, `#logs`, `#settings`, or
+  `#chat` for IRC Mode and `#chat/<peer>` for DM. The client owns it: it mirrors
+  the mode and the peer there and restores them on load, so the host may remember
+  the fragment and load the page with it to put the user back where they were.
 
 ## Chat scrolling
 
 The chat follows new messages only while the user is already at the bottom. A
 user who has scrolled up keeps the position; incoming messages are counted by
 the `message-square` button, which jumps to the first unread one when tapped.
-Messages that arrive while another screen is open are counted too. The counter
-belongs to the single message stream, not to a peer, because there is no
-per-peer history yet.
+Messages that arrive while another screen is open are counted too. IRC Mode also
+shows a per-peer unread badge in the roster and a total on the chat tab. A DM
+opens only the history and live frames of its peer.
 
 ## TODO
 
 Known gaps as they are found. The Android app keeps its own list in
 [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android).
 
-- **There is no per-peer conversation.** The messages screen is a single stream of
-  `In`/`Out` frames that every peer writes into, and the peer the fragment carries
-  is only where a reply is aimed: nothing fetches the history of a peer, and a
-  reload leaves the stream empty but for what arrives next. A direct-message
-  screen — the history from the store, filtered by peer — is what a link to a
-  chat, a tap on a notification and the peer in the fragment are all waiting for.
+- **Quick Reply has one recipient.** The `To:` chip targets one peer;
+  multi-recipient send and groups are not implemented. Delivery status and
+  unread counts are still tracked per DM peer.
 - **The SSE stream does not replay what a client missed.** `/events` frames carry
   no `id:` and the handler keeps no history, so a client that reconnects after a
   gap silently loses the frames in between, and the UI log tab starts empty on

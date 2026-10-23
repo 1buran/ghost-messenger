@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- IRC Mode starts read-only: the composer is hidden until a message name is
+  clicked. That opens Quick Reply, where a `To:` chip shows the target, opens
+  the peer picker, has a DM shortcut, and can be closed with `×` to return to
+  read-only.
+
+### Changed
+
+- IRC Mode now names itself in the header instead of showing the last selected
+  peer as if it were the open conversation.
+
 ## [v0.11.0] - 2026-10-23
 
 ### Added
