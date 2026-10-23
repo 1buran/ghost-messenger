@@ -1,9 +1,9 @@
-<div class="msg-chat is-in">
+<div class="msg-chat is-in flex-wrap">
   <span class="ts">{{.Time}}</span>
   <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">[{{.Alias}}]</span>
-  <div class="txt">
-    <div class="mt-2 rounded-lg border border-white/5 overflow-hidden bg-black/20 max-w-[280px]">
-      <img src="data:image/jpeg;base64,{{.Bs64}}" class="w-full h-auto block" />
+  <div class="txt basis-full">
+    <div class="msg-image-box mt-2 mx-auto w-fit max-w-full rounded-lg border border-white/5 overflow-hidden bg-black/20">
+      <img src="data:image/jpeg;base64,{{.Bs64}}" class="msg-image max-w-full h-auto block cursor-zoom-in" alt="{{.Caption}}" />
       {{.Caption}}
     </div>
   </div>

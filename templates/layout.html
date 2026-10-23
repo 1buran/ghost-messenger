@@ -109,6 +109,21 @@
         ></div>
       </div>
     </main>
+
+    <!-- Full-screen image viewer: a native <dialog> lives in the top layer, so
+         the browser handles Esc and the focus trap and the same page works in
+         the Android WebView. The picture keeps its intrinsic size when it fits
+         and is only scaled down, never up; tap anywhere to close. -->
+    <dialog
+      id="image-viewer"
+      x-ref="imageViewer"
+      @click="closeImage()"
+      class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none cursor-zoom-out bg-black/95 p-0"
+    >
+      <div class="pointer-events-none flex h-full w-full items-center justify-center">
+        <img x-ref="imageFull" alt="" class="max-h-full max-w-full object-contain" />
+      </div>
+    </dialog>
   </body>
 </html>
 {{end}}

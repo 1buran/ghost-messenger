@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Full-screen image viewer: tapping a chat image opens it over the whole
+  screen; tapping it again, pressing Esc or Back (including the Android Back
+  gesture) closes the viewer without leaving the chat.
+
+### Changed
+
+- Image messages are sized from their intrinsic width: a picture that fits the
+  chat keeps its original size, one comparable to the chat takes 75% of its
+  width, and one several times wider fills it, with the sender line above the
+  picture and the picture centered in the chat width.
+
 ## [v0.12.0] - 2026-10-23
 
 ### Added

@@ -53,6 +53,27 @@ function chatElement() {
   return (chatScroll.el ??= document.getElementById("chat-messages"));
 }
 
+// How a chat image is sized against the width of the chat: one that fits is
+// shown at its intrinsic size, one that is only comparable to the chat takes
+// 75% of it, and one that is several times wider fills it. `w-fit` on the box
+// already covers the first and the last case; the middle one is what the CSS
+// cannot choose, so it is set here.
+const IMAGE_FULL_WIDTH_RATIO = 3;
+const IMAGE_COMPARABLE_WIDTH = 0.75;
+
+/** Sizes a chat image from its intrinsic width and the width of its column. */
+function fitChatImage(img) {
+  const box = img.closest(".msg-image-box");
+  const available = box?.parentElement?.clientWidth || 0;
+  if (!available || !img.naturalWidth) return;
+
+  const ratio = img.naturalWidth / available;
+  box.style.width =
+    ratio > 1 && ratio < IMAGE_FULL_WIDTH_RATIO
+      ? `${Math.round(available * IMAGE_COMPARABLE_WIDTH)}px`
+      : "";
+}
+
 document.addEventListener("alpine:init", () => {
   Alpine.data("ghost", () => ({
     section: "logs", // start screen
@@ -582,6 +603,28 @@ document.addEventListener("alpine:init", () => {
       this.selectTarget(el.dataset.peer, el.dataset.name);
     },
 
+    /**
+     * Shows a chat image over the whole screen. The viewer is a native
+     * `<dialog>`: it lives in the top layer, the browser handles Esc and the
+     * focus trap, and the Android WebView gets the same modal without a
+     * library. The extra history entry makes Back — the browser's and the
+     * Android gesture, which calls WebView.goBack() — close the viewer instead
+     * of leaving the chat.
+     */
+    openImage(event) {
+      const img = event.target.closest(".msg-image");
+      if (!img) return;
+
+      this.$refs.imageFull.src = img.src;
+      this.$refs.imageFull.alt = img.alt;
+      this.$refs.imageViewer.showModal();
+      history.pushState({ ghostViewer: true }, "");
+    },
+
+    closeImage() {
+      this.$refs.imageViewer.close();
+    },
+
     selectPeer(id, name) {
       const peer = this.peerData(id, name);
       if (!peer) return;
@@ -722,6 +765,18 @@ document.addEventListener("alpine:init", () => {
       this.skipWelcome = Boolean(route.read().peer);
       route.follow((r) => this.applyRoute(r));
 
+      // The viewer entry is pushed when an image opens. Every way of closing
+      // ends in `close`; only a close that still sits on the viewer entry has
+      // to pop it, because Back has already popped it by the time it closes.
+      const viewer = this.$refs.imageViewer;
+      viewer.addEventListener("close", () => {
+        this.$refs.imageFull.removeAttribute("src");
+        if (history.state?.ghostViewer) history.back();
+      });
+      window.addEventListener("popstate", () => {
+        if (viewer.open) viewer.close();
+      });
+
       // The screen, its direct mode and the open peer are part of the fragment.
       this.$watch("screen", () => route.go(this.section, this.direct ? this.peer.id : ""));
 
@@ -733,6 +788,14 @@ document.addEventListener("alpine:init", () => {
       // one measurement per frame, and keep the position in plain state so a
       // scroll does not schedule Alpine updates on its own.
       const chat = chatElement();
+
+      // The width a picture is measured against changes with rotation, the
+      // scrollbar and the switch from a hidden section to a visible one: refit
+      // every image when the chat itself is resized. `load` handles the rest.
+      const fitImages = () => chat?.querySelectorAll(".msg-image").forEach(fitChatImage);
+      fitImages();
+      if (chat && window.ResizeObserver) new ResizeObserver(fitImages).observe(chat);
+
       let scrollFrame = 0;
       chat?.addEventListener(
         "scroll",
@@ -805,6 +868,19 @@ Alpine.start();
 // stream handlers below can reuse the data object instead of looking it up on
 // every frame.
 const ghost = Alpine.$data?.(document.body);
+
+// Chat images arrive with the history page and with SSE frames, and `load`
+// does not bubble: capture it so an image is sized as soon as its intrinsic
+// width is known.
+document.addEventListener(
+  "load",
+  (e) => {
+    if (e.target instanceof HTMLImageElement && e.target.classList.contains("msg-image")) {
+      fitChatImage(e.target);
+    }
+  },
+  true,
+);
 
 document.addEventListener("DOMContentLoaded", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
