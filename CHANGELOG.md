@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.10.0] - 2026-10-23
+
 ### Added
 
 - Direct chat mode: `#chat/<peer>` loads only that peer's stored history and
