@@ -7,7 +7,7 @@
     @click="const el = $event.target.closest('.name'); if(el) selectPeer(el.dataset.peer, el.dataset.name);"
     class="flex-grow overflow-y-auto text-[0.7rem] scroll-smooth leading-relaxed"
   >
-    <div id="chat-history" hx-get="/history" hx-trigger="load" hx-swap="innerHTML">
+    <div id="chat-history">
       <!-- Initial boot sequence indicator -->
       <div class="text-[0.5rem] opacity-20 italic tracking-[0.4em] mb-6 border-b border-purple-900/20 pb-2">--- SECURE_SESSION_ESTABLISHED ---</div>
     </div>

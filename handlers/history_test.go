@@ -19,12 +19,22 @@ type fakeHistoryStore struct {
 	items  []messages.Message
 	err    error
 	before []byte
+	peer   types.GhostID
 	limit  int
+	loaded bool
 }
 
 func (s *fakeHistoryStore) FeedMessages(before []byte, limit int) ([]messages.Message, error) {
 	s.before = before
 	s.limit = limit
+	return s.items, s.err
+}
+
+func (s *fakeHistoryStore) LoadMessages(peer types.GhostID, before []byte, limit int) ([]messages.Message, error) {
+	s.peer = peer
+	s.before = before
+	s.limit = limit
+	s.loaded = true
 	return s.items, s.err
 }
 
@@ -133,6 +143,58 @@ func TestHistoryUsesBeforeCursor(t *testing.T) {
 
 	if string(store.before) != "cursor-z" {
 		t.Fatalf("❌ before = %q, want cursor-z", store.before)
+	}
+}
+
+func TestHistoryLoadsPeer(t *testing.T) {
+	t.Parallel()
+
+	body, err := proto.Marshal(protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "direct"))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &fakeHistoryStore{items: []messages.Message{{
+		Peer: "peer-1", Direction: messages.Incoming, Timestamp: time.Now().UnixNano(), Data: body,
+	}}}
+
+	rr := httptest.NewRecorder()
+	History(store, fakeAliasSource{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
+
+	if !store.loaded {
+		t.Fatal("❌ LoadMessages was not called")
+	}
+	if store.peer != "peer-1" {
+		t.Fatalf("❌ peer = %q, want peer-1", store.peer)
+	}
+	if !strings.Contains(rr.Body.String(), "direct") {
+		t.Fatalf("❌ history body does not contain the direct message:\n%s", rr.Body.String())
+	}
+}
+
+func TestHistoryPeerPaginationKeepsPeer(t *testing.T) {
+	t.Parallel()
+
+	items := make([]messages.Message, 0, historyLimit+1)
+	for i := range historyLimit + 1 {
+		data, err := proto.Marshal(protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello"))
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		items = append(items, messages.Message{
+			Cursor:    []byte("cursor-" + string(rune('a'+i))),
+			Peer:      "peer-1",
+			Direction: messages.Incoming,
+			Timestamp: time.Now().UnixNano(),
+			Data:      data,
+		})
+	}
+
+	store := &fakeHistoryStore{items: items}
+	rr := httptest.NewRecorder()
+	History(store, fakeAliasSource{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
+
+	if !strings.Contains(rr.Body.String(), `hx-get="/history?before=cursor-b&amp;peer=peer-1"`) {
+		t.Fatalf("❌ peer pagination URL is wrong:\n%s", rr.Body.String())
 	}
 }
 

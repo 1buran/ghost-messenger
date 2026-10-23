@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Direct chat mode: `#chat/<peer>` loads only that peer's stored history and
+  accepts only its live message frames, while service notices stay global;
+  `#chat` remains the global feed.
+- `GET /history` accepts a `peer` parameter and keeps it in the pagination
+  cursor URL.
+- Bot specification frames carry the peer that sent them, so a direct chat
+  only applies the selected bot's command menu.
+
+### Changed
+
+- History is requested by the client after the route and peer are resolved,
+  with an abortable request so switching peers cannot show a stale page.
+
+### Fixed
+
+- Outgoing image frames use the `Out` event instead of `In`, so sent images
+  follow the outgoing scroll behavior.
+
 ## [v0.9.1] - 2026-10-20
 
 ### Fixed

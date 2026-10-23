@@ -108,6 +108,7 @@ type fakeNotifier struct {
 	unsubText string
 	ackID     string
 	spec      []byte
+	specPeer  types.GhostID
 	specSet   bool
 	infoText  string
 }
@@ -130,8 +131,10 @@ func (f *fakeNotifier) NotifyUnsubscribe(text string) {
 	f.unsubText = text
 }
 func (f *fakeNotifier) NotifyAck(messageID string) { f.ackID = messageID }
-func (f *fakeNotifier) NotifySpec(bs64 []byte)     { f.spec = bs64; f.specSet = true }
-func (f *fakeNotifier) NotifyInfo(text string)     { f.infoText = text }
+func (f *fakeNotifier) NotifySpec(peer types.GhostID, bs64 []byte) {
+	f.spec, f.specPeer, f.specSet = bs64, peer, true
+}
+func (f *fakeNotifier) NotifyInfo(text string) { f.infoText = text }
 
 const testUUID = "123e4567-e89b-12d3-a456-426614174000"
 
@@ -508,6 +511,9 @@ func TestRouterDispatchesSpec(t *testing.T) {
 	}
 	if !bytes.Equal(roster.specs["peer-1"], notifier.spec) {
 		t.Fatal("❌ roster spec and notified spec differ")
+	}
+	if notifier.specPeer != "peer-1" {
+		t.Fatalf("❌ NotifySpec peer = %q, want peer-1", notifier.specPeer)
 	}
 	decoded, err := base64.StdEncoding.DecodeString(string(notifier.spec))
 	if err != nil {

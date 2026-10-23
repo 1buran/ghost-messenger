@@ -22,9 +22,10 @@ import (
 
 const historyLimit = 25
 
-// HistorySource reads a page of the stored message feed.
+// HistorySource reads a page of stored messages, globally or for one peer.
 type HistorySource interface {
 	FeedMessages(before []byte, limit int) ([]messages.Message, error)
+	LoadMessages(peer types.GhostID, before []byte, limit int) ([]messages.Message, error)
 }
 
 // AliasSource resolves the display name of a peer.
@@ -39,8 +40,17 @@ func History(store HistorySource, roster AliasSource) http.HandlerFunc {
 		if value := r.URL.Query().Get("before"); value != "" {
 			before = []byte(value)
 		}
+		peer := types.GhostID(r.URL.Query().Get("peer"))
 
-		items, err := store.FeedMessages(before, historyLimit+1)
+		var (
+			items []messages.Message
+			err   error
+		)
+		if peer == "" {
+			items, err = store.FeedMessages(before, historyLimit+1)
+		} else {
+			items, err = store.LoadMessages(peer, before, historyLimit+1)
+		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -53,7 +63,11 @@ func History(store HistorySource, roster AliasSource) http.HandlerFunc {
 
 		var buf bytes.Buffer
 		if more {
-			moreURL := "/history?before=" + url.QueryEscape(string(items[0].Cursor))
+			params := url.Values{"before": {string(items[0].Cursor)}}
+			if peer != "" {
+				params.Set("peer", string(peer))
+			}
+			moreURL := "/history?" + params.Encode()
 			_, _ = fmt.Fprintf(&buf, `<button type="button" class="history-more flex w-full items-center justify-center gap-2 py-2 text-[0.55rem] uppercase text-ghost-neon opacity-70 transition-opacity hover:opacity-100 cursor-pointer" hx-get="%s" hx-target="this" hx-swap="outerHTML show:none" hx-disabled-elt="this"><i data-lucide="chevron-up" class="h-3 w-3"></i><span class="tracking-[0.3em] -mr-[0.3em]">more</span><i data-lucide="chevron-up" class="h-3 w-3"></i></button>`, html.EscapeString(moreURL))
 		}
 		for _, item := range items {

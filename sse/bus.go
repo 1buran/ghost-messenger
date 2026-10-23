@@ -132,10 +132,8 @@ func (b *Bus) NotifyIncomingMessage(alias, text string, peer types.GhostID) {
 }
 
 func (b *Bus) NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string) {
-	// todo: this outgoing image uses RecvMsg instead of SendMsg, so the UI
-	// renders the sent image as an incoming message.
 	b.dispatch.Send(SSEMessage{
-		Type: RecvMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias, time.Now(), false)})
+		Type: SendMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias, time.Now(), false)})
 }
 
 func (b *Bus) NotifySend(msgID string, text any, to types.GhostID, alias string) {
@@ -174,8 +172,14 @@ func (b *Bus) NotifyAck(messageID string) {
 // NotifySpec publishes the manifest of a bot to the open chat. A nil payload
 // tells the client the manifest is gone, so its command menu falls back to the
 // base one (/start).
-func (b *Bus) NotifySpec(bs64 []byte) {
-	b.dispatch.Send(SSEMessage{Type: SpecMsg, Text: bs64})
+// NotifySpec sends the peer id with the manifest: a direct chat ignores a
+// specification that belongs to another peer.
+func (b *Bus) NotifySpec(peer types.GhostID, bs64 []byte) {
+	data := make([]byte, 0, len(peer)+1+len(bs64))
+	data = append(data, peer...)
+	data = append(data, '|')
+	data = append(data, bs64...)
+	b.dispatch.Send(SSEMessage{Type: SpecMsg, Text: data})
 }
 
 // logFrame renders a log record into the frame the UI log tab shows.

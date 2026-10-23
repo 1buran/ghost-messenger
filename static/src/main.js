@@ -41,6 +41,10 @@ const chatScroll = {
   anchor: null,
 };
 
+// The in-flight history request is plain state: an AbortController must not be
+// wrapped in Alpine's reactive proxy.
+let historyAbort = null;
+
 /** The chat scroll container; htmx swaps its children, never the element. */
 function chatElement() {
   return (chatScroll.el ??= document.getElementById("chat-messages"));
@@ -50,6 +54,14 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("ghost", () => ({
     section: "logs", // start screen
     isGlow: false,
+
+    // The chat has two modes: the global feed (#chat) and one conversation
+    // (#chat/<peer>). The peer stays selected for sending in both.
+    direct: false,
+
+    // The history page currently in #chat-history: "" is the global feed.
+    // It keeps a route change from reloading the same page twice.
+    historyKey: null,
 
     // The screens are sections of one document, so the WebView cannot see them:
     // without a history entry per screen canGoBack() stays false and the Android
@@ -199,6 +211,56 @@ document.addEventListener("alpine:init", () => {
       scrollToBottom(el);
     },
 
+    /**
+     * Loads the history page for the global feed or for one peer. The initial
+     * page is requested from here instead of a static `hx-get`, because the
+     * fragment route only exists on the client and may name a peer.
+     */
+    async loadHistory(peerID = "") {
+      if (this.historyKey === peerID) return;
+
+      const el = document.getElementById("chat-history");
+      if (!el) return;
+
+      // Frames are appended next to #chat-history. When the route changes, the
+      // old live messages must go together with the old history page.
+      for (const child of Array.from(el.parentElement.children)) {
+        if (child !== el) child.remove();
+      }
+      this.clearUnread();
+
+      this.historyKey = peerID;
+      historyAbort?.abort();
+      const controller = new AbortController();
+      historyAbort = controller;
+      const url = peerID ? `/history?peer=${encodeURIComponent(peerID)}` : "/history";
+
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) throw new Error(`history request failed: ${response.status}`);
+
+        const html = await response.text();
+        if (controller.signal.aborted || this.historyKey !== peerID) return;
+
+        el.innerHTML = html;
+        window.htmx.process(el);
+        window.refreshIcons();
+        this.historyLoaded();
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        console.error("❌ Failed to load chat history:", err);
+        if (this.historyKey === peerID) this.historyKey = null;
+      }
+    },
+
+    /** Opens the global feed while keeping the selected peer for replies. */
+    openFeed() {
+      this.direct = false;
+      this.pendingPeer = "";
+      this.section = "chat";
+      this.loadHistory("");
+    },
+
     handleChatFrame(type) {
       const el = chatElement();
       if (!el) return;
@@ -321,8 +383,10 @@ document.addEventListener("alpine:init", () => {
       return "";
     },
 
-    updateSpec(bs64) {
-      this.peer.spec = this.b64ToUtf8(bs64);
+    updateSpec(data) {
+      const [peer, bs64] = String(data || "").split("|", 2);
+      if (peer !== this.peer.id) return;
+      this.peer.spec = this.b64ToUtf8(bs64 || "");
     },
 
     /**
@@ -340,9 +404,26 @@ document.addEventListener("alpine:init", () => {
       this.peer.spec = this.b64ToUtf8(peerEl.dataset.spec || "");
     },
 
+    /**
+     * A direct chat accepts only message frames of its peer. Service frames
+     * (meet, alert, info) stay global; ACK and Spec target the hidden input and
+     * are filtered elsewhere. The peer comes from the existing data-peer on the
+     * message name, which also drives click-to-direct.
+     */
+    rejectFrame(type, data) {
+      if (!this.direct || (type !== "In" && type !== "Out")) return false;
+
+      // The peer attribute is near the top; image frames carry a large base64
+      // body after it, so there is no reason to scan the whole frame.
+      const match = /data-peer="([^"]*)"/.exec((data || "").slice(0, 512));
+      return Boolean(match && match[1] !== this.peer.id);
+    },
+
     selectPeer(id, name) {
       const peerEl = document.getElementById("peer-" + id);
       if (!peerEl) return;
+
+      this.direct = true;
 
       // Collect data from DOM
       const isOnline = peerEl.classList.contains("online");
@@ -363,6 +444,7 @@ document.addEventListener("alpine:init", () => {
       if (targetInput) targetInput.value = id;
 
       if (this.section != "chat") this.section = "chat";
+      this.loadHistory(id);
     },
 
     /**
@@ -371,7 +453,7 @@ document.addEventListener("alpine:init", () => {
      * `init` mirrors it into the address bar.
      */
     get screen() {
-      return route.hash(this.section, this.peer.id);
+      return route.hash(this.section, this.direct ? this.peer.id : "");
     },
 
     /**
@@ -380,12 +462,14 @@ document.addEventListener("alpine:init", () => {
      * the roster is swapped in over SSE — so `openPeer` waits for it.
      */
     applyRoute({ section, peer }) {
+      this.direct = Boolean(peer);
       this.pendingPeer = peer;
       if (peer) {
         this.openPeer(peer);
         return;
       }
       this.section = section || "logs";
+      if (this.section === "chat") this.loadHistory("");
     },
 
     /**
@@ -483,8 +567,8 @@ document.addEventListener("alpine:init", () => {
       this.skipWelcome = Boolean(route.read().peer);
       route.follow((r) => this.applyRoute(r));
 
-      // The screen and the open peer are both part of the fragment.
-      this.$watch("screen", () => route.go(this.section, this.peer.id));
+      // The screen, its direct mode and the open peer are part of the fragment.
+      this.$watch("screen", () => route.go(this.section, this.direct ? this.peer.id : ""));
 
       this.$watch("sendIcon", () => {
         this.$nextTick(() => window.refreshIcons());
@@ -595,6 +679,11 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
 // `handleChatFrame` anyway, so it does not need the layout measurement.
 document.body.addEventListener("htmx:sseBeforeMessage", (e) => {
   if (e.target?.id !== "chat-messages") return;
+
+  if (ghost?.rejectFrame?.(e.detail.type, e.detail.data)) {
+    e.preventDefault();
+    return;
+  }
   if (e.detail?.type === "Out") return;
   ghost?.rememberChatPosition?.();
 });
