@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.10.1] - 2026-10-23
+
 ### Fixed
 
 - Switching peers clears the previous chat page immediately, so the old direct
