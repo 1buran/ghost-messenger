@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.12.0] - 2026-10-23
+
 ### Added
 
 - IRC Mode starts read-only: the composer is hidden until a message name is
