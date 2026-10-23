@@ -26,8 +26,14 @@
           <i data-lucide="ghost" class="w-5 h-5"></i>
         </button>
 
-        <button id="nav-chat" @click="openFeed()" :class="section == 'chat' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer p-1">
+        <button id="nav-chat" @click="openFeed()" :class="section == 'chat' ? 'active opacity-100' : 'opacity-40'" class="nav-btn relative transition-all cursor-pointer p-1">
           <i data-lucide="message-square" class="w-5 h-5"></i>
+          <span
+            x-show="unreadTotal > 0"
+            x-text="unreadTotal > 99 ? '99+' : unreadTotal"
+            class="absolute -top-1 -right-1 min-w-[1rem] rounded-full bg-red-600 px-1 text-center text-[0.5rem] font-bold leading-4 text-white"
+            x-cloak
+          ></span>
         </button>
 
         <button id="nav-logs" @click="section = 'logs'" :class="section == 'logs' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer p-1">

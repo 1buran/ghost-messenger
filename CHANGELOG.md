@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Unread badges: the chat navigation shows the total number of missed incoming
+  messages, and each roster row shows its peer's count, including messages
+  filtered out of the open direct chat.
+
 ## [v0.10.1] - 2026-10-23
 
 ### Fixed

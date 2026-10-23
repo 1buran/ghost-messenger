@@ -95,6 +95,14 @@ document.addEventListener("alpine:init", () => {
     // to re-render on every scroll.
     unread: 0,
 
+    // Incoming messages not seen in their conversation yet. The nav badge shows
+    // their sum, the roster shows the count next to each peer.
+    unreadPeers: {},
+
+    get unreadTotal() {
+      return Object.values(this.unreadPeers).reduce((total, count) => total + count, 0);
+    },
+
     get currentAction() {
       if (this.msgText.length > 0) {
         if (this.peer.isBot && this.msgText.startsWith("/")) return "COMMANDS";
@@ -178,11 +186,42 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    unreadFor(peer) {
+      return this.unreadPeers[peer] || 0;
+    },
+
+    noteUnread(peer) {
+      if (!peer) return;
+      this.unreadPeers = {
+        ...this.unreadPeers,
+        [peer]: (this.unreadPeers[peer] || 0) + 1,
+      };
+    },
+
+    clearPeerUnread(peer) {
+      if (!peer || !this.unreadPeers[peer]) return;
+      const unreadPeers = { ...this.unreadPeers };
+      delete unreadPeers[peer];
+      this.unreadPeers = unreadPeers;
+    },
+
+    clearAllUnread() {
+      if (this.unreadTotal === 0) return;
+      this.unreadPeers = {};
+    },
+
+    /** Clears the conversation the user is currently looking at. */
+    clearCurrentUnread() {
+      if (this.direct) this.clearPeerUnread(this.peer.id);
+      else this.clearAllUnread();
+    },
+
     /** Scrolls to the first unread message, or to the bottom if it is gone. */
     scrollToFirstUnread() {
       const first = chatScroll.anchor;
       const el = chatElement();
       this.clearUnread();
+      this.clearCurrentUnread();
       chatScroll.atBottom = false;
 
       if (first?.isConnected) {
@@ -208,6 +247,8 @@ document.addEventListener("alpine:init", () => {
 
       chatScroll.atBottom = true;
       this.clearUnread();
+      if (this.historyKey === "") this.clearAllUnread();
+      else this.clearPeerUnread(this.historyKey);
       scrollToBottom(el);
     },
 
@@ -263,15 +304,17 @@ document.addEventListener("alpine:init", () => {
       this.direct = false;
       this.pendingPeer = "";
       this.section = "chat";
+      this.clearAllUnread();
       this.loadHistory("");
     },
 
-    handleChatFrame(type) {
+    handleChatFrame(type, peer = "") {
       const el = chatElement();
       if (!el) return;
 
       if (type === "Out") {
         this.clearUnread();
+        this.clearCurrentUnread();
         chatScroll.atBottom = true;
         scrollToBottom(el);
         return;
@@ -279,11 +322,16 @@ document.addEventListener("alpine:init", () => {
 
       if (chatScroll.follow) {
         chatScroll.atBottom = true;
+        this.clearUnread();
+        this.clearCurrentUnread();
         scrollToBottom(el);
         return;
       }
 
-      if (type === "In") this.markUnread();
+      if (type === "In") {
+        this.markUnread();
+        this.noteUnread(peer || (this.direct ? this.peer.id : ""));
+      }
     },
 
     submitMessage() {
@@ -415,13 +463,16 @@ document.addEventListener("alpine:init", () => {
      * are filtered elsewhere. The peer comes from the existing data-peer on the
      * message name, which also drives click-to-direct.
      */
-    rejectFrame(type, data) {
-      if (!this.direct || (type !== "In" && type !== "Out")) return false;
-
+    framePeer(data) {
       // The peer attribute is near the top; image frames carry a large base64
       // body after it, so there is no reason to scan the whole frame.
       const match = /data-peer="([^"]*)"/.exec((data || "").slice(0, 512));
-      return Boolean(match && match[1] !== this.peer.id);
+      return match ? match[1] : "";
+    },
+
+    rejectFrame(type, peer) {
+      if (!this.direct || (type !== "In" && type !== "Out")) return false;
+      return Boolean(peer && peer !== this.peer.id);
     },
 
     selectPeer(id, name) {
@@ -449,6 +500,7 @@ document.addEventListener("alpine:init", () => {
       if (targetInput) targetInput.value = id;
 
       if (this.section != "chat") this.section = "chat";
+      this.clearPeerUnread(id);
       this.loadHistory(id);
     },
 
@@ -593,7 +645,10 @@ document.addEventListener("alpine:init", () => {
             if (!chat) return;
 
             chatScroll.atBottom = isAtBottom(chat);
-            if (chatScroll.atBottom) this.clearUnread();
+            if (chatScroll.atBottom) {
+              this.clearUnread();
+              this.clearCurrentUnread();
+            }
           });
         },
         { passive: true },
@@ -611,7 +666,10 @@ document.addEventListener("alpine:init", () => {
             if (this.section !== "chat" || !el || !isVisible(el)) return;
 
             chatScroll.atBottom = isAtBottom(el);
-            if (chatScroll.atBottom) this.clearUnread();
+            if (chatScroll.atBottom) {
+              this.clearUnread();
+              this.clearCurrentUnread();
+            }
           });
         });
       });
@@ -685,7 +743,9 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
 document.body.addEventListener("htmx:sseBeforeMessage", (e) => {
   if (e.target?.id !== "chat-messages") return;
 
-  if (ghost?.rejectFrame?.(e.detail.type, e.detail.data)) {
+  const peer = ghost?.framePeer?.(e.detail.data) || "";
+  if (ghost?.rejectFrame?.(e.detail.type, peer)) {
+    if (e.detail.type === "In") ghost?.noteUnread?.(peer);
     e.preventDefault();
     return;
   }
@@ -702,5 +762,5 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
 
   if (e.target?.id !== "chat-messages") return;
 
-  ghost?.handleChatFrame?.(e.detail.type);
+  ghost?.handleChatFrame?.(e.detail.type, ghost?.framePeer?.(e.detail.data) || "");
 });
