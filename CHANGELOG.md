@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Switching peers clears the previous chat page immediately, so the old direct
+  history is not visible while the next page loads.
+
 ## [v0.10.0] - 2026-10-23
 
 ### Added

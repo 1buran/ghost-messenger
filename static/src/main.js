@@ -229,6 +229,11 @@ document.addEventListener("alpine:init", () => {
       }
       this.clearUnread();
 
+      // Drop the previous page before the request starts: without this the
+      // old peer's history stays visible until the new response is swapped in.
+      el.innerHTML =
+        '<div class="text-[0.5rem] opacity-20 italic tracking-[0.4em] mb-6 border-b border-purple-900/20 pb-2">--- LOADING_HISTORY ---</div>';
+
       this.historyKey = peerID;
       historyAbort?.abort();
       const controller = new AbortController();
