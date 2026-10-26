@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.14.0] - 2026-10-26
+
+### Added
+
+- Failed outgoing messages paint the reserved left rail with the alert red.
+  Stored history renders the `failed` state, and a live send failure publishes
+  a `Failed` SSE event that marks the message in place.
+
+### Changed
+
+- In a direct conversation, outgoing messages are labelled with the local
+  alias; the global feed keeps the recipient's alias, where that is the useful
+  name.
+- Message nicknames are printed without square brackets and dimmed to the
+  timestamp color, so the message text reads first.
+
 ## [v0.13.0] - 2026-10-23
 
 ### Added
