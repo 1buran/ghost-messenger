@@ -53,6 +53,31 @@ function chatElement() {
   return (chatScroll.el ??= document.getElementById("chat-messages"));
 }
 
+// Failed frames carry the message ID. A frame can arrive before the message
+// itself, so the ID waits here until its element is swapped in.
+const failedMessages = new Set();
+
+/** Marks an outgoing message as failed, or remembers it until it is rendered. */
+function markMessageFailed(id) {
+  if (!id) return;
+
+  const el = document.getElementById("msg-" + id);
+  if (el) el.classList.add("failed");
+  else failedMessages.add(id);
+}
+
+/** Applies failures that arrived before their message element did. */
+function applyPendingFailures() {
+  if (failedMessages.size === 0) return;
+
+  for (const id of failedMessages) {
+    const el = document.getElementById("msg-" + id);
+    if (!el) continue;
+    el.classList.add("failed");
+    failedMessages.delete(id);
+  }
+}
+
 // How a chat image is sized against the width of the chat: one that fits is
 // shown at its intrinsic size, one that is only comparable to the chat takes
 // 75% of it, and one that is several times wider fills it. `w-fit` on the box
@@ -869,6 +894,25 @@ Alpine.start();
 // every frame.
 const ghost = Alpine.$data?.(document.body);
 
+// The direct chat shows the local alias on outgoing messages: the frame names
+// the recipient, which is the useful name in the global feed. The alias comes
+// from the name field on the roster screen and follows it as it changes.
+const selfAliasInput = document.getElementById("myAlias");
+
+function syncSelfAlias() {
+  const alias = selfAliasInput?.value.trim() || "";
+  const root = document.documentElement;
+
+  root.classList.toggle("has-self-alias", alias !== "");
+  if (alias) root.style.setProperty("--self-alias", JSON.stringify(alias));
+  else root.style.removeProperty("--self-alias");
+}
+
+syncSelfAlias();
+selfAliasInput?.addEventListener("htmx:afterRequest", (e) => {
+  if (e.detail.successful) syncSelfAlias();
+});
+
 // Chat images arrive with the history page and with SSE frames, and `load`
 // does not bubble: capture it so an image is sized as soon as its intrinsic
 // width is known.
@@ -928,6 +972,11 @@ document.body.addEventListener("htmx:sseBeforeMessage", (e) => {
 });
 
 document.body.addEventListener("htmx:sseMessage", (e) => {
+  if (e.detail.type === "Failed") {
+    markMessageFailed(e.detail.data);
+    return;
+  }
+
   if (e.detail.type === "Ack") {
     const msgEl = document.getElementById("msg-" + e.detail.data);
     if (msgEl) msgEl.classList.add("ack");
@@ -935,6 +984,9 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
   }
 
   if (e.target?.id !== "chat-messages") return;
+
+  // Only an outgoing frame can be the one a Failed frame was waiting for.
+  if (e.detail.type === "Out") applyPendingFailures();
 
   ghost?.handleChatFrame?.(e.detail.type, ghost?.framePeer?.(e.detail.data) || "");
 });

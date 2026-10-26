@@ -37,7 +37,8 @@ const (
 	Pending Status = 1
 	// Sent means the transport wrote the message; delivery is not confirmed.
 	Sent Status = 2
-	// Failed means the last send attempt failed; the message can be retried.
+	// Failed means the last send attempt failed; the message can be retried and
+	// the UI paints its left rail with the alert red.
 	Failed Status = 3
 	// Delivered means the peer acknowledged the message. It is terminal.
 	Delivered Status = 4

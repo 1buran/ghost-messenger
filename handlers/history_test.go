@@ -62,6 +62,7 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	store := &fakeHistoryStore{items: []messages.Message{
 		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Data: incoming},
 		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: at.UnixNano(), Data: outgoing},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Failed, Timestamp: at.UnixNano(), Data: outgoing},
 		{Peer: "peer-1", Direction: messages.Outgoing, Timestamp: at.UnixNano(), Data: image},
 		{Peer: "peer-1", Direction: messages.Incoming, Data: []byte("not a message")},
 	}}
@@ -84,8 +85,9 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	for _, want := range []string{
 		`class="msg-chat is-in"`,
 		`hello<br>world`,
-		`[Alice]`,
+		`Alice`,
 		`class="msg-chat is-out ack"`,
+		`class="msg-chat is-out failed"`,
 		`<b>hi</b>`,
 		`AQID`,
 		`pic`,
@@ -224,7 +226,7 @@ func TestHistoryFallsBackToPeerID(t *testing.T) {
 	rr := httptest.NewRecorder()
 	History(store, fakeAliasSource{})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
-	if !strings.Contains(rr.Body.String(), "[peer-1]") {
+	if !strings.Contains(rr.Body.String(), ">peer-1</span>") {
 		t.Fatalf("❌ history body does not use the peer ID fallback:\n%s", rr.Body.String())
 	}
 }

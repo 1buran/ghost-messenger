@@ -57,6 +57,7 @@ type fakeNotifier struct {
 	imageAlias string
 
 	alertText string
+	failedID  string
 }
 
 func (f *fakeNotifier) NotifySend(msgID string, text any, to types.GhostID, alias string) {
@@ -68,6 +69,8 @@ func (f *fakeNotifier) NotifySendImage(msgID, bs64, title string, to types.Ghost
 }
 
 func (f *fakeNotifier) NotifyAlert(text string) { f.alertText = text }
+
+func (f *fakeNotifier) NotifyFailed(msgID string) { f.failedID = msgID }
 
 type savedMessage struct {
 	peer      types.GhostID
@@ -230,7 +233,7 @@ func TestServiceRecordsUserMessages(t *testing.T) {
 func TestServiceMarksFailedSend(t *testing.T) {
 	t.Parallel()
 
-	svc, channel, _, _, rec := newTestService()
+	svc, channel, _, notify, rec := newTestService()
 	channel.err = errors.New("send refused for status test")
 
 	if _, err := svc.SendText("hello", "ghost-1"); err == nil {
@@ -241,6 +244,9 @@ func TestServiceMarksFailedSend(t *testing.T) {
 	}
 	if got := rec.statuses[rec.records[0].msg.GetId()]; got != messages.Failed {
 		t.Fatalf("❌ failed message status = %v, want Failed", got)
+	}
+	if notify.failedID != rec.records[0].msg.GetId() {
+		t.Fatalf("❌ NotifyFailed(%q), want %q", notify.failedID, rec.records[0].msg.GetId())
 	}
 }
 

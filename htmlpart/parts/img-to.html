@@ -1,6 +1,6 @@
-<div id="msg-{{.ID}}" class="msg-chat is-out flex-wrap{{if .Acked}} ack{{end}}">
+<div id="msg-{{.ID}}" class="msg-chat is-out flex-wrap{{if .Acked}} ack{{end}}{{if .Failed}} failed{{end}}">
   <span class="ts">{{.Time}}</span>
-  <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">[{{.Alias}}]</span>
+  <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
   <div class="ack-status"><i data-lucide="check"></i></div>
   <div class="txt basis-full">
     <div class="msg-image-box mt-2 mx-auto w-fit max-w-full rounded-lg border border-white/5 overflow-hidden bg-black/20">

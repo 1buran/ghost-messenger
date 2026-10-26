@@ -4,6 +4,7 @@
   --color-ghost-neon: oklch(68.5% 0.169 237.323);
   --color-ghost-purple: #bc13fe;
   --color-ghost-rust: oklch(65% 0.18 45);
+  --color-ghost-alert: oklch(62.8% 0.25 29.23);
 }
 
 @layer utilities {
@@ -129,7 +130,7 @@
   }
 
   & .name {
-    color: color-mix(in oklab, var(--chat-color) 90%, white);
+    color: color-mix(in oklab, var(--chat-color) 40%, transparent);
     @apply mr-2 flex-none cursor-pointer;
   }
 
@@ -145,6 +146,22 @@
 
 .is-out {
   --chat-color: var(--color-purple-300);
+}
+
+/* A failed delivery paints the reserved left rail with the alert red. */
+.msg-chat.failed {
+  border-left-color: var(--color-ghost-alert);
+}
+
+/* In a direct conversation an outgoing line names the local user: the frame
+   carries the recipient's alias, which is what the global feed has to show. */
+.has-self-alias .mode-dm .msg-chat.is-out .name {
+  font-size: 0;
+}
+
+.has-self-alias .mode-dm .msg-chat.is-out .name::after {
+  content: var(--self-alias);
+  font-size: 0.75rem;
 }
 
 .is-meet {
@@ -202,7 +219,7 @@
 }
 
 .is-alert {
-  --sys-color: oklch(62.8% 0.25 29.23);
+  --sys-color: var(--color-ghost-alert);
   --sys-bg: rgba(220, 38, 38, 0.05);
 }
 

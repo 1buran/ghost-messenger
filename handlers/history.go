@@ -103,16 +103,18 @@ func historyMessage(item messages.Message, alias string) []byte {
 			return htmlpart.MessageImageFrom(bs64, msg.GetText(), item.Peer, alias, ts)
 		}
 	case messages.Outgoing:
+		acked := item.Status == messages.Delivered
+		failed := item.Status == messages.Failed
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
 			text := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
-			return htmlpart.MessageTo(msg.GetId(), template.HTML(text), item.Peer, alias, ts, item.Status == messages.Delivered) //nolint:gosec // text is escaped
+			return htmlpart.MessageTo(msg.GetId(), template.HTML(text), item.Peer, alias, ts, acked, failed) //nolint:gosec // text is escaped
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
-			return htmlpart.MessageTo(msg.GetId(), text, item.Peer, alias, ts, item.Status == messages.Delivered)
+			return htmlpart.MessageTo(msg.GetId(), text, item.Peer, alias, ts, acked, failed)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
-			return htmlpart.MessageImageTo(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, item.Status == messages.Delivered)
+			return htmlpart.MessageImageTo(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, acked, failed)
 		}
 	}
 	return nil

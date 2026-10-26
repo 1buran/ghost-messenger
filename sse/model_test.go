@@ -52,6 +52,32 @@ func TestBusNotifyGoesThroughDispatcher(t *testing.T) {
 	}
 }
 
+func TestBusNotifyFailedGoesThroughDispatcher(t *testing.T) {
+	// Serial: the test consumes from the shared package-level SSEMEssageBus.
+	for len(SSEMEssageBus) > 0 {
+		<-SSEMEssageBus
+	}
+
+	ctx := t.Context()
+
+	d := core.NewDispatcher()
+	d.RegisterConsumer(&SSEMessage{})
+	go d.Run(ctx)
+
+	bus := NewBus(d)
+	bus.NotifyFailed("msg-1")
+
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		if !strings.Contains(got, "event: Failed") || !strings.Contains(got, "msg-1") {
+			t.Fatalf("❌ unexpected frame: %s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the forwarded frame")
+	}
+}
+
 func TestNotifyLogFrameTypes(t *testing.T) {
 	// Serial: the test consumes from the shared package-level SSEMEssageBus.
 	for len(SSEMEssageBus) > 0 { // drop frames left by other tests

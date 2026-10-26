@@ -5,6 +5,7 @@
     sse-swap="In,Out,Meet,Alert,Info"
     hx-swap="beforeend"
     @click="pickMessagePeer($event); openImage($event)"
+    :class="direct ? 'mode-dm' : ''"
     class="flex-grow overflow-y-auto text-[0.7rem] scroll-smooth leading-relaxed"
   >
     <div id="chat-history">
@@ -12,6 +13,6 @@
       <div class="text-[0.5rem] opacity-20 italic tracking-[0.4em] mb-6 border-b border-purple-900/20 pb-2">--- SECURE_SESSION_ESTABLISHED ---</div>
     </div>
   </div>
-  <div sse-swap="Ack,Spec" hx-swap="none" class="hidden"></div>
+  <div sse-swap="Ack,Spec,Failed" hx-swap="none" class="hidden"></div>
 </div>
 {{end}}

@@ -95,10 +95,10 @@ func ContactUser(id types.GhostID, alias string, online bool) []byte {
 		map[string]any{"ID": id, "Alias": alias, "Online": online})
 }
 
-func MessageTo(msgID, text any, peer types.GhostID, alias any, ts time.Time, acked bool) []byte {
+func MessageTo(msgID, text any, peer types.GhostID, alias any, ts time.Time, acked, failed bool) []byte {
 	return renderTemplate("msg-to.html", map[string]any{
 		"ID": msgID, "Text": text, "Peer": peer, "Alias": alias,
-		"Time": ts.Format(time.TimeOnly), "Acked": acked,
+		"Time": ts.Format(time.TimeOnly), "Acked": acked, "Failed": failed,
 	})
 }
 
@@ -136,10 +136,10 @@ func MessageImageFrom(bs64, title string, peer types.GhostID, alias string, ts t
 	})
 }
 
-func MessageImageTo(id, bs64, title string, peer types.GhostID, alias string, ts time.Time, acked bool) []byte {
+func MessageImageTo(id, bs64, title string, peer types.GhostID, alias string, ts time.Time, acked, failed bool) []byte {
 	return renderTemplate("img-to.html", map[string]any{
 		"ID": id, "Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias,
-		"Time": ts.Format(time.TimeOnly), "Acked": acked,
+		"Time": ts.Format(time.TimeOnly), "Acked": acked, "Failed": failed,
 	})
 }
 

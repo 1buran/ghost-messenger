@@ -67,6 +67,8 @@ const (
 	SpecMsg SSEMessageType = "Spec"
 	// AcknMsg marks a message acknowledgment.
 	AcknMsg SSEMessageType = "Ack"
+	// FailMsg marks an outgoing message whose send attempt failed.
+	FailMsg SSEMessageType = "Failed"
 
 	RosterMsg SSEMessageType = "Roster"
 )
@@ -133,12 +135,12 @@ func (b *Bus) NotifyIncomingMessage(alias, text string, peer types.GhostID) {
 
 func (b *Bus) NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string) {
 	b.dispatch.Send(SSEMessage{
-		Type: SendMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias, time.Now(), false)})
+		Type: SendMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias, time.Now(), false, false)})
 }
 
 func (b *Bus) NotifySend(msgID string, text any, to types.GhostID, alias string) {
 	b.dispatch.Send(SSEMessage{
-		Type: SendMsg, Text: htmlpart.MessageTo(msgID, text, to, alias, time.Now(), false)})
+		Type: SendMsg, Text: htmlpart.MessageTo(msgID, text, to, alias, time.Now(), false, false)})
 }
 
 func (b *Bus) NotifyMeet(text string) {
@@ -167,6 +169,12 @@ func (b *Bus) NotifyInfo(text string) {
 
 func (b *Bus) NotifyAck(messageID string) {
 	b.dispatch.Send(SSEMessage{Type: AcknMsg, Text: []byte(messageID)})
+}
+
+// NotifyFailed marks the outgoing message whose last send attempt failed, so
+// the UI can paint its left rail with the alert red.
+func (b *Bus) NotifyFailed(messageID string) {
+	b.dispatch.Send(SSEMessage{Type: FailMsg, Text: []byte(messageID)})
 }
 
 // NotifySpec publishes the manifest of a bot to the open chat. A nil payload

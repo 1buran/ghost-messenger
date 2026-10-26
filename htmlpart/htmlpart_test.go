@@ -68,7 +68,8 @@ func TestMessageTemplates(t *testing.T) {
 		html []byte
 		want string
 	}{
-		{name: "message to", html: MessageTo("id-1", "hello", "ghost-1", "Alice", testTime, false), want: "hello"},
+		{name: "message to", html: MessageTo("id-1", "hello", "ghost-1", "Alice", testTime, false, false), want: "hello"},
+		{name: "message to failed", html: MessageTo("id-1", "hello", "ghost-1", "Alice", testTime, false, true), want: "failed"},
 		{name: "message from", html: MessageFrom("hello", "ghost-1", "Alice", testTime), want: "hello"},
 		{name: "message alert", html: MessageAlert("alert"), want: "alert"},
 		{name: "message info", html: MessageInfo("info"), want: "info"},
@@ -123,7 +124,7 @@ func TestMessageImageTemplates(t *testing.T) {
 		t.Fatalf("❌ MessageImageFrom = %s, want it to contain the image data and alias", from)
 	}
 
-	to := MessageImageTo("id-1", "AQID", "pic", "ghost-1", "Alice", testTime, false)
+	to := MessageImageTo("id-1", "AQID", "pic", "ghost-1", "Alice", testTime, false, false)
 	if !bytes.Contains(to, []byte("id-1")) || !bytes.Contains(to, []byte("pic")) {
 		t.Fatalf("❌ MessageImageTo = %s, want it to contain the id and caption", to)
 	}

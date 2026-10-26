@@ -37,6 +37,7 @@ type Repository interface {
 type Notifier interface {
 	NotifySend(msgID string, text any, to types.GhostID, alias string)
 	NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string)
+	NotifyFailed(msgID string)
 	NotifyAlert(text string)
 }
 
@@ -114,11 +115,14 @@ func (s Service) sendData(data []byte, to types.GhostID) (err error) {
 }
 
 // sendWithStatus sends the marshaled message and records the transport result:
-// Sent on success, Failed on error. The original error is returned.
+// Sent on success, Failed on error. A failure is also published to the UI so
+// the message line can be painted with the alert rail. The original error is
+// returned.
 func (s Service) sendWithStatus(msg *protocol.GhostMessage, data []byte, to types.GhostID) error {
 	err := s.sendData(data, to)
 	if err != nil {
 		s.setStatus(msg.GetId(), messages.Failed)
+		s.notify.NotifyFailed(msg.GetId())
 	} else {
 		s.setStatus(msg.GetId(), messages.Sent)
 	}
