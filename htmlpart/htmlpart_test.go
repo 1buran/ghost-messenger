@@ -54,11 +54,13 @@ func TestLoadParts(t *testing.T) {
 func TestContactTemplates(t *testing.T) {
 	t.Parallel()
 
-	if got := ContactBot("ghost-1", "Echo", []byte("spec"), true); !bytes.Contains(got, []byte("Echo")) {
-		t.Fatalf("❌ ContactBot = %s, want it to contain the alias", got)
+	if got := ContactBot("ghost-1", "Echo", []byte("spec"), true); !bytes.Contains(got, []byte("Echo")) ||
+		!bytes.Contains(got, []byte(`openShare('ghost-1',`)) {
+		t.Fatalf("❌ ContactBot = %s, want the alias and the share action", got)
 	}
-	if got := ContactUser("ghost-1", "Alice", false); !bytes.Contains(got, []byte("Alice")) {
-		t.Fatalf("❌ ContactUser = %s, want it to contain the alias", got)
+	if got := ContactUser("ghost-1", "Alice", false); !bytes.Contains(got, []byte("Alice")) ||
+		!bytes.Contains(got, []byte(`openShare('ghost-1',`)) {
+		t.Fatalf("❌ ContactUser = %s, want the alias and the share action", got)
 	}
 }
 

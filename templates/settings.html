@@ -1,0 +1,93 @@
+{{define "settings"}}
+<section class="mb-6">
+  <h2 class="text-xs uppercase tracking-[0.3em] mb-2 opacity-80">Identity</h2>
+
+  <div class="rounded border border-purple-900/40 bg-black/30 p-3">
+    <div class="flex items-start gap-2">
+      <div class="min-w-0 flex-grow">
+        <div id="settingsAliasName" class="truncate text-[0.85rem] text-cyan-300">{{.Meet}}</div>
+
+        <div class="mt-1 flex items-center gap-1 text-[0.6rem] text-cyan-500/60">
+          <span class="uppercase tracking-[0.15em]">ID</span>
+          <span class="font-mono">ghost-{{.PeerID}}</span>
+          <button
+            type="button"
+            @click="copyID('ghost-{{.PeerID}}')"
+            class="cursor-pointer p-0.5 transition-colors hover:text-ghost-neon"
+            aria-label="Copy Ghost ID"
+            title="Copy Ghost ID"
+          >
+            <i data-lucide="copy" class="h-3 w-3"></i>
+          </button>
+          <span
+            x-show="identityStatus"
+            x-text="identityStatus"
+            x-cloak
+            class="ml-1"
+            :class="identityError ? 'text-red-500' : 'text-green-500'"
+          ></span>
+        </div>
+
+        <button
+          type="button"
+          @click="section = 'roster'; $nextTick(() => document.getElementById('myAlias')?.focus())"
+          class="mt-1 cursor-pointer text-[0.55rem] uppercase tracking-[0.15em] opacity-40 transition-opacity hover:opacity-80"
+        >
+          Change name in Contacts
+        </button>
+      </div>
+
+      <button
+        type="button"
+        @click="openShare()"
+        class="flex flex-none cursor-pointer items-center gap-1.5 rounded border border-ghost-purple/40 px-2 py-1.5 text-[0.65rem] uppercase tracking-[0.15em] text-ghost-neon transition-colors hover:bg-ghost-purple/30"
+        aria-label="Share my contact"
+        title="Share my contact"
+      >
+        <i data-lucide="share-2" class="h-4 w-4"></i>
+        <span>Share</span>
+      </button>
+    </div>
+  </div>
+</section>
+
+<section class="mb-6">
+  <h2 class="text-xs uppercase tracking-[0.3em] mb-2 opacity-80">Add contact</h2>
+
+  <form @submit.prevent="addContact()" class="rounded border border-purple-900/40 bg-black/30 p-3">
+    <div class="flex items-center gap-2">
+      <input
+        type="text"
+        x-model="invite"
+        class="min-w-0 flex-grow rounded bg-black/40 px-2 py-1.5 text-[0.75rem] text-cyan-300 outline-none placeholder:opacity-30"
+        placeholder="ghost://add/... or Peer ID"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Invite link or Peer ID"
+      />
+      <button
+        type="submit"
+        :disabled="inviteBusy || !invite.trim()"
+        class="flex flex-none cursor-pointer items-center gap-1.5 rounded border border-ghost-purple/40 px-2 py-1.5 text-[0.65rem] uppercase tracking-[0.15em] text-ghost-neon transition-opacity disabled:cursor-not-allowed disabled:opacity-30"
+        aria-label="Add contact"
+        title="Add contact"
+      >
+        <i data-lucide="user-plus" class="h-4 w-4"></i>
+        <span x-text="inviteBusy ? 'Adding…' : 'Add'"></span>
+      </button>
+    </div>
+
+    <div
+      x-show="inviteStatus"
+      x-text="inviteStatus"
+      x-cloak
+      class="mt-1 text-[0.6rem]"
+      :class="inviteError ? 'text-red-500' : 'text-green-500'"
+    ></div>
+
+    <p class="mt-2 text-[0.55rem] leading-relaxed opacity-40">
+      The Peer ID is the identity. The name in an invite is only a label and is not verified.
+    </p>
+  </form>
+</section>
+{{end}}

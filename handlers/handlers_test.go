@@ -213,7 +213,7 @@ func TestRootRendersLayout(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
-	Root("me", "Alice")(rr, req)
+	Root("me", fakeAliasSource{"me": "Alice"})(rr, req)
 
 	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("❌ Content-Type = %q, want text/html", ct)

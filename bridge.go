@@ -138,7 +138,8 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		logger.Error("get id from priv key failed", "error", err)
 	}
 
-	id := store.GhostID(types.PeerID(rid.String()))
+	nodeID := types.PeerID(rid.String())
+	id := store.GhostID(nodeID)
 	getPeerID = func() string { return string(id) }
 
 	roster := contacts.NewService(store)
@@ -222,7 +223,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	servicePort = ln.Addr().(*net.TCPAddr).Port
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handlers.Root(id, alias))
+	mux.HandleFunc("/", handlers.Root(id, roster))
 	mux.HandleFunc("/ping", handlers.Ping)
 	mux.HandleFunc("/send", handlers.Send(dispatch))
 	mux.HandleFunc("/send-image", handlers.SendImage(dispatch))
@@ -231,6 +232,9 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/roster", handlers.Roster(roster, dis, id))
 	mux.HandleFunc("/history", handlers.History(store, roster))
 	mux.HandleFunc("/set-alias", handlers.Alias(ident, domain.ValidateAlias))
+	mux.HandleFunc("/share", handlers.Share(nodeID, id, roster))
+	mux.HandleFunc("/share/qr", handlers.ShareQR(nodeID, id, roster))
+	mux.HandleFunc("/contact", handlers.AddContact(roster, id))
 
 	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))
 

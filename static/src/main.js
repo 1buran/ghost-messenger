@@ -3,7 +3,31 @@ import htmx from "htmx.org";
 import "htmx-ext-sse";
 import "htmx-ext-response-targets";
 import Alpine from "alpinejs";
-import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, ChevronDown, ChevronUp, Check, Bot, CodeXml, Menu, Power, ArrowUpRight, X, CornerUpRight, CheckSquare, Square } from "lucide";
+import {
+  createIcons,
+  Paperclip,
+  Send,
+  Ghost,
+  MessageSquare,
+  Terminal,
+  Settings,
+  ChevronLeft,
+  ChevronDown,
+  ChevronUp,
+  Check,
+  Bot,
+  CodeXml,
+  Menu,
+  Power,
+  ArrowUpRight,
+  X,
+  CornerUpRight,
+  CheckSquare,
+  Square,
+  Share2,
+  Copy,
+  UserPlus,
+} from "lucide";
 
 const icons = {
   Paperclip,
@@ -25,6 +49,9 @@ const icons = {
   CheckSquare,
   Square,
   X,
+  Share2,
+  Copy,
+  UserPlus,
 };
 
 window.htmx = htmx;
@@ -54,6 +81,10 @@ const chatScroll = {
 // The in-flight history request is plain state: an AbortController must not be
 // wrapped in Alpine's reactive proxy.
 let historyAbort = null;
+
+// The in-flight share request: a second click on another contact must not let a
+// slower first response overwrite the dialog.
+let shareAbort = null;
 
 /** The chat scroll container; htmx swaps its children, never the element. */
 function chatElement() {
@@ -158,6 +189,22 @@ document.addEventListener("alpine:init", () => {
     forwardPeers: [],
     forwardTargets: [],
     forwarding: false,
+
+    // Identity sharing: /share returns the invite link and /share/qr its PNG.
+    // The title names what is being shared; an empty id is this node.
+    share: { title: "", link: "", qr: "" },
+    shareStatus: "",
+    shareError: false,
+    identityStatus: "",
+    identityError: false,
+
+    // Adding a contact: an invite link or a bare Peer ID pasted into Settings,
+    // or the #add/<link> fragment the Android app hands over.
+    invite: "",
+    inviteStatus: "",
+    inviteError: false,
+    inviteBusy: false,
+    pendingInvite: "",
 
     get selectionFull() {
       return this.selected.length >= FORWARD_MESSAGE_LIMIT;
@@ -806,6 +853,12 @@ document.addEventListener("alpine:init", () => {
      * the roster is swapped in over SSE — so `openPeer` waits for it.
      */
     applyRoute({ section, peer }) {
+      const invite = route.invite();
+      if (invite) {
+        this.applyInvite(invite);
+        return;
+      }
+
       this.direct = Boolean(peer);
       this.pendingPeer = peer;
       if (peer) {
@@ -900,6 +953,154 @@ document.addEventListener("alpine:init", () => {
       return "";
     },
 
+    /** Loads the invite of this node (empty id) or of a saved contact. */
+    async openShare(id = "", name = "") {
+      const named = name && !name.startsWith("ghost-");
+      this.share = {
+        title: id ? (named ? `Share ${name}` : "Share contact") : "Share my contact",
+        link: "",
+        qr: "",
+      };
+      this.shareStatus = "";
+      this.shareError = false;
+
+      shareAbort?.abort();
+      const controller = new AbortController();
+      shareAbort = controller;
+
+      try {
+        const suffix = id ? `?id=${encodeURIComponent(id)}` : "";
+        const response = await fetch(`/share${suffix}`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`share request failed: ${response.status}`);
+        const link = (await response.text()).trim();
+        if (controller.signal.aborted) return;
+        this.share.link = link;
+        this.share.qr = `/share/qr${suffix}`;
+      } catch (err) {
+        if (err.name === "AbortError" || controller.signal.aborted) return;
+        console.error("❌ Failed to create the invite:", err);
+        this.shareError = true;
+        this.shareStatus = "Failed to create the invite";
+      }
+
+      const dialog = this.$refs.shareDialog;
+      if (dialog && !dialog.open) {
+        dialog.showModal();
+        if (!history.state?.ghostShare) history.pushState({ ghostShare: true }, "");
+      }
+    },
+
+    /** Closes the dialog; the close handler pops the history entry it pushed. */
+    closeShare() {
+      const dialog = this.$refs.shareDialog;
+      if (dialog?.open) dialog.close();
+    },
+
+    /** Copies text with the async Clipboard API and a WebView-safe fallback. */
+    async copyText(text) {
+      if (!text) return false;
+
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        const el = document.createElement("textarea");
+        el.value = text;
+        el.setAttribute("readonly", "");
+        el.style.position = "fixed";
+        el.style.opacity = "0";
+        document.body.appendChild(el);
+        el.select();
+
+        let ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch {
+          ok = false;
+        } finally {
+          el.remove();
+        }
+        return ok;
+      }
+    },
+
+    async copyID(id) {
+      const ok = await this.copyText(id);
+      this.identityError = !ok;
+      this.identityStatus = ok ? "ID copied" : "Copy failed";
+    },
+
+    async copyShare() {
+      const ok = await this.copyText(this.share.link);
+      this.shareError = !ok;
+      this.shareStatus = ok ? "Link copied" : "Copy failed";
+    },
+
+    async shareShare() {
+      if (!this.share.link) return;
+
+      if (!navigator.share) {
+        await this.copyShare();
+        return;
+      }
+
+      try {
+        await navigator.share({ title: this.share.title, text: this.share.link });
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        console.error("❌ Failed to share the invite:", err);
+        await this.copyShare();
+      }
+    },
+
+    /** Adds the pasted invite and refreshes the roster right away. */
+    async addContact() {
+      const link = this.invite.trim();
+      if (!link || this.inviteBusy) return false;
+
+      this.inviteBusy = true;
+      this.inviteStatus = "";
+      this.inviteError = false;
+
+      try {
+        const response = await fetch("/contact", {
+          method: "POST",
+          body: new URLSearchParams({ link }),
+        });
+        if (!response.ok) {
+          const text = (await response.text()).trim();
+          throw new Error(text || `add contact failed: ${response.status}`);
+        }
+
+        this.invite = "";
+        this.inviteStatus = "Contact added";
+        await window.htmx.ajax("GET", "/roster", { target: "#peer-list", swap: "innerHTML" });
+        return true;
+      } catch (err) {
+        console.error("❌ Failed to add the contact:", err);
+        this.inviteError = true;
+        this.inviteStatus = err.message || "Failed to add contact";
+        return false;
+      } finally {
+        this.inviteBusy = false;
+      }
+    },
+
+    /**
+     * Handles the #add/<encoded link> fragment. The invite is replaced with the
+     * result, so Back does not return to an import screen that cannot be shown.
+     */
+    async applyInvite(link) {
+      if (!link || this.pendingInvite === link) return;
+
+      this.pendingInvite = link;
+      this.invite = link;
+      const added = await this.addContact();
+      this.pendingInvite = "";
+
+      route.go(added ? "roster" : "settings", "", { replace: true });
+    },
+
     init() {
       // The page is a single document and the screens are sections of it, so
       // nothing tells the WebView that it moved: the fragment is what makes the
@@ -911,7 +1112,7 @@ document.addEventListener("alpine:init", () => {
       // what carries it on to the roster once the node announces itself. Only a
       // chat route has to keep the console in place: it is waiting there for the
       // roster to bring its peer in.
-      this.skipWelcome = Boolean(route.read().peer);
+      this.skipWelcome = Boolean(route.read().peer) || Boolean(route.invite());
       route.follow((r) => this.applyRoute(r));
 
       // The viewer entry is pushed when an image opens. Every way of closing
@@ -922,8 +1123,19 @@ document.addEventListener("alpine:init", () => {
         this.$refs.imageFull.removeAttribute("src");
         if (history.state?.ghostViewer) history.back();
       });
+
+      // The share dialog keeps the same contract as the viewer: it lives in the
+      // top layer, Back closes it, and the extra history entry is popped only
+      // when the close did not come from Back.
+      const shareDialog = this.$refs.shareDialog;
+      shareDialog.addEventListener("close", () => {
+        this.shareStatus = "";
+        if (history.state?.ghostShare) history.back();
+      });
+
       window.addEventListener("popstate", () => {
         if (viewer.open) viewer.close();
+        if (shareDialog.open) shareDialog.close();
       });
 
       // The screen, its direct mode and the open peer are part of the fragment.
@@ -1020,13 +1232,16 @@ const ghost = Alpine.$data?.(document.body);
 
 // The direct chat shows the local alias on outgoing messages: the frame names
 // the recipient, which is the useful name in the global feed. The alias comes
-// from the name field on the roster screen and follows it as it changes.
+// from the name field on the roster and follows it; the settings card mirrors
+// the same value without carrying a second form.
 const selfAliasInput = document.getElementById("myAlias");
+const settingsAliasName = document.getElementById("settingsAliasName");
 
 function syncSelfAlias() {
   const alias = selfAliasInput?.value.trim() || "";
-  const root = document.documentElement;
+  if (settingsAliasName) settingsAliasName.textContent = alias;
 
+  const root = document.documentElement;
   root.classList.toggle("has-self-alias", alias !== "");
   if (alias) root.style.setProperty("--self-alias", JSON.stringify(alias));
   else root.style.removeProperty("--self-alias");

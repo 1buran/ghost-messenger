@@ -9,6 +9,7 @@ require (
 	github.com/libp2p/go-libp2p-kad-dht v0.42.2
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/multiformats/go-multiaddr v0.16.1
+	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	golang.org/x/mobile v0.0.0-20260908204917-8b95e45f8d3e
 	google.golang.org/protobuf v1.36.12
 	lukechampine.com/blake3 v1.4.1

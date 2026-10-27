@@ -1,10 +1,11 @@
 /**
  * The screen of the client lives in the URL fragment: `#roster`, `#logs`,
- * `#settings`, and `#chat/<peer>` for the peer a reply is aimed at. The fragment
- * is the source of truth — a reload, a bookmark, a deep link and the Android app
- * (which remembers it) all come back through it — and the browser owns the
- * history, so Back and Forward arrive here as `hashchange` instead of having to
- * be mirrored by hand.
+ * `#settings`, `#chat/<peer>` for the peer a reply is aimed at, and
+ * `#add/<encoded invite>` for the link an Android deep link or a QR scan hands
+ * over. The fragment is the source of truth — a reload, a bookmark, a deep link
+ * and the Android app (which remembers it) all come back through it — and the
+ * browser owns the history, so Back and Forward arrive here as `hashchange`
+ * instead of having to be mirrored by hand.
  *
  * The module knows nothing about Alpine: it turns a fragment into a route, a
  * route into a fragment, follows one and writes the other.
@@ -14,6 +15,7 @@
 // the peer a reply is aimed at.
 const SECTIONS = ["roster", "logs", "settings", "chat"];
 const CHAT = "chat/";
+const ADD = "add/";
 
 /** The route of a fragment: the screen, and the peer a reply is aimed at. */
 export function read(fragment = window.location.hash) {
@@ -29,6 +31,22 @@ export function read(fragment = window.location.hash) {
   // No fragment, or one that is not a route: the client starts on the boot
   // console, which is the section the page is drawn with.
   return { section: "", peer: "" };
+}
+
+/**
+ * Returns the invite carried by an `#add/<encoded link>` fragment, or an empty
+ * string when the fragment is not an invite. The link is decoded here; the Go
+ * side owns the one parser that validates it.
+ */
+export function invite(fragment = window.location.hash) {
+  const raw = (fragment || "").replace(/^#/, "");
+  if (!raw.startsWith(ADD)) return "";
+
+  try {
+    return decodeURIComponent(raw.slice(ADD.length));
+  } catch {
+    return "";
+  }
 }
 
 /** The fragment a screen is shown at. */

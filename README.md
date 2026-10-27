@@ -175,6 +175,36 @@ a group, `DM` is a direct conversation, `read-only` is IRC Mode without a
 composer, and `Quick Reply` is the IRC Mode target chip, not a separate
 conversation.
 
+## Sharing identity
+
+The Settings screen shows the local name and Ghost ID and offers a share action.
+It produces a `ghost://add/<peerID>?v=1&name=<alias>` link and a QR code. The
+link carries the full libp2p peer ID because a Ghost ID is a hash of it and
+cannot be reversed; the alias is a label, not a verified identity. The link
+carries no network addresses: the peer is found through the global room and the
+DHT.
+
+The share dialog also works for a saved contact, from the share button in its
+roster row.
+
+A client imports an invite with `POST /contact` (`link=<invite or peer ID>`).
+The web client also accepts a `#add/<encodeURIComponent(link)>` fragment. That
+is the contract the Android app uses: it registers `ghost://add/...` and loads
+the local page with that fragment, so a scanned or clicked invite is added
+without a new bridge method. The in-app QR scanner and the intent filter live in
+the Android repository; the core owns the payload and the import.
+
+A custom scheme needs no permission. Add a `VIEW` intent filter with the
+`DEFAULT` and `BROWSABLE` categories and `ghost`/`add` as scheme and host;
+Android opens the app, or shows a chooser when more than one app handles the
+scheme. An in-app scanner avoids the chooser and is the WhatsApp-like path; it
+needs the camera permission at runtime.
+
+`GET /share` returns the invite link as plain text and `GET /share/qr` returns
+its PNG QR code. With `?id=<ghostID>` they share a saved contact instead of the
+local identity. The QR is built by the node itself, so the share screen works
+without network access.
+
 ## The host contract
 
 The client is a web page, so the few things it cannot do by itself are the host's
