@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.15.0] - 2026-10-27
+
 ### Backward Incompatible Changes
 
 - The new `FORWARD` message type is not understood by older clients: they skip
