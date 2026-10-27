@@ -50,7 +50,8 @@ func needsAck(msg *protocol.GhostMessage) bool {
 	switch msg.GetType() {
 	case protocol.GhostMessage_TEXT,
 		protocol.GhostMessage_HTML,
-		protocol.GhostMessage_IMAGE:
+		protocol.GhostMessage_IMAGE,
+		protocol.GhostMessage_FORWARD:
 		return true
 	case protocol.GhostMessage_SUBSCRIBE,
 		protocol.GhostMessage_UNSUBSCRIBE:

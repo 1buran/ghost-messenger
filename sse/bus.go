@@ -108,18 +108,18 @@ func (m SSEMessage) Bytes() []byte {
 	return res
 }
 
-func (b *Bus) NotifyRecv(from string, text any, peer types.GhostID) {
-	b.dispatch.Send(SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(text, peer, from, time.Now())})
+func (b *Bus) NotifyRecv(msgID, from string, text any, peer types.GhostID) {
+	b.dispatch.Send(SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(msgID, text, peer, from, time.Now())})
 }
 
-func (b *Bus) NotifyRecvHTML(from, text string, peer types.GhostID) {
+func (b *Bus) NotifyRecvHTML(msgID, from, text string, peer types.GhostID) {
 	b.dispatch.Send(SSEMessage{
-		Type: RecvMsg, Text: htmlpart.MessageFrom(template.HTML(Sanitize(text)), peer, from, time.Now())}) //nolint:gosec // text is sanitized with bluemonday
+		Type: RecvMsg, Text: htmlpart.MessageFrom(msgID, template.HTML(Sanitize(text)), peer, from, time.Now())}) //nolint:gosec // text is sanitized with bluemonday
 }
 
-func (b *Bus) NotifyImage(from, bs64, title string, peer types.GhostID) {
+func (b *Bus) NotifyImage(msgID, from, bs64, title string, peer types.GhostID) {
 	b.dispatch.Send(SSEMessage{
-		Type: RecvMsg, Text: htmlpart.MessageImageFrom(bs64, title, peer, from, time.Now())})
+		Type: RecvMsg, Text: htmlpart.MessageImageFrom(msgID, bs64, title, peer, from, time.Now())})
 }
 
 // NotifyIncomingMessage announces an incoming message to the Android listener

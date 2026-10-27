@@ -20,10 +20,19 @@ type OutgoingImage struct {
 	Title string
 }
 
+// OutgoingForward asks the outbox to forward the stored messages to every
+// target. The messages are read and copied inside the effect, not in the HTTP
+// handler.
+type OutgoingForward struct {
+	IDs []string
+	To  []types.GhostID
+}
+
 // sender delivers outgoing messages to the network.
 type sender interface {
 	SendText(text string, to types.GhostID) (string, error)
 	SendImage(data []byte, title string, to types.GhostID)
+	Forward(ids []string, to []types.GhostID)
 }
 
 // todo: a failed send marks the message over SSE and still raises a blocking
@@ -57,6 +66,13 @@ func (o *Outbox) Update(msg core.Msg) core.Effect {
 	case OutgoingImage:
 		return func() core.Msg {
 			o.send.SendImage(msg.Data, msg.Title, msg.To)
+			return nil
+		}
+	case OutgoingForward:
+		// One effect for the whole batch; chat.Service.Forward owns the
+		// sequential send loop and documents the options for parallelising it.
+		return func() core.Msg {
+			o.send.Forward(msg.IDs, msg.To)
 			return nil
 		}
 	}

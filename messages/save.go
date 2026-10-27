@@ -48,7 +48,8 @@ func (m *SaveModel) Update(msg core.Msg) core.Effect {
 // needsSave reports whether a message type is persisted.
 func needsSave(t protocol.GhostMessage_Type) bool {
 	switch t {
-	case protocol.GhostMessage_TEXT, protocol.GhostMessage_HTML, protocol.GhostMessage_IMAGE:
+	case protocol.GhostMessage_TEXT, protocol.GhostMessage_HTML, protocol.GhostMessage_IMAGE,
+		protocol.GhostMessage_FORWARD:
 		return true
 	default:
 		return false

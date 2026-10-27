@@ -102,9 +102,9 @@ func MessageTo(msgID, text any, peer types.GhostID, alias any, ts time.Time, ack
 	})
 }
 
-func MessageFrom(text any, peer types.GhostID, alias any, ts time.Time) []byte {
+func MessageFrom(msgID string, text any, peer types.GhostID, alias any, ts time.Time) []byte {
 	return renderTemplate("msg-from.html", map[string]any{
-		"Text": text, "Peer": peer, "Alias": alias,
+		"ID": msgID, "Text": text, "Peer": peer, "Alias": alias,
 		"Time": ts.Format(time.TimeOnly),
 	})
 }
@@ -129,10 +129,33 @@ func MessageUnsubscribe(text string) []byte {
 	return renderTemplate("msg-chat.html", map[string]any{"Type": "unsubscribe", "Text": text})
 }
 
-func MessageImageFrom(bs64, title string, peer types.GhostID, alias string, ts time.Time) []byte {
+func MessageImageFrom(id, bs64, title string, peer types.GhostID, alias string, ts time.Time) []byte {
 	return renderTemplate("img-from.html", map[string]any{
-		"Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias,
+		"ID": id, "Bs64": bs64, "Caption": title, "Peer": peer, "Alias": alias,
 		"Time": ts.Format(time.TimeOnly),
+	})
+}
+
+// MessageImageBody renders just the image block used inside a forwarded message.
+func MessageImageBody(bs64, title string) []byte {
+	return renderTemplate("img-body.html", map[string]any{"Bs64": bs64, "Caption": title})
+}
+
+// MessageForwardFrom renders an incoming forward: the attribution line is the
+// header, and body is the already sanitized inner content.
+func MessageForwardFrom(msgID, note string, body template.HTML, peer types.GhostID, alias string, ts time.Time) []byte {
+	return renderTemplate("msg-forward-from.html", map[string]any{
+		"ID": msgID, "Note": note, "Body": body, "Peer": peer, "Alias": alias,
+		"Time": ts.Format(time.TimeOnly),
+	})
+}
+
+// MessageForwardTo renders an outgoing forward: the attribution line is the
+// header, and body is the already sanitized inner content.
+func MessageForwardTo(msgID, note string, body template.HTML, peer types.GhostID, alias string, ts time.Time, acked, failed bool) []byte {
+	return renderTemplate("msg-forward-to.html", map[string]any{
+		"ID": msgID, "Note": note, "Body": body, "Peer": peer, "Alias": alias,
+		"Time": ts.Format(time.TimeOnly), "Acked": acked, "Failed": failed,
 	})
 }
 

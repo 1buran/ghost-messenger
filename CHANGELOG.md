@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- The new `FORWARD` message type is not understood by older clients: they skip
+  it, do not store or acknowledge it, and do not render it.
+
+### Added
+
+- Message forwarding: select stored messages, pick one or more contacts, and
+  send every recipient a copy. The copy keeps the original HTML layout or
+  image, shows a `Forwarded from <alias> · <time>` header, and gets a new
+  message ID, so delivery status and ACKs stay per recipient.
+- Forwarding a forwarded message flattens it: the original source note and
+  content are kept instead of nesting envelopes.
+
+### Changed
+
+- Incoming message frames and stored history now carry the protocol message ID,
+  which the web client uses to select messages for forwarding.
+- The web client caps a forwarding batch at 20 messages and 20 recipients,
+  matching the endpoint; once a limit is reached, further selections are
+  dimmed and disabled.
+
 ## [v0.14.0] - 2026-10-26
 
 ### Added

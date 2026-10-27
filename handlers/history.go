@@ -94,13 +94,20 @@ func historyMessage(item messages.Message, alias string) []byte {
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
 			text := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
-			return htmlpart.MessageFrom(template.HTML(text), item.Peer, alias, ts) //nolint:gosec // text is escaped
+			return htmlpart.MessageFrom(msg.GetId(), template.HTML(text), item.Peer, alias, ts) //nolint:gosec // text is escaped
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
-			return htmlpart.MessageFrom(text, item.Peer, alias, ts)
+			return htmlpart.MessageFrom(msg.GetId(), text, item.Peer, alias, ts)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
-			return htmlpart.MessageImageFrom(bs64, msg.GetText(), item.Peer, alias, ts)
+			return htmlpart.MessageImageFrom(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts)
+		case protocol.GhostMessage_FORWARD:
+			inner, err := messages.ForwardInner(msg.GetBlob())
+			if err != nil {
+				return nil
+			}
+			note := messages.NormalizeForwardNote(msg.GetText())
+			return htmlpart.MessageForwardFrom(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts)
 		}
 	case messages.Outgoing:
 		acked := item.Status == messages.Delivered
@@ -115,6 +122,13 @@ func historyMessage(item messages.Message, alias string) []byte {
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
 			return htmlpart.MessageImageTo(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, acked, failed)
+		case protocol.GhostMessage_FORWARD:
+			inner, err := messages.ForwardInner(msg.GetBlob())
+			if err != nil {
+				return nil
+			}
+			note := messages.NormalizeForwardNote(msg.GetText())
+			return htmlpart.MessageForwardTo(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, acked, failed)
 		}
 	}
 	return nil

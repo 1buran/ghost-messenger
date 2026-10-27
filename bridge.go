@@ -226,6 +226,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/ping", handlers.Ping)
 	mux.HandleFunc("/send", handlers.Send(dispatch))
 	mux.HandleFunc("/send-image", handlers.SendImage(dispatch))
+	mux.HandleFunc("/forward", handlers.Forward(dispatch))
 	mux.HandleFunc("/events", handlers.Events(bus))
 	mux.HandleFunc("/roster", handlers.Roster(roster, dis, id))
 	mux.HandleFunc("/history", handlers.History(store, roster))

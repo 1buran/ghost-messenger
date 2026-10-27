@@ -230,3 +230,49 @@ func TestHistoryFallsBackToPeerID(t *testing.T) {
 		t.Fatalf("❌ history body does not use the peer ID fallback:\n%s", rr.Body.String())
 	}
 }
+
+func TestHistoryRendersForwards(t *testing.T) {
+	t.Parallel()
+
+	inner, err := proto.Marshal(&protocol.GhostMessage{
+		Type: protocol.GhostMessage_HTML,
+		Text: `<div class="post">digest</div>`,
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	makeForward := func(id string) []byte {
+		body, err := proto.Marshal(&protocol.GhostMessage{
+			Type: protocol.GhostMessage_FORWARD,
+			Id:   id,
+			Text: "Forwarded from Alice · 15:25",
+			Blob: inner,
+		})
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		return body
+	}
+
+	store := &fakeHistoryStore{items: []messages.Message{
+		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: time.Now().UnixNano(), Data: makeForward("forward-in")},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: time.Now().UnixNano(), Data: makeForward("forward-out")},
+	}}
+	roster := fakeAliasSource{"peer-1": "Alice"}
+
+	rr := httptest.NewRecorder()
+	History(store, roster)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+
+	body := rr.Body.String()
+	for _, want := range []string{
+		"Forwarded from Alice · 15:25",
+		`<div class="post">digest</div>`,
+		`data-msg-id="forward-in"`,
+		`id="msg-forward-out"`,
+		"is-forward",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("❌ history body does not contain %q:\n%s", want, body)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -243,6 +244,49 @@ func TestEventsRejectsSecondClient(t *testing.T) {
 
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusConflict)
+	}
+}
+
+func TestForwardDispatchesSelectedMessages(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+	form := url.Values{
+		"messageID": {"123e4567-e89b-12d3-a456-426614174000", "123e4567-e89b-12d3-a456-426614174001"},
+		"targetID":  {"peer-1", "peer-2", "peer-1"},
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/forward", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	Forward(d)(rr, req)
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
+	}
+
+	msg, ok := waitCapture(t, capture.got).(messages.OutgoingForward)
+	if !ok {
+		t.Fatalf("❌ dispatched message = %T, want messages.OutgoingForward", msg)
+	}
+	if len(msg.IDs) != 2 || msg.IDs[1] != "123e4567-e89b-12d3-a456-426614174001" {
+		t.Fatalf("❌ IDs = %v, want both selected messages", msg.IDs)
+	}
+	if len(msg.To) != 2 || msg.To[0] != "peer-1" || msg.To[1] != "peer-2" {
+		t.Fatalf("❌ targets = %v, want [peer-1 peer-2] without duplicates", msg.To)
+	}
+}
+
+func TestForwardRejectsEmptySelection(t *testing.T) {
+	t.Parallel()
+
+	d, _ := newCaptureDispatcher(t)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/forward", strings.NewReader("messageID=not-a-uuid"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	Forward(d)(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
 	}
 }
 

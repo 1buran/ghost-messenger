@@ -4,8 +4,8 @@
     id="chat-messages"
     sse-swap="In,Out,Meet,Alert,Info"
     hx-swap="beforeend"
-    @click="pickMessagePeer($event); openImage($event)"
-    :class="direct ? 'mode-dm' : ''"
+    @click="handleChatClick($event)"
+    :class="{ 'mode-dm': direct, 'forward-limit': selectionFull }"
     class="flex-grow overflow-y-auto text-[0.7rem] scroll-smooth leading-relaxed"
   >
     <div id="chat-history">

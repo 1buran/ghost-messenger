@@ -13,6 +13,7 @@ message GhostMessage {
     SUBSCRIBE = 5;
     UNSUBSCRIBE = 6;
     SPEC = 7;
+    FORWARD = 8;
   }
 
   Type type = 1;

@@ -3,7 +3,7 @@ import htmx from "htmx.org";
 import "htmx-ext-sse";
 import "htmx-ext-response-targets";
 import Alpine from "alpinejs";
-import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, ChevronDown, ChevronUp, Check, Bot, CodeXml, Menu, Power, ArrowUpRight, X } from "lucide";
+import { createIcons, Paperclip, Send, Ghost, MessageSquare, Terminal, Settings, ChevronLeft, ChevronDown, ChevronUp, Check, Bot, CodeXml, Menu, Power, ArrowUpRight, X, CornerUpRight, CheckSquare, Square } from "lucide";
 
 const icons = {
   Paperclip,
@@ -21,6 +21,9 @@ const icons = {
   Bot,
   Power,
   ArrowUpRight,
+  CornerUpRight,
+  CheckSquare,
+  Square,
   X,
 };
 
@@ -33,6 +36,10 @@ window.refreshIcons = () => {
 
 import { isAtBottom, isVisible, scrollToBottom, shouldFollow } from "./modules/scroll.js";
 import * as route from "./modules/route.js";
+
+// Forwarding limits mirror handlers/forward.go.
+const FORWARD_MESSAGE_LIMIT = 20;
+const FORWARD_TARGET_LIMIT = 20;
 
 // The chat scroll state is deliberately outside Alpine's reactive data: the
 // templates draw only the unread count, so scroll positions and the anchor must
@@ -142,6 +149,23 @@ document.addEventListener("alpine:init", () => {
     // leaving the global feed.
     quickReplyOpen: false,
     targetPeers: [],
+
+    // Forwarding: while selecting is on, a click on a message toggles its ID in
+    // selected; the bar above the composer then opens the recipient picker.
+    selecting: false,
+    selected: [],
+    forwardOpen: false,
+    forwardPeers: [],
+    forwardTargets: [],
+    forwarding: false,
+
+    get selectionFull() {
+      return this.selected.length >= FORWARD_MESSAGE_LIMIT;
+    },
+
+    get forwardTargetsFull() {
+      return this.forwardTargets.length >= FORWARD_TARGET_LIMIT;
+    },
 
     // The number of messages that arrived while the user was not at the
     // bottom. The position and the first unread element live in `chatScroll`:
@@ -322,6 +346,11 @@ document.addEventListener("alpine:init", () => {
 
       const el = document.getElementById("chat-history");
       if (!el) return;
+
+      // The old page and the old live frames are about to disappear, so a
+      // selection that pointed at them cannot be sent anywhere.
+      this.selecting = false;
+      this.clearSelected();
 
       // Frames are appended next to #chat-history. When the route changes, the
       // old live messages must go together with the old history page.
@@ -603,11 +632,104 @@ document.addEventListener("alpine:init", () => {
       }
 
       this.showCommands = false;
-      this.targetPeers = Array.from(document.querySelectorAll("#peer-list .peer-id-box")).map((el) => ({
+      this.targetPeers = this.rosterPeers();
+      this.quickReplyOpen = true;
+    },
+
+    /** Reads the rendered roster rows, the shared source of Quick Reply and forwarding. */
+    rosterPeers() {
+      return Array.from(document.querySelectorAll("#peer-list .peer-id-box")).map((el) => ({
         id: el.dataset.peer || el.id.replace(/^peer-/, ""),
         name: el.querySelector(".peer-alias")?.textContent?.trim() || el.id.slice(5),
       }));
-      this.quickReplyOpen = true;
+    },
+
+    /** Enters or leaves the message selection mode used by forwarding. */
+    toggleSelecting() {
+      this.selecting = !this.selecting;
+      if (!this.selecting) this.clearSelected();
+    },
+
+    /** Drops the pending selection and closes the recipient picker. */
+    clearSelected() {
+      for (const el of document.querySelectorAll("#chat-messages [data-msg-id].selected")) {
+        el.classList.remove("selected");
+      }
+      this.selected = [];
+      this.forwardOpen = false;
+      this.forwardPeers = [];
+      this.forwardTargets = [];
+    },
+
+    /** Routes a chat click either to forwarding selection or to the usual actions. */
+    handleChatClick(event) {
+      if (!this.selecting) {
+        this.pickMessagePeer(event);
+        this.openImage(event);
+        return;
+      }
+
+      const el = event.target.closest(".msg-chat[data-msg-id]");
+      if (!el?.dataset.msgId) return;
+
+      const id = el.dataset.msgId;
+      const index = this.selected.indexOf(id);
+      if (index >= 0) {
+        this.selected.splice(index, 1);
+        el.classList.remove("selected");
+        return;
+      }
+      if (this.selectionFull) return;
+      this.selected.push(id);
+      el.classList.add("selected");
+    },
+
+    /** Opens the multi-recipient picker for the selected messages. */
+    openForward() {
+      if (this.selected.length === 0) return;
+      this.forwardPeers = this.rosterPeers();
+      this.forwardOpen = true;
+      this.$nextTick(() => window.refreshIcons());
+    },
+
+    /** Toggles one recipient in the forwarding picker. */
+    toggleForwardPeer(id) {
+      if (!id) return;
+      const index = this.forwardTargets.indexOf(id);
+      if (index >= 0) {
+        this.forwardTargets.splice(index, 1);
+        return;
+      }
+      if (this.forwardTargetsFull) return;
+      this.forwardTargets.push(id);
+    },
+
+    /** Reports whether the forwarding picker has selected a recipient. */
+    isForwardTarget(id) {
+      return this.forwardTargets.includes(id);
+    },
+
+    /** Sends the selected messages to every chosen recipient. */
+    async submitForward() {
+      if (this.forwarding || this.selected.length === 0 || this.forwardTargets.length === 0) return;
+      this.forwarding = true;
+
+      const body = new URLSearchParams();
+      this.selected.forEach((id) => body.append("messageID", id));
+      this.forwardTargets.forEach((id) => body.append("targetID", id));
+
+      try {
+        const response = await fetch("/forward", { method: "POST", body });
+        if (!response.ok) throw new Error(`forward request failed: ${response.status}`);
+
+        this.selecting = false;
+        this.clearSelected();
+      } catch (err) {
+        console.error("❌ Failed to forward messages:", err);
+        alert("Failed to forward messages");
+      } finally {
+        this.forwarding = false;
+      }
     },
 
     /** Reads the target from the clicked menu row, away from the x-for scope. */
@@ -619,7 +741,9 @@ document.addEventListener("alpine:init", () => {
     /** A name click enters DM inside a direct chat, but only picks a target in IRC Mode. */
     pickMessagePeer(event) {
       const el = event.target.closest(".name");
-      if (!el) return;
+      // A name inside the rendered body belongs to bot HTML, not to the
+      // message header that switches the conversation.
+      if (!el || el.closest(".txt, .forward-body")) return;
 
       if (this.direct) {
         this.selectPeer(el.dataset.peer, el.dataset.name);

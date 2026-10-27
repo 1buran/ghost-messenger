@@ -153,6 +153,28 @@
   border-left-color: var(--color-ghost-alert);
 }
 
+/* A message picked for forwarding keeps its rail and gains a neon frame. */
+.msg-chat.selected {
+  background: color-mix(in oklab, var(--color-ghost-neon) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ghost-neon) 45%, transparent);
+}
+
+/* At the selection limit only the picked messages stay actionable. */
+.forward-limit .msg-chat[data-msg-id]:not(.selected) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.msg-chat.is-forward .forward-note {
+  @apply mb-1 text-[0.6rem] uppercase tracking-[0.15em] opacity-70;
+  color: var(--color-ghost-neon);
+}
+
+.msg-chat.is-forward .forward-body {
+  @apply w-full min-w-0 break-words;
+  color: var(--chat-color);
+}
+
 /* In a direct conversation an outgoing line names the local user: the frame
    carries the recipient's alias, which is what the global feed has to show. */
 .has-self-alias .mode-dm .msg-chat.is-out .name {

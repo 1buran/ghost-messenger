@@ -37,6 +37,7 @@ type Repository interface {
 type Notifier interface {
 	NotifySend(msgID string, text any, to types.GhostID, alias string)
 	NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string)
+	NotifySendForward(msgID, note string, inner *protocol.GhostMessage, to types.GhostID, alias string)
 	NotifyFailed(msgID string)
 	NotifyAlert(text string)
 }
@@ -45,6 +46,7 @@ type Notifier interface {
 type messageStore interface {
 	SaveMessage(peer types.GhostID, id, data []byte, status messages.Status, direction messages.Direction) ([]byte, error)
 	UpdateMessageStatus(id []byte, update func(current messages.Status) messages.Status) error
+	RawMessage(id []byte) ([]byte, error)
 }
 
 type Service struct {

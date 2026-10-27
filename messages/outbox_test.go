@@ -8,12 +8,14 @@ import (
 )
 
 type fakeSender struct {
-	textTo    types.GhostID
-	text      string
-	textErr   error
-	imageTo   types.GhostID
-	imageData []byte
-	imageTtl  string
+	textTo     types.GhostID
+	text       string
+	textErr    error
+	imageTo    types.GhostID
+	imageData  []byte
+	imageTtl   string
+	forwardIDs []string
+	forwardTo  []types.GhostID
 }
 
 func (f *fakeSender) SendText(text string, to types.GhostID) (string, error) {
@@ -23,6 +25,10 @@ func (f *fakeSender) SendText(text string, to types.GhostID) (string, error) {
 
 func (f *fakeSender) SendImage(data []byte, title string, to types.GhostID) {
 	f.imageData, f.imageTtl, f.imageTo = data, title, to
+}
+
+func (f *fakeSender) Forward(ids []string, to []types.GhostID) {
+	f.forwardIDs, f.forwardTo = ids, to
 }
 
 func TestOutboxSendsTextInEffect(t *testing.T) {
@@ -62,6 +68,31 @@ func TestOutboxSendsImageInEffect(t *testing.T) {
 	if sender.imageTo != "peer-1" || sender.imageTtl != "pic" || len(sender.imageData) != 3 {
 		t.Fatalf("❌ SendImage(%q, %q, %v), want (peer-1, pic, 3 bytes)",
 			sender.imageTo, sender.imageTtl, sender.imageData)
+	}
+}
+
+func TestOutboxForwardsInEffect(t *testing.T) {
+	t.Parallel()
+	sender := &fakeSender{}
+	outbox, err := NewOutbox(sender)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := outbox.Update(OutgoingForward{
+		IDs: []string{"id-1", "id-2"},
+		To:  []types.GhostID{"peer-1", "peer-2"},
+	})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	eff()
+
+	if len(sender.forwardIDs) != 2 || sender.forwardIDs[0] != "id-1" {
+		t.Fatalf("❌ Forward ids = %v, want [id-1 id-2]", sender.forwardIDs)
+	}
+	if len(sender.forwardTo) != 2 || sender.forwardTo[1] != "peer-2" {
+		t.Fatalf("❌ Forward targets = %v, want [peer-1 peer-2]", sender.forwardTo)
 	}
 }
 

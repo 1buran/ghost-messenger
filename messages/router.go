@@ -38,9 +38,12 @@ type roster interface {
 
 // notifier is the UI notification contract used by message handlers.
 type notifier interface {
-	NotifyRecv(from string, text any, peer types.GhostID)
-	NotifyRecvHTML(from, text string, peer types.GhostID)
-	NotifyImage(from, bs64, title string, peer types.GhostID)
+	NotifyRecv(msgID, from string, text any, peer types.GhostID)
+	NotifyRecvHTML(msgID, from, text string, peer types.GhostID)
+	NotifyImage(msgID, from, bs64, title string, peer types.GhostID)
+	// NotifyForwardFrom renders a forwarded message: the note is the attribution
+	// line, and inner is the content-only source message.
+	NotifyForwardFrom(msgID, from, note string, inner *protocol.GhostMessage, peer types.GhostID)
 	// NotifyIncomingMessage announces an incoming message to the Android app
 	// (the notification shade), apart from the UI frame that renders it: it
 	// carries the body as it arrived, not the markup.
@@ -101,6 +104,8 @@ func (r *Router) dispatch(msg *protocol.GhostMessage) core.Effect {
 		return r.handleAck(msg)
 	case protocol.GhostMessage_SPEC:
 		return r.handleSpec(msg)
+	case protocol.GhostMessage_FORWARD:
+		return r.handleForward(msg)
 	}
 	return nil
 }
@@ -110,7 +115,7 @@ func (r *Router) handleText(msg *protocol.GhostMessage) core.Effect {
 	from := msg.SenderID()
 	alias := r.roster.Alias(from)
 	return func() core.Msg {
-		r.notify.NotifyRecv(alias, template.HTML(safeText), from) //nolint:gosec // safeText is escaped with html.EscapeString
+		r.notify.NotifyRecv(msg.GetId(), alias, template.HTML(safeText), from) //nolint:gosec // safeText is escaped with html.EscapeString
 		r.notify.NotifyIncomingMessage(alias, msg.GetText(), from)
 		return nil
 	}
@@ -120,7 +125,7 @@ func (r *Router) handleHTML(msg *protocol.GhostMessage) core.Effect {
 	from := msg.SenderID()
 	alias := r.roster.Alias(from)
 	return func() core.Msg {
-		r.notify.NotifyRecvHTML(alias, msg.GetText(), from)
+		r.notify.NotifyRecvHTML(msg.GetId(), alias, msg.GetText(), from)
 		r.notify.NotifyIncomingMessage(alias, msg.GetText(), from)
 		return nil
 	}
@@ -137,8 +142,33 @@ func (r *Router) handleImage(msg *protocol.GhostMessage) core.Effect {
 		title = "Photo"
 	}
 	return func() core.Msg {
-		r.notify.NotifyImage(alias, bs64, msg.GetText(), from)
+		r.notify.NotifyImage(msg.GetId(), alias, bs64, msg.GetText(), from)
 		r.notify.NotifyIncomingMessage(alias, title, from)
+		return nil
+	}
+}
+
+func (r *Router) handleForward(msg *protocol.GhostMessage) core.Effect {
+	inner, err := ForwardInner(msg.GetBlob())
+	if err != nil {
+		logger.Warn("failed to decode forwarded message", "id", msg.GetId(), "error", err)
+		return nil
+	}
+
+	note := NormalizeForwardNote(msg.GetText())
+	from := msg.SenderID()
+	alias := r.roster.Alias(from)
+
+	// The notification shade has no markup, so an image without a caption still
+	// has to say something. An HTML body is flattened by previewText there.
+	preview := inner.GetText()
+	if inner.GetType() == protocol.GhostMessage_IMAGE && strings.TrimSpace(preview) == "" {
+		preview = "Photo"
+	}
+
+	return func() core.Msg {
+		r.notify.NotifyForwardFrom(msg.GetId(), alias, note, inner, from)
+		r.notify.NotifyIncomingMessage(alias, preview, from)
 		return nil
 	}
 }

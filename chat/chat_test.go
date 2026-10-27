@@ -56,6 +56,12 @@ type fakeNotifier struct {
 	imageTo    types.GhostID
 	imageAlias string
 
+	forwardID    string
+	forwardNote  string
+	forwardInner *protocol.GhostMessage
+	forwardTo    types.GhostID
+	forwardAlias string
+
 	alertText string
 	failedID  string
 }
@@ -66,6 +72,10 @@ func (f *fakeNotifier) NotifySend(msgID string, text any, to types.GhostID, alia
 
 func (f *fakeNotifier) NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string) {
 	f.imageID, f.imageBs64, f.imageTitle, f.imageTo, f.imageAlias = msgID, bs64, title, to, alias
+}
+
+func (f *fakeNotifier) NotifySendForward(msgID, note string, inner *protocol.GhostMessage, to types.GhostID, alias string) {
+	f.forwardID, f.forwardNote, f.forwardInner, f.forwardTo, f.forwardAlias = msgID, note, inner, to, alias
 }
 
 func (f *fakeNotifier) NotifyAlert(text string) { f.alertText = text }
@@ -86,6 +96,8 @@ type fakeStore struct {
 
 	statuses  map[string]messages.Status
 	statusErr error
+
+	raw map[string][]byte
 }
 
 func (f *fakeStore) SaveMessage(peer types.GhostID, id, data []byte, status messages.Status, direction messages.Direction) ([]byte, error) {
@@ -95,6 +107,14 @@ func (f *fakeStore) SaveMessage(peer types.GhostID, id, data []byte, status mess
 	}
 	f.records = append(f.records, savedMessage{peer: peer, direction: direction, status: status, data: data, msg: msg})
 	return []byte("suffix"), f.err
+}
+
+func (f *fakeStore) RawMessage(id []byte) ([]byte, error) {
+	body, ok := f.raw[string(id)]
+	if !ok {
+		return nil, errors.New("message not found")
+	}
+	return body, nil
 }
 
 func (f *fakeStore) UpdateMessageStatus(id []byte, update func(current messages.Status) messages.Status) error {
@@ -113,7 +133,7 @@ func newTestService() (Service, *fakeChannel, *fakeRepo, *fakeNotifier, *fakeSto
 	channel := &fakeChannel{}
 	repo := &fakeRepo{peer: "peer-1", alias: "Alice"}
 	notify := &fakeNotifier{}
-	rec := &fakeStore{}
+	rec := &fakeStore{raw: make(map[string][]byte)}
 	svc := NewService("me", "Me", channel, repo, time.Second, notify, rec)
 	return svc, channel, repo, notify, rec
 }
@@ -399,5 +419,110 @@ func TestServiceSendFailureAlerts(t *testing.T) {
 				t.Fatalf("❌ no failure log frame, frames = %q", frames)
 			}
 		})
+	}
+}
+
+func TestServiceForwardsText(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	at := time.Date(2026, time.October, 20, 15, 25, 0, 0, time.Local)
+	raw, err := proto.Marshal(&protocol.GhostMessage{
+		Type:      protocol.GhostMessage_TEXT,
+		Id:        "source-id",
+		Text:      "hello",
+		SenderId:  "peer-1",
+		Timestamp: at.Unix(),
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw["source-id"] = raw
+
+	svc.Forward([]string{"source-id"}, []types.GhostID{"ghost-1"})
+
+	wantNote := messages.ForwardNote("Alice", at.Unix())
+	if channel.msg == nil || channel.msg.GetType() != protocol.GhostMessage_FORWARD {
+		t.Fatalf("❌ channel.msg = %v, want a FORWARD message", channel.msg)
+	}
+	if got := channel.msg.GetText(); got != wantNote {
+		t.Fatalf("❌ forward note = %q, want %q", got, wantNote)
+	}
+
+	inner := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(channel.msg.GetBlob(), inner); err != nil {
+		t.Fatal("❌", err)
+	}
+	if inner.GetType() != protocol.GhostMessage_TEXT || inner.GetText() != "hello" {
+		t.Fatalf("❌ inner = %v %q, want TEXT hello", inner.GetType(), inner.GetText())
+	}
+	if inner.GetId() != "" || inner.GetSenderId() != "" || inner.GetTimestamp() != 0 {
+		t.Fatalf("❌ inner metadata leaked: id=%q sender=%q ts=%d", inner.GetId(), inner.GetSenderId(), inner.GetTimestamp())
+	}
+	if notify.forwardID == "" || notify.forwardNote != wantNote || notify.forwardTo != "ghost-1" {
+		t.Fatalf("❌ NotifySendForward = (%q, %q, %q), want a note and ghost-1", notify.forwardID, notify.forwardNote, notify.forwardTo)
+	}
+	if len(rec.records) != 1 || rec.records[0].msg.GetType() != protocol.GhostMessage_FORWARD {
+		t.Fatalf("❌ records = %+v, want one FORWARD", rec.records)
+	}
+}
+
+func TestServiceFlattensForward(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, _, rec := newTestService()
+	inner := &protocol.GhostMessage{Type: protocol.GhostMessage_HTML, Text: "<div>digest</div>"}
+	innerPayload, err := proto.Marshal(inner)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	source := &protocol.GhostMessage{
+		Type: protocol.GhostMessage_FORWARD,
+		Text: "Forwarded from Alice · 15:25",
+		Blob: innerPayload,
+	}
+	raw, err := proto.Marshal(source)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw["source-id"] = raw
+
+	svc.Forward([]string{"source-id"}, []types.GhostID{"ghost-1"})
+
+	if channel.msg == nil || channel.msg.GetType() != protocol.GhostMessage_FORWARD {
+		t.Fatalf("❌ channel.msg = %v, want a FORWARD message", channel.msg)
+	}
+	if got := channel.msg.GetText(); got != source.GetText() {
+		t.Fatalf("❌ forward note = %q, want the original %q", got, source.GetText())
+	}
+	forwarded := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(channel.msg.GetBlob(), forwarded); err != nil {
+		t.Fatal("❌", err)
+	}
+	if forwarded.GetType() != protocol.GhostMessage_HTML || forwarded.GetText() != inner.GetText() {
+		t.Fatalf("❌ forwarded inner = %v %q, want HTML %q", forwarded.GetType(), forwarded.GetText(), inner.GetText())
+	}
+}
+
+func TestServiceSkipsUnsupportedForward(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	raw, err := proto.Marshal(&protocol.GhostMessage{Type: protocol.GhostMessage_ACK, Text: "id"})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw["source-id"] = raw
+
+	svc.Forward([]string{"source-id"}, []types.GhostID{"ghost-1"})
+
+	if channel.msg != nil {
+		t.Fatalf("❌ channel.msg = %v, want no message", channel.msg)
+	}
+	if len(rec.records) != 0 {
+		t.Fatalf("❌ records = %+v, want none", rec.records)
+	}
+	if notify.forwardID != "" {
+		t.Fatalf("❌ NotifySendForward was called with %q", notify.forwardID)
 	}
 }

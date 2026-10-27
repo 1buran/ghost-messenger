@@ -88,16 +88,24 @@ func (f *fakeStore) UpdateMessageStatus(id []byte, update func(current Status) S
 }
 
 type fakeNotifier struct {
+	recvID   string
 	recvFrom string
 	recvText string
 	recvPeer types.GhostID
 
+	htmlID   string
 	htmlFrom string
 	htmlText string
 
+	imageID    string
 	imageFrom  string
 	imageBs64  string
 	imageTitle string
+
+	forwardID    string
+	forwardFrom  string
+	forwardNote  string
+	forwardInner *protocol.GhostMessage
 
 	incomingAlias string
 	incomingText  string
@@ -113,14 +121,17 @@ type fakeNotifier struct {
 	infoText  string
 }
 
-func (f *fakeNotifier) NotifyRecv(from string, text any, peer types.GhostID) {
-	f.recvFrom, f.recvText, f.recvPeer = from, fmt.Sprint(text), peer
+func (f *fakeNotifier) NotifyRecv(msgID, from string, text any, peer types.GhostID) {
+	f.recvID, f.recvFrom, f.recvText, f.recvPeer = msgID, from, fmt.Sprint(text), peer
 }
-func (f *fakeNotifier) NotifyRecvHTML(from, text string, peer types.GhostID) {
-	f.htmlFrom, f.htmlText = from, text
+func (f *fakeNotifier) NotifyRecvHTML(msgID, from, text string, peer types.GhostID) {
+	f.htmlID, f.htmlFrom, f.htmlText = msgID, from, text
 }
-func (f *fakeNotifier) NotifyImage(from, bs64, title string, peer types.GhostID) {
-	f.imageFrom, f.imageBs64, f.imageTitle = from, bs64, title
+func (f *fakeNotifier) NotifyImage(msgID, from, bs64, title string, peer types.GhostID) {
+	f.imageID, f.imageFrom, f.imageBs64, f.imageTitle = msgID, from, bs64, title
+}
+func (f *fakeNotifier) NotifyForwardFrom(msgID, from, note string, inner *protocol.GhostMessage, peer types.GhostID) {
+	f.forwardID, f.forwardFrom, f.forwardNote, f.forwardInner = msgID, from, note, inner
 }
 func (f *fakeNotifier) NotifyIncomingMessage(alias, text string, peer types.GhostID) {
 	f.incomingAlias, f.incomingText, f.incomingPeer = alias, text, peer
@@ -573,5 +584,64 @@ func TestRouterIgnoresMeetWithInvalidAlias(t *testing.T) {
 	}
 	if roster.aliases["peer-1"] != "Alice" {
 		t.Fatalf("❌ alias was changed to %q, want Alice", roster.aliases["peer-1"])
+	}
+}
+
+func TestRouterDispatchesForward(t *testing.T) {
+	t.Parallel()
+
+	router, _, notifier := newTestRouter(t)
+	inner := &protocol.GhostMessage{Type: protocol.GhostMessage_HTML, Text: "<div>digest</div>"}
+	payload, err := proto.Marshal(inner)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_FORWARD,
+		Id:       testUUID,
+		Text:     "Forwarded from Alice · 15:25",
+		Blob:     payload,
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if notifier.forwardID != testUUID || notifier.forwardFrom != "Alice" {
+		t.Fatalf("❌ NotifyForwardFrom(%q, %q), want (%q, Alice)", notifier.forwardID, notifier.forwardFrom, testUUID)
+	}
+	if notifier.forwardNote != "Forwarded from Alice · 15:25" {
+		t.Fatalf("❌ forward note = %q", notifier.forwardNote)
+	}
+	if notifier.forwardInner == nil || notifier.forwardInner.GetText() != inner.GetText() {
+		t.Fatalf("❌ forward inner = %v, want %q", notifier.forwardInner, inner.GetText())
+	}
+	if notifier.incomingText != inner.GetText() {
+		t.Fatalf("❌ incoming preview = %q, want the inner body", notifier.incomingText)
+	}
+}
+
+func TestRouterRejectsNestedForward(t *testing.T) {
+	t.Parallel()
+
+	router, _, notifier := newTestRouter(t)
+	nested, err := proto.Marshal(&protocol.GhostMessage{Type: protocol.GhostMessage_FORWARD, Text: "nested"})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	if eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_FORWARD,
+		Id:       testUUID,
+		Text:     "Forwarded",
+		Blob:     nested,
+		SenderId: "peer-1",
+	})); eff != nil {
+		t.Fatal("❌ expected no effect for a nested FORWARD")
+	}
+	if notifier.forwardID != "" {
+		t.Fatalf("❌ NotifyForwardFrom was called with %q", notifier.forwardID)
 	}
 }
