@@ -1,0 +1,56 @@
+{{define "roster-menu"}}
+<div class="relative ml-auto flex flex-none items-center gap-1" @click.outside="peerMenu = ''">
+  <span
+    x-show="unreadFor('{{.ID}}') > 0"
+    x-text="unreadFor('{{.ID}}') > 99 ? '99+' : unreadFor('{{.ID}}')"
+    class="unread-badge flex-none min-w-[1rem] rounded-full bg-red-600 px-1 py-0.5 text-center text-[0.5rem] font-bold leading-none text-white"
+    x-cloak
+  ></span>
+  <button
+    type="button"
+    @click.stop="peerMenu = peerMenu === '{{.ID}}' ? '' : '{{.ID}}'"
+    :aria-expanded="peerMenu === '{{.ID}}'"
+    class="flex-none cursor-pointer p-0.5 opacity-40 transition-all hover:opacity-100"
+    aria-label="Contact actions"
+    aria-haspopup="menu"
+    title="Contact actions"
+  >
+    <i data-lucide="ellipsis-vertical" class="h-3.5 w-3.5"></i>
+  </button>
+  <div
+    x-show="peerMenu === '{{.ID}}'"
+    x-cloak
+    @click.stop
+    class="absolute right-0 top-full z-30 mt-1 w-36 overflow-hidden rounded border border-ghost-purple/40 bg-[#1a0a2e] text-[0.65rem] shadow-[0_6px_18px_rgba(0,0,0,0.6)]"
+    role="menu"
+  >
+    <button
+      type="button"
+      @click="peerMenu = ''; openShare('{{.ID}}', $el.closest('.peer-id-box').querySelector('.peer-alias').textContent.trim())"
+      class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left uppercase tracking-[0.1em] text-ghost-neon transition-colors hover:bg-ghost-purple/30"
+      role="menuitem"
+    >
+      <i data-lucide="share-2" class="h-3.5 w-3.5"></i>
+      <span>Share</span>
+    </button>
+    <a
+      href="/contact"
+      @click="peerMenu = ''"
+      class="flex w-full items-center gap-2 border-t border-white/5 px-3 py-2 uppercase tracking-[0.1em] text-ghost-neon transition-colors hover:bg-ghost-purple/30"
+      role="menuitem"
+    >
+      <i data-lucide="tag-plus" class="h-3.5 w-3.5"></i>
+      <span>Tag</span>
+    </a>
+    <a
+      href="/contact"
+      @click="peerMenu = ''"
+      class="flex w-full items-center gap-2 border-t border-white/5 px-3 py-2 uppercase tracking-[0.1em] text-ghost-alert transition-colors hover:bg-ghost-alert/20"
+      role="menuitem"
+    >
+      <i data-lucide="user-x" class="h-3.5 w-3.5"></i>
+      <span>Remove</span>
+    </a>
+  </div>
+</div>
+{{end}}

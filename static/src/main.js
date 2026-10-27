@@ -27,6 +27,9 @@ import {
   Share2,
   Copy,
   UserPlus,
+  EllipsisVertical,
+  TagPlus,
+  UserX,
 } from "lucide";
 
 const icons = {
@@ -52,6 +55,9 @@ const icons = {
   Share2,
   Copy,
   UserPlus,
+  EllipsisVertical,
+  TagPlus,
+  UserX,
 };
 
 window.htmx = htmx;
@@ -197,6 +203,9 @@ document.addEventListener("alpine:init", () => {
     shareError: false,
     identityStatus: "",
     identityError: false,
+
+    // The roster row whose actions menu is open; one menu at a time.
+    peerMenu: "",
 
     // Adding a contact: an invite link or a bare Peer ID pasted into Settings,
     // or the #add/<link> fragment the Android app hands over.
@@ -829,6 +838,7 @@ document.addEventListener("alpine:init", () => {
       this.peer = peer;
       this.quickReplyOpen = false;
       this.showCommands = false;
+      this.peerMenu = "";
 
       const targetInput = document.getElementById("targetID");
       if (targetInput) targetInput.value = id;
@@ -1248,7 +1258,7 @@ function syncSelfAlias() {
 }
 
 syncSelfAlias();
-selfAliasInput?.addEventListener("htmx:afterRequest", (e) => {
+selfAliasInput?.closest("form")?.addEventListener("htmx:afterRequest", (e) => {
   if (e.detail.successful) syncSelfAlias();
 });
 

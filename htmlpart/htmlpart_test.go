@@ -54,13 +54,28 @@ func TestLoadParts(t *testing.T) {
 func TestContactTemplates(t *testing.T) {
 	t.Parallel()
 
-	if got := ContactBot("ghost-1", "Echo", []byte("spec"), true); !bytes.Contains(got, []byte("Echo")) ||
-		!bytes.Contains(got, []byte(`openShare('ghost-1',`)) {
-		t.Fatalf("❌ ContactBot = %s, want the alias and the share action", got)
+	tests := []struct {
+		name  string
+		html  []byte
+		alias string
+	}{
+		{name: "bot", html: ContactBot("ghost-1", "Echo", []byte("spec"), true), alias: "Echo"},
+		{name: "user", html: ContactUser("ghost-1", "Alice", false), alias: "Alice"},
 	}
-	if got := ContactUser("ghost-1", "Alice", false); !bytes.Contains(got, []byte("Alice")) ||
-		!bytes.Contains(got, []byte(`openShare('ghost-1',`)) {
-		t.Fatalf("❌ ContactUser = %s, want the alias and the share action", got)
+
+	for _, tt := range tests {
+		for _, want := range []string{
+			tt.alias,
+			`openShare('ghost-1',`,
+			`data-lucide="ellipsis-vertical"`,
+			`data-lucide="tag-plus"`,
+			`data-lucide="user-x"`,
+			`href="/contact"`,
+		} {
+			if !bytes.Contains(tt.html, []byte(want)) {
+				t.Errorf("❌ Contact%s() = %s, want it to contain %q", tt.name, tt.html, want)
+			}
+		}
 	}
 }
 

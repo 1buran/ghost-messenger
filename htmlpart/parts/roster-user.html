@@ -1,19 +1,5 @@
 <div id="peer-{{.ID}}" @click="selectPeer('{{.ID}}', '{{.Alias}}')" data-peer="{{.ID}}" class="peer-id-box{{if .Online}} online{{end}}">
   <i data-lucide="ghost" stroke-width="1.5" class="status-icon w-3.5 h-3.5 flex-none opacity-80"></i>
   <span class="peer-alias">{{.Alias}}</span>
-  <span
-    x-show="unreadFor('{{.ID}}') > 0"
-    x-text="unreadFor('{{.ID}}') > 99 ? '99+' : unreadFor('{{.ID}}')"
-    class="unread-badge ml-auto flex-none min-w-[1rem] rounded-full bg-red-600 px-1 py-0.5 text-center text-[0.5rem] font-bold leading-none text-white"
-    x-cloak
-  ></span>
-  <button
-    type="button"
-    @click.stop="openShare('{{.ID}}', $el.closest('.peer-id-box').querySelector('.peer-alias').textContent.trim())"
-    class="flex-none cursor-pointer p-0.5 opacity-40 transition-all hover:opacity-100"
-    aria-label="Share contact"
-    title="Share contact"
-  >
-    <i data-lucide="share-2" class="h-3 w-3"></i>
-  </button>
+  {{template "roster-menu" .}}
 </div>

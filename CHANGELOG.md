@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Roster rows open an actions menu (ellipsis) with Share, Tag and Remove. Tag
+  and Remove lead to `/contact` for now; their update and delete requests will
+  follow.
+
+### Changed
+
+- The roster uses the same horizontal padding as Settings.
+- The nickname field is more compact, carries a heading above it and has a
+  Save / Broadcast new name button; Enter still saves as before.
+- The roster scrolls with the same thin neon scrollbar as the chat and logs.
+
 ## [v0.16.0] - 2026-10-27
 
 ### Added
