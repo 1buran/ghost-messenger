@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.16.0] - 2026-10-27
+
+### Added
+
+- Identity sharing in Settings: the current name and Ghost ID, a share action
+  that produces a `ghost://add/<peerID>?v=1&name=<alias>` link and a QR code,
+  and the same action for a saved contact from its roster row.
+- Adding a contact by pasting an invite link or a Peer ID (`POST /contact`).
+  The web client also accepts the `#add/<encoded link>` fragment, so the Android
+  app can hand over a scanned or clicked invite without a new bridge method.
+- `GET /share` returns the invite link as plain text and `GET /share/qr` returns
+  its PNG QR code; with `?id=<ghostID>` they share a saved contact instead of the
+  local identity. The QR is built by the node itself, so sharing works offline.
+
+### Fixed
+
+- The settings and roster name fields render the current alias instead of the
+  one captured when the node started.
+
 ## [v0.15.0] - 2026-10-27
 
 ### Backward Incompatible Changes
