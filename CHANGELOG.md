@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.17.0] - 2026-10-27
+
 ### Added
 
 - Roster rows open an actions menu (ellipsis) with Share, Tag and Remove. Tag
