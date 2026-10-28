@@ -333,6 +333,15 @@ func TestServiceControlMessages(t *testing.T) {
 			wantText: "ghost-room-test",
 		},
 		{
+			name: "bot stop",
+			call: func(s Service, _ *fakeChannel) (string, error) {
+				s.SendBotStop("peer-1", "ghost-1")
+				return "", nil
+			},
+			wantType: protocol.GhostMessage_TEXT,
+			wantText: "/stop",
+		},
+		{
 			name: "ack",
 			call: func(s Service, _ *fakeChannel) (string, error) {
 				return "", s.SendAck("msg-1", "ghost-1")
@@ -365,6 +374,21 @@ func TestServiceControlMessages(t *testing.T) {
 				t.Fatalf("❌ channel message text = %q, want %q", got, tt.wantText)
 			}
 		})
+	}
+}
+
+func TestServiceSendBotStopUsesCapturedPeer(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, _ := newTestService()
+
+	svc.SendBotStop("peer-2", "ghost-1")
+
+	if channel.to != "peer-2" {
+		t.Fatalf("❌ sent to %q, want the captured peer peer-2", channel.to)
+	}
+	if notify.alertText != "" {
+		t.Fatalf("❌ alert = %q, want none for the best-effort stop", notify.alertText)
 	}
 }
 

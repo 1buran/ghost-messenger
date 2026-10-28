@@ -27,6 +27,7 @@ import (
 	"github.com/1buran/ghost-messenger/sse"
 	"github.com/1buran/ghost-messenger/storage"
 	"github.com/1buran/ghost-messenger/storage/migrations"
+	"github.com/1buran/ghost-messenger/sweeper"
 	"github.com/1buran/ghost-messenger/types"
 	"github.com/1buran/ghost-messenger/ui"
 )
@@ -144,6 +145,13 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	roster := contacts.NewService(store)
 	roster.JoinRoom(node.GlobalRoom)
+	sweeperRuntime := sweeper.NewRuntime(store)
+	rmbot := sweeper.NewService(store, sweeperRuntime)
+	// A lock in the database at startup is stale: this process holds the
+	// Badger directory exclusively.
+	if err := sweeperRuntime.ResetLock(); err != nil {
+		logger.Warn("failed to reset the sweeper lock", "error", err)
+	}
 
 	logger.Success("DHT enabled")
 
@@ -165,6 +173,13 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	alias := roster.Alias(id)
 	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute, bus, store)
 
+	botSweeper, err := sweeper.NewSweeper(rmbot, sweeperRuntime, roster, messenger)
+	if err != nil {
+		logger.Error("create bot sweeper failed", "error", err)
+		return
+	}
+	dispatch.RegisterConsumer(botSweeper)
+
 	saveModel, err := messages.NewSaveModel(store)
 	if err != nil {
 		logger.Error("create save model failed", "error", err)
@@ -172,7 +187,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 	dispatch.RegisterConsumer(saveModel)
 
-	router, err := messages.NewRouter(roster, bus)
+	router, err := messages.NewRouter(roster, bus, rmbot)
 	if err != nil {
 		logger.Error("create message router failed", "error", err)
 		return
@@ -206,6 +221,9 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	dispatch.RegisterConsumer(rosterTimer)
 	go dispatch.Run(ctx)
 	dispatch.Send(rosterTimer)
+	// Cold start: run the bot removal sweeper once if runtime keys from a
+	// previous run are left. It does not poll after this.
+	dispatch.Send(sweeper.Sweep{})
 
 	ident := identity.NewService(roster, dis, messenger, id, alias)
 
@@ -235,6 +253,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/share", handlers.Share(nodeID, id, roster))
 	mux.HandleFunc("/share/qr", handlers.ShareQR(nodeID, id, roster))
 	mux.HandleFunc("/contact", handlers.AddContact(roster, id))
+	mux.HandleFunc("DELETE /contact", handlers.RemoveContact(roster, rmbot, dispatch))
 
 	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))
 

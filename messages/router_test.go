@@ -39,6 +39,15 @@ func (f *fakeRoster) UpdateBotSpec(id types.GhostID, bs64 []byte) {
 	f.specs[id] = bs64
 }
 
+type fakeRmbot struct {
+	confirmed []types.GhostID
+}
+
+func (f *fakeRmbot) Confirm(id types.GhostID) bool {
+	f.confirmed = append(f.confirmed, id)
+	return true
+}
+
 type fakeAcker struct {
 	called bool
 	msgID  string
@@ -159,7 +168,7 @@ func TestRouterDispatchesTextToTextHandler(t *testing.T) {
 	roster := &fakeRoster{aliases: map[types.GhostID]string{"peer-1": "Alice"}, specs: make(map[types.GhostID][]byte)}
 	notifier := &fakeNotifier{}
 
-	router, err := NewRouter(roster, notifier)
+	router, err := NewRouter(roster, notifier, &fakeRmbot{})
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -193,7 +202,7 @@ func TestRouterDispatchesMeetToMeetHandler(t *testing.T) {
 	roster := &fakeRoster{aliases: map[types.GhostID]string{"peer-1": "old"}, specs: make(map[types.GhostID][]byte)}
 	notifier := &fakeNotifier{}
 
-	router, err := NewRouter(roster, notifier)
+	router, err := NewRouter(roster, notifier, &fakeRmbot{})
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -225,7 +234,7 @@ func newTestRouter(t *testing.T) (*Router, *fakeRoster, *fakeNotifier) {
 	}
 	notifier := &fakeNotifier{}
 
-	router, err := NewRouter(roster, notifier)
+	router, err := NewRouter(roster, notifier, &fakeRmbot{})
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -246,11 +255,14 @@ func drain(t *testing.T, model core.Model, eff core.Effect) {
 func TestNewRouterRejectsNilDependencies(t *testing.T) {
 	t.Parallel()
 
-	if _, err := NewRouter(nil, &fakeNotifier{}); err == nil {
+	if _, err := NewRouter(nil, &fakeNotifier{}, &fakeRmbot{}); err == nil {
 		t.Fatal("❌ NewRouter(nil roster) succeeded, want error")
 	}
-	if _, err := NewRouter(&fakeRoster{}, nil); err == nil {
+	if _, err := NewRouter(&fakeRoster{}, nil, &fakeRmbot{}); err == nil {
 		t.Fatal("❌ NewRouter(nil notify) succeeded, want error")
+	}
+	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, nil); err == nil {
+		t.Fatal("❌ NewRouter(nil rmbot) succeeded, want error")
 	}
 }
 
@@ -385,7 +397,17 @@ func TestRouterIgnoresSubscribeWithInvalidRoom(t *testing.T) {
 func TestRouterDispatchesUnsubscribe(t *testing.T) {
 	t.Parallel()
 
-	router, roster, notifier := newTestRouter(t)
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "Alice"},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	notifier := &fakeNotifier{}
+	rmbot := &fakeRmbot{}
+
+	router, err := NewRouter(roster, notifier, rmbot)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
 
 	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_UNSUBSCRIBE,
@@ -403,6 +425,9 @@ func TestRouterDispatchesUnsubscribe(t *testing.T) {
 	}
 	if roster.deletedSpec != "peer-1" {
 		t.Fatalf("❌ DeleteBotSpec(%q), want peer-1", roster.deletedSpec)
+	}
+	if len(rmbot.confirmed) != 1 || rmbot.confirmed[0] != "peer-1" {
+		t.Fatalf("❌ Confirm(%v), want [peer-1]", rmbot.confirmed)
 	}
 	if !notifier.specSet || len(notifier.spec) != 0 {
 		t.Fatalf("❌ the spec was not reset: specSet=%v spec=%q, want an empty payload",

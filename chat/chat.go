@@ -22,6 +22,14 @@ import (
 // UI log tab.
 var logger = logging.New("chat")
 
+const (
+	// botStopCommand is the bot command that ends a subscription.
+	botStopCommand = "/stop"
+	// botStopTimeout bounds the best-effort stop control: the sweeper retries
+	// it on the next run, so a slow peer must not hold the sender.
+	botStopTimeout = 5 * time.Second
+)
+
 type Channel interface {
 	// Send sends an already marshaled message payload to the given peer and
 	// returns an error if delivery failed.
@@ -189,6 +197,30 @@ func (s Service) SendUnsubscribe(room string, to types.GhostID) string {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_UNSUBSCRIBE, room)
 	_ = s.Send(msg, to)
 	return msg.GetId()
+}
+
+// SendBotStop asks a bot to stop the subscription. It is a control message: it
+// is neither stored nor shown, and a delivery failure is only logged because
+// the sweeper retries it on the next run. The peer is passed in because
+// the contact may already be gone from the roster.
+func (s Service) SendBotStop(peer types.PeerID, to types.GhostID) {
+	if peer == "" {
+		return
+	}
+
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, botStopCommand)
+	data, err := proto.Marshal(msg)
+	if err != nil {
+		logger.Warn("failed to marshal the bot stop message", "to", to, "error", err)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), botStopTimeout)
+	defer cancel()
+
+	if err := s.channel.Send(ctx, data, peer); err != nil {
+		logger.Warn("failed to send the bot stop message", "to", to, "error", err)
+	}
 }
 
 func (s Service) SendAck(msgID string, to types.GhostID) error {

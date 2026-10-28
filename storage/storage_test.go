@@ -5,8 +5,11 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	msg "github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/sweeper"
+	"github.com/1buran/ghost-messenger/types"
 )
 
 func newTestStore(t *testing.T) *Storage {
@@ -194,5 +197,103 @@ func TestMessagesRoundTrip(t *testing.T) {
 	}
 	if !bytes.Equal(body, []byte("one")) {
 		t.Fatalf("❌ RawMessage = %q, want one", body)
+	}
+}
+
+func TestRmbotRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	id := types.GhostID("ghost-1")
+
+	if err := store.StageRmbot(id); err != nil {
+		t.Fatal("❌", err)
+	}
+	if !store.RmbotPending(id) {
+		t.Fatal("❌ RmbotPending = false after StageRmbot")
+	}
+	state, ok, err := store.RmbotState(id)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !ok || state != sweeper.StatePending {
+		t.Fatalf("❌ RmbotState = (%v, %v), want (pending, true)", state, ok)
+	}
+
+	if confirmed, err := store.ConfirmRmbot(id); err != nil || !confirmed {
+		t.Fatalf("❌ ConfirmRmbot = (%v, %v), want (true, nil)", confirmed, err)
+	}
+	state, _, err = store.RmbotState(id)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if state != sweeper.StateConfirmed {
+		t.Fatalf("❌ RmbotState = %v, want confirmed", state)
+	}
+
+	var loaded []types.GhostID
+	if err := store.LoadRmbots(func(id types.GhostID, _ sweeper.State) bool {
+		loaded = append(loaded, id)
+		return true
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(loaded) != 1 || loaded[0] != id {
+		t.Fatalf("❌ LoadRmbots = %v, want [%s]", loaded, id)
+	}
+
+	if err := store.DeleteRmbot(id); err != nil {
+		t.Fatal("❌", err)
+	}
+	if store.RmbotPending(id) {
+		t.Fatal("❌ RmbotPending = true after DeleteRmbot")
+	}
+}
+
+func TestRuntimeRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	key := "sweeper:rmbot:ghost-1:start"
+
+	if err := store.SaveRuntime(key, []byte("123")); err != nil {
+		t.Fatal("❌", err)
+	}
+	value, ok, err := store.LoadRuntime(key)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !ok || !bytes.Equal(value, []byte("123")) {
+		t.Fatalf("❌ LoadRuntime = (%q, %v), want (123, true)", value, ok)
+	}
+	if has, err := store.HasRuntimePrefix("sweeper:rmbot:"); err != nil || !has {
+		t.Fatalf("❌ HasRuntimePrefix = (%v, %v), want (true, nil)", has, err)
+	}
+	if ok, err := store.AcquireRuntime("sweeper:lock", time.Minute); err != nil || !ok {
+		t.Fatalf("❌ AcquireRuntime = (%v, %v), want (true, nil)", ok, err)
+	}
+	if ok, err := store.AcquireRuntime("sweeper:lock", time.Minute); err != nil || ok {
+		t.Fatalf("❌ second AcquireRuntime = (%v, %v), want (false, nil)", ok, err)
+	}
+	if err := store.DeleteRuntime("sweeper:lock"); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	var keys [][]byte
+	if err := store.ScanRuntime("sweeper:rmbot:", func(key, _ []byte) bool {
+		keys = append(keys, append([]byte(nil), key...))
+		return true
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(keys) != 1 || !bytes.Equal(keys[0], []byte(key)) {
+		t.Fatalf("❌ ScanRuntime keys = %q, want [%s]", keys, key)
+	}
+
+	if err := store.DeleteRuntimePrefix("sweeper:rmbot:ghost-1:"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if has, err := store.HasRuntimePrefix("sweeper:rmbot:"); err != nil || has {
+		t.Fatalf("❌ HasRuntimePrefix = (%v, %v), want (false, nil) after DeleteRuntimePrefix", has, err)
 	}
 }

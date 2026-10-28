@@ -11,8 +11,11 @@ import (
 	"github.com/1buran/ghost-messenger/storage/events"
 	"github.com/1buran/ghost-messenger/storage/messages"
 	"github.com/1buran/ghost-messenger/storage/peers"
+	"github.com/1buran/ghost-messenger/storage/rmbot"
 	"github.com/1buran/ghost-messenger/storage/rooms"
+	"github.com/1buran/ghost-messenger/storage/runtime"
 	"github.com/1buran/ghost-messenger/storage/specs"
+	"github.com/1buran/ghost-messenger/sweeper"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -29,6 +32,8 @@ type Storage struct {
 	peers    *peers.Repo
 	events   *events.Repo
 	messages *messages.Repo
+	rmbot    *rmbot.Repo
+	runtime  *runtime.Repo
 }
 
 // SaveRoom adds a room to the rooms repository.
@@ -60,6 +65,59 @@ func (s Storage) IsPeerBot(id types.GhostID) bool { return s.peers.BotFlag(id) }
 
 // DeletePeer removes the contact from the peers repository.
 func (s Storage) DeletePeer(id types.GhostID) error { return s.peers.Delete(id) }
+
+// StageRmbot records a pending removal of the contact.
+func (s Storage) StageRmbot(id types.GhostID) error { return s.rmbot.Stage(id) }
+
+// ConfirmRmbot marks a pending removal as confirmed and reports whether
+// the contact has a removal entry.
+func (s Storage) ConfirmRmbot(id types.GhostID) (bool, error) {
+	return s.rmbot.Confirm(id)
+}
+
+// RmbotState returns the removal state of the contact.
+func (s Storage) RmbotState(id types.GhostID) (sweeper.State, bool, error) {
+	return s.rmbot.State(id)
+}
+
+// LoadRmbots iterates over every staged rmbot.
+func (s Storage) LoadRmbots(fn func(id types.GhostID, state sweeper.State) bool) error {
+	return s.rmbot.Load(fn)
+}
+
+// DeleteRmbot drops the removal entry.
+func (s Storage) DeleteRmbot(id types.GhostID) error { return s.rmbot.Delete(id) }
+
+// RmbotPending reports whether the contact has a staged rmbot removal.
+func (s Storage) RmbotPending(id types.GhostID) bool {
+	_, ok, err := s.rmbot.State(id)
+	return err == nil && ok
+}
+
+// SaveRuntime stores runtime metadata under key.
+func (s Storage) SaveRuntime(key string, value []byte) error { return s.runtime.Save(key, value) }
+
+// LoadRuntime returns the runtime metadata under key and whether it exists.
+func (s Storage) LoadRuntime(key string) ([]byte, bool, error) { return s.runtime.Load(key) }
+
+// AcquireRuntime sets the runtime key with ttl unless it already exists.
+func (s Storage) AcquireRuntime(key string, ttl time.Duration) (bool, error) {
+	return s.runtime.Acquire(key, ttl)
+}
+
+// DeleteRuntime removes the runtime key.
+func (s Storage) DeleteRuntime(key string) error { return s.runtime.Delete(key) }
+
+// DeleteRuntimePrefix removes every runtime key under prefix.
+func (s Storage) DeleteRuntimePrefix(prefix string) error { return s.runtime.DeletePrefix(prefix) }
+
+// HasRuntimePrefix reports whether at least one runtime key exists under prefix.
+func (s Storage) HasRuntimePrefix(prefix string) (bool, error) { return s.runtime.HasPrefix(prefix) }
+
+// ScanRuntime iterates over the runtime keys under prefix.
+func (s Storage) ScanRuntime(prefix string, fn func(key, value []byte) bool) error {
+	return s.runtime.Scan(prefix, fn)
+}
 
 // MarkPeerAsBot marks the contact as a bot.
 func (s Storage) MarkPeerAsBot(id types.GhostID) error { return s.peers.SetBotFlag(id) }
@@ -117,6 +175,11 @@ func (s Storage) FeedMessages(before []byte, limit int) ([]msg.Message, error) {
 	return s.messages.Feed(before, limit)
 }
 
+// DeleteMessages removes every stored message of the peer.
+func (s Storage) DeleteMessages(peer types.GhostID) error {
+	return s.messages.Delete(peer)
+}
+
 // UpdateMessageStatus updates the delivery status of the message with the given ID.
 func (s Storage) UpdateMessageStatus(id []byte, update func(current msg.Status) msg.Status) error {
 	return s.messages.UpdateStatus(id, update)
@@ -171,6 +234,8 @@ func InitStore(ctx context.Context, basePath string) (*Storage, error) {
 	s.peers = peers.New(db)
 	s.events = events.New(db)
 	s.messages = messages.New(db)
+	s.rmbot = rmbot.New(db)
+	s.runtime = runtime.New(db)
 	go s.runBackgroundDBCompactor(ctx)
 
 	return s, nil

@@ -58,23 +58,31 @@ type notifier interface {
 	NotifyInfo(text string)
 }
 
+// rmbotConfirmer marks a staged contact removal as confirmed by the peer.
+type rmbotConfirmer interface {
+	Confirm(id types.GhostID) bool
+}
+
 // Router renders incoming messages; SaveModel persists renderable ones and
 // AckModel acknowledges them. It implements core.Model.
 type Router struct {
 	roster roster
 	notify notifier
+	rmbot  rmbotConfirmer
 }
 
 // NewRouter returns a Router with the dependencies the handlers need.
 // All dependencies must be non-nil.
-func NewRouter(roster roster, notify notifier) (*Router, error) {
+func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer) (*Router, error) {
 	switch {
 	case roster == nil:
 		return nil, errors.New("roster is nil")
 	case notify == nil:
 		return nil, errors.New("notify is nil")
+	case rmbot == nil:
+		return nil, errors.New("rmbot is nil")
 	}
-	return &Router{roster: roster, notify: notify}, nil
+	return &Router{roster: roster, notify: notify, rmbot: rmbot}, nil
 }
 
 // Update implements core.Model.
@@ -206,6 +214,10 @@ func (r *Router) handleUnsubscribe(msg *protocol.GhostMessage) core.Effect {
 	return func() core.Msg {
 		r.roster.ExitRoom(msg.GetText())
 		r.roster.DeleteBotSpec(from)
+		// A staged bot removal completes only after this acknowledgement: the
+		// sweeper keeps sending /stop and deletes the stored contact once the
+		// removal is confirmed here.
+		r.rmbot.Confirm(from)
 		// The manifest is gone, so the client has to drop its command menu back
 		// to the base one (/start). An open chat keeps its own copy of the peer:
 		// the roster refresh alone does not reach it, and without this the chat
