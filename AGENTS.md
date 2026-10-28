@@ -4,10 +4,12 @@ Instructions for AI agents working in this repository.
 
 ## Agent-Specific Instructions
 
-- After changes to logic, public API, or a refactoring, add a note to
+- After changes to logic, public API, or a refactoring, add one note to
   `~/worklogs/ghost-messenger.txt` (the maintainer's local notes, outside the
-  repo) describing what changed and why. Write new entries at the beginning of
-  the file (newest first) using the `@date`, `@title` and `@pt` markers.
+  repo) describing the final change set and why. Write it once, when the task is
+  finished and the user approves the commit; do not log intermediate iterations,
+  rework or refactoring. Write new entries at the beginning of the file (newest
+  first) using the `@date`, `@title` and `@pt` markers.
 - Update `CHANGELOG.md` under `[Unreleased]` in the same change set for every
   notable change (public API, behavior, fixes, removals, security); do not
   defer changelog assembly to release time.
