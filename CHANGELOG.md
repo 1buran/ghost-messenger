@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The roster actions menu removes a contact: the client sends
+  `DELETE /contact?id=<ghostID>`. A plain contact is deleted at once: its stored
+  peer record with the alias and flags and the whole conversation with message
+  bodies and metadata go away, and a conversation or a Quick Reply target aimed
+  at it is cleared.
+- Removing a bot follows the bot protocol instead. The contact is staged under
+  `rmbot:<ghostID>` and hidden from the roster immediately; the removal is
+  signalled by `runtime:sweeper:rmbot:<ghostID>:start`, which carries the start
+  time. The sweeper starts on that event and once at cold start when runtime
+  keys from a previous run exist, keeps sending `/stop` until the bot answers
+  with `UNSUBSCRIBE`, then deletes the stored contact like a plain one, bot spec
+  included, and drops its runtime keys. It retries only while work remains and
+  stops when the last runtime key is gone, so there is no periodic polling; the
+  request itself does not depend on the network.
+
 ## [v0.17.0] - 2026-10-27
 
 ### Added

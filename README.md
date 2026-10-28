@@ -194,6 +194,17 @@ the local page with that fragment, so a scanned or clicked invite is added
 without a new bridge method. The in-app QR scanner and the intent filter live in
 the Android repository; the core owns the payload and the import.
 
+A client removes a saved contact with `DELETE /contact?id=<ghostID>`. A plain
+contact goes at once, together with the whole conversation, message bodies and
+metadata included. A bot is staged under `rmbot:<ghostID>` and hidden from the
+roster immediately; the removal is signalled by
+`runtime:sweeper:rmbot:<ghostID>:start`, which carries its start time. The
+sweeper starts on that event and once at cold start when runtime keys from a
+previous run exist, keeps sending `/stop` until the bot answers with
+`UNSUBSCRIBE`, then deletes the stored contact and its runtime keys. It retries
+only while work remains and stops when the last key is gone, so there is no
+periodic polling, and a staged removal completes when the bot becomes reachable.
+
 A custom scheme needs no permission. Add a `VIEW` intent filter with the
 `DEFAULT` and `BROWSABLE` categories and `ghost`/`add` as scheme and host;
 Android opens the app, or shows a chooser when more than one app handles the
