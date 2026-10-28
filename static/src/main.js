@@ -1097,6 +1097,32 @@ document.addEventListener("alpine:init", () => {
     },
 
     /**
+     * Removes the contact from the roster and refreshes the list right away.
+     * The conversation is deleted with it; an open one or a Quick Reply aimed
+     * at the contact is dropped.
+     */
+    async removeContact(id, name) {
+      if (!id) return;
+
+      if (!confirm(`Remove ${name || id} from contacts and delete the conversation?`)) return;
+
+      try {
+        const response = await fetch(`/contact?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+        if (!response.ok) {
+          const text = (await response.text()).trim();
+          throw new Error(text || `remove contact failed: ${response.status}`);
+        }
+
+        this.clearPeerUnread(id);
+        if (this.peer.id === id) this.clearTarget();
+        await window.htmx.ajax("GET", "/roster", { target: "#peer-list", swap: "innerHTML" });
+      } catch (err) {
+        console.error("❌ Failed to remove the contact:", err);
+        alert("Failed to remove the contact");
+      }
+    },
+
+    /**
      * Handles the #add/<encoded link> fragment. The invite is replaced with the
      * result, so Back does not return to an import screen that cannot be shown.
      */

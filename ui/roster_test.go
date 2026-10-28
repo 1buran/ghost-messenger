@@ -43,24 +43,31 @@ func (f fakePeers) ConnectedPeers() (peers, bots []types.PeerID) {
 // id is its own ghost id here: the real repository encrypts it, which the roster
 // does not care about.
 type fakeStore struct {
-	nodes map[types.GhostID]types.PeerID
-	alias map[types.GhostID]string
-	bots  map[types.GhostID]bool
-	specs map[types.GhostID][]byte
+	nodes   map[types.GhostID]types.PeerID
+	alias   map[types.GhostID]string
+	bots    map[types.GhostID]bool
+	specs   map[types.GhostID][]byte
+	pending map[types.GhostID]bool
 }
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{
-		nodes: map[types.GhostID]types.PeerID{},
-		alias: map[types.GhostID]string{},
-		bots:  map[types.GhostID]bool{},
-		specs: map[types.GhostID][]byte{},
+		nodes:   map[types.GhostID]types.PeerID{},
+		alias:   map[types.GhostID]string{},
+		bots:    map[types.GhostID]bool{},
+		specs:   map[types.GhostID][]byte{},
+		pending: map[types.GhostID]bool{},
 	}
 }
+
+func (f *fakeStore) RmbotPending(id types.GhostID) bool { return f.pending[id] }
 
 func (f *fakeStore) Alias(id types.GhostID) string     { return f.alias[id] }
 func (f *fakeStore) AliasPeer(id types.PeerID) string  { return f.alias[types.GhostID(id)] }
 func (f *fakeStore) DeletePeer(id types.GhostID) error { return nil }
+func (f *fakeStore) DeleteMessages(id types.GhostID) error {
+	return nil
+}
 func (f *fakeStore) SaveAlias(id types.GhostID, alias string) error {
 	f.alias[id] = alias
 	return nil
@@ -129,6 +136,20 @@ func TestRosterModelStoresABotThatAlsoServesMessages(t *testing.T) {
 	}
 	if !strings.Contains(string(sink.last), "is-bot") {
 		t.Fatalf("❌ the rendered entry is not a bot entry: %s", sink.last)
+	}
+}
+
+func TestRosterHTMLHidesPendingRmbot(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeStore()
+	if err := store.SavePeer("peer-1", false); err != nil {
+		t.Fatal("❌", err)
+	}
+	store.pending["peer-1"] = true
+
+	if html := RosterHTML(contacts.NewService(store), nil, nil, "me"); len(html) != 0 {
+		t.Fatalf("❌ a contact queued for removal is still rendered: %s", html)
 	}
 }
 

@@ -3,6 +3,7 @@ package messages
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -449,5 +450,147 @@ func TestSaveDeduplicatesConcurrentWriters(t *testing.T) {
 	}
 	if stored != 1 || duplicates != 1 {
 		t.Fatalf("❌ stored=%d duplicates=%d, want one of each", stored, duplicates)
+	}
+}
+
+func TestDeleteRemovesPeerMessages(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		history := newTestRepo(t)
+
+		saves := []struct {
+			peer types.GhostID
+			id   []byte
+		}{
+			{peer: "peer-a", id: []byte("id-1")},
+			{peer: "peer-a", id: []byte("id-2")},
+			{peer: "peer-b", id: []byte("id-3")},
+		}
+		for _, s := range saves {
+			if _, err := history.Save(s.peer, s.id, []byte("body"), msg.Received, msg.Incoming); err != nil {
+				t.Fatal("❌", err)
+			}
+			time.Sleep(time.Millisecond)
+		}
+
+		if err := history.Delete("peer-a"); err != nil {
+			t.Fatal("❌", err)
+		}
+		if err := history.Delete("peer-a"); err != nil { // idempotent
+			t.Fatal("❌", err)
+		}
+
+		got, err := history.Load("peer-a", nil, 10)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("❌ Load(peer-a) returned %d messages, want none", len(got))
+		}
+
+		feed, err := history.Feed(nil, 10)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		if len(feed) != 1 || feed[0].Peer != "peer-b" {
+			t.Fatalf("❌ Feed = %+v, want only peer-b", feed)
+		}
+
+		if _, err := history.RawMessage([]byte("id-1")); !errors.Is(err, badger.ErrKeyNotFound) {
+			t.Fatalf("❌ RawMessage(id-1) error = %v, want ErrKeyNotFound", err)
+		}
+		if _, err := history.RawMessage([]byte("id-3")); err != nil {
+			t.Fatalf("❌ RawMessage(id-3) error = %v, want nil", err)
+		}
+
+		if n := countPrefix(t, history, bodyPrefix); n != 1 {
+			t.Fatalf("❌ message bodies = %d, want 1", n)
+		}
+		if n := countPrefix(t, history, metaPrefix); n != 1 {
+			t.Fatalf("❌ message metadata = %d, want 1", n)
+		}
+		if n := countPrefix(t, history, peerKeyPrefix("peer-a")); n != 0 {
+			t.Fatalf("❌ peer-a index keys = %d, want 0", n)
+		}
+	})
+}
+
+func TestDeleteRejectsEmptyPeer(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+
+	if err := history.Delete(""); err == nil {
+		t.Fatal("❌ Delete(empty) error = nil, want an error")
+	}
+}
+
+func countPrefix(t *testing.T, repo *Repo, prefix []byte) int {
+	t.Helper()
+
+	var n int
+	err := repo.db.View(func(txn *badger.Txn) error {
+		opts := badger.DefaultIteratorOptions
+		opts.PrefetchValues = false
+		it := txn.NewIterator(opts)
+		defer it.Close()
+		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+			n++
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	return n
+}
+
+func TestDeleteRemovesMoreThanOneBatch(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+	const total = deleteBatch + 10
+	for i := range total {
+		id := []byte(fmt.Sprintf("id-%d", i))
+		if _, err := history.Save("peer-a", id, []byte("body"), msg.Received, msg.Incoming); err != nil {
+			t.Fatal("❌", err)
+		}
+	}
+	if _, err := history.Save("peer-b", []byte("keep"), []byte("body"), msg.Received, msg.Incoming); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	if err := history.Delete("peer-a"); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	if n := countPrefix(t, history, peerKeyPrefix("peer-a")); n != 0 {
+		t.Fatalf("❌ peer-a index keys = %d, want 0", n)
+	}
+	if n := countPrefix(t, history, bodyPrefix); n != 1 {
+		t.Fatalf("❌ message bodies = %d, want 1", n)
+	}
+	if n := countPrefix(t, history, metaPrefix); n != 1 {
+		t.Fatalf("❌ message metadata = %d, want 1", n)
+	}
+
+	feed, err := history.Feed(nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(feed) != 1 || feed[0].Peer != "peer-b" {
+		t.Fatalf("❌ Feed = %+v, want only peer-b", feed)
+	}
+	if _, err := history.RawMessage([]byte("id-0")); !errors.Is(err, badger.ErrKeyNotFound) {
+		t.Fatalf("❌ RawMessage(id-0) error = %v, want ErrKeyNotFound", err)
+	}
+	if _, err := history.RawMessage([]byte(fmt.Sprintf("id-%d", total-1))); !errors.Is(err, badger.ErrKeyNotFound) {
+		t.Fatalf("❌ RawMessage(last) error = %v, want ErrKeyNotFound", err)
+	}
+	body, err := history.RawMessage([]byte("keep"))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !bytes.Equal(body, []byte("body")) {
+		t.Fatalf("❌ RawMessage(keep) = %q, want body", body)
 	}
 }

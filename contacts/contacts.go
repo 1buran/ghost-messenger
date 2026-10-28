@@ -23,6 +23,12 @@ type Repository interface {
 	PeerNode(id types.GhostID) (types.PeerID, error)
 	GhostID(id types.PeerID) types.GhostID
 
+	// messages contract:
+	DeleteMessages(id types.GhostID) error
+
+	// rmbot contract:
+	RmbotPending(id types.GhostID) bool
+
 	// rooms contract:
 	SaveRoom(room string) error
 	DeleteRoom(room string) error
@@ -59,14 +65,31 @@ func (s *Service) Alias(id types.GhostID) string       { return s.repo.Alias(id)
 func (s *Service) AliasPeer(id types.PeerID) string    { return s.repo.AliasPeer(id) }
 func (s *Service) ID(node types.PeerID) types.GhostID  { return s.repo.GhostID(node) }
 
+// RmbotPending reports whether the contact is queued for removal and must be
+// hidden from the roster until its data is deleted.
+func (s *Service) RmbotPending(id types.GhostID) bool { return s.repo.RmbotPending(id) }
+
 func (s *Service) PeerAddressMatch(peerID peer.ID, rawGhostID string) bool {
 	return types.GhostID(rawGhostID) == s.repo.GhostID(types.PeerID(peerID.String()))
 }
 
-func (s *Service) Delete(id types.GhostID) {
-	if err := s.repo.DeletePeer(id); err != nil {
-		fmt.Printf("GHOST: delete peer from storage failed: %s", err)
+// Delete removes the contact and everything stored for it: the conversation,
+// the bot spec (bots only) and the peer record with its alias and flags. The
+// peer record goes last, so a failure leaves the contact record in place
+// instead of a peer whose data is already gone.
+func (s *Service) Delete(id types.GhostID) error {
+	if err := s.repo.DeleteMessages(id); err != nil {
+		return fmt.Errorf("failed to delete the conversation: %w", err)
 	}
+	if s.repo.BotFlag(id) {
+		if err := s.repo.DeleteSpec(id); err != nil {
+			return fmt.Errorf("failed to delete the bot spec: %w", err)
+		}
+	}
+	if err := s.repo.DeletePeer(id); err != nil {
+		return fmt.Errorf("failed to delete the peer: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) SetAlias(id types.GhostID, alias string) {

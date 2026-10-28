@@ -2,13 +2,16 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/identity"
+	"github.com/1buran/ghost-messenger/sweeper"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -185,5 +188,120 @@ func TestAddContactNamesPlaceholder(t *testing.T) {
 	}
 	if got := roster.set[id]; got != "Alice" {
 		t.Fatalf("❌ alias = %q, want Alice", got)
+	}
+}
+
+type fakeContactRemover struct {
+	deleted []types.GhostID
+	bot     bool
+	err     error
+}
+
+func (f *fakeContactRemover) Bot(types.GhostID) bool { return f.bot }
+
+func (f *fakeContactRemover) Delete(id types.GhostID) error {
+	f.deleted = append(f.deleted, id)
+	return f.err
+}
+
+type fakeRmbotStager struct {
+	staged []types.GhostID
+	err    error
+}
+
+func (f *fakeRmbotStager) Stage(id types.GhostID) error {
+	f.staged = append(f.staged, id)
+	return f.err
+}
+
+func newRemoveRequest(target string) *http.Request {
+	return httptest.NewRequestWithContext(context.Background(), http.MethodDelete, target, nil)
+}
+
+func TestRemoveContact(t *testing.T) {
+	t.Parallel()
+
+	id := types.GhostID("AbCdEf12345")
+	roster := &fakeContactRemover{}
+
+	rr := httptest.NewRecorder()
+	RemoveContact(roster, &fakeRmbotStager{}, core.NewDispatcher())(rr, newRemoveRequest("/contact?id="+string(id)))
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusNoContent, rr.Body.String())
+	}
+	if len(roster.deleted) != 1 || roster.deleted[0] != id {
+		t.Fatalf("❌ deleted = %v, want [%s]", roster.deleted, id)
+	}
+}
+
+func TestRemoveContactStagesBot(t *testing.T) {
+	t.Parallel()
+
+	id := types.GhostID("AbCdEf12345")
+	roster := &fakeContactRemover{bot: true}
+	stager := &fakeRmbotStager{}
+	dispatch, capture := newCaptureDispatcher(t)
+
+	rr := httptest.NewRecorder()
+	RemoveContact(roster, stager, dispatch)(rr, newRemoveRequest("/contact?id="+string(id)))
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusNoContent, rr.Body.String())
+	}
+	if len(stager.staged) != 1 || stager.staged[0] != id {
+		t.Fatalf("❌ staged = %v, want [%s]", stager.staged, id)
+	}
+	if len(roster.deleted) != 0 {
+		t.Fatalf("❌ deleted = %v, want no immediate delete", roster.deleted)
+	}
+	if _, ok := waitCapture(t, capture.got).(sweeper.Sweep); !ok {
+		t.Fatal("❌ expected a sweeper.Sweep message")
+	}
+}
+
+func TestRemoveContactFails(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeContactRemover{err: errors.New("storage failed")}
+
+	rr := httptest.NewRecorder()
+	RemoveContact(roster, &fakeRmbotStager{}, core.NewDispatcher())(rr, newRemoveRequest("/contact?id=AbCdEf12345"))
+
+	if rr.Code != http.StatusInternalServerError {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusInternalServerError)
+	}
+}
+
+func TestRemoveContactStageFails(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeContactRemover{bot: true}
+	stager := &fakeRmbotStager{err: errors.New("storage failed")}
+
+	rr := httptest.NewRecorder()
+	RemoveContact(roster, stager, core.NewDispatcher())(rr, newRemoveRequest("/contact?id=AbCdEf12345"))
+
+	if rr.Code != http.StatusInternalServerError {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusInternalServerError)
+	}
+	if len(roster.deleted) != 0 {
+		t.Fatalf("❌ deleted = %v, want no calls", roster.deleted)
+	}
+}
+
+func TestRemoveContactRequiresID(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeContactRemover{}
+
+	rr := httptest.NewRecorder()
+	RemoveContact(roster, &fakeRmbotStager{}, core.NewDispatcher())(rr, newRemoveRequest("/contact"))
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	if len(roster.deleted) != 0 {
+		t.Fatalf("❌ deleted = %v, want no calls", roster.deleted)
 	}
 }

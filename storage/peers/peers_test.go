@@ -95,7 +95,7 @@ func TestRepoSetAliasAndDelete(t *testing.T) {
 
 	repo := New(newTestDB(t))
 
-	if err := repo.Save("peer-1", false); err != nil {
+	if err := repo.Save("peer-1", true); err != nil {
 		t.Fatal("❌", err)
 	}
 	id := EncryptPeerID("peer-1")
@@ -112,6 +112,12 @@ func TestRepoSetAliasAndDelete(t *testing.T) {
 	}
 	if repo.Exists(id) {
 		t.Fatal("❌ Exists = true after Delete, want false")
+	}
+	if repo.BotFlag(id) {
+		t.Fatal("❌ BotFlag = true after Delete, want false")
+	}
+	if _, err := repo.Node(id); err == nil {
+		t.Fatal("❌ Node succeeded after Delete, want an error")
 	}
 	if got := repo.Alias(id); got != "ghost-"+string(id) {
 		t.Fatalf("❌ Alias after Delete = %q, want the internal placeholder", got)

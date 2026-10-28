@@ -42,15 +42,15 @@
       <i data-lucide="tag-plus" class="h-3.5 w-3.5"></i>
       <span>Tag</span>
     </a>
-    <a
-      href="/contact"
-      @click="peerMenu = ''"
-      class="flex w-full items-center gap-2 border-t border-white/5 px-3 py-2 uppercase tracking-[0.1em] text-ghost-alert transition-colors hover:bg-ghost-alert/20"
+    <button
+      type="button"
+      @click="peerMenu = ''; removeContact('{{.ID}}', $el.closest('.peer-id-box').querySelector('.peer-alias').textContent.trim())"
+      class="flex w-full cursor-pointer items-center gap-2 border-t border-white/5 px-3 py-2 text-left uppercase tracking-[0.1em] text-ghost-alert transition-colors hover:bg-ghost-alert/20"
       role="menuitem"
     >
       <i data-lucide="user-x" class="h-3.5 w-3.5"></i>
       <span>Remove</span>
-    </a>
+    </button>
   </div>
 </div>
 {{end}}

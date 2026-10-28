@@ -19,6 +19,10 @@ import (
 // to a concurrent save.
 const maxSaveAttempts = 3
 
+// deleteBatch bounds how many messages one delete transaction touches, so a
+// long conversation does not hit the Badger transaction size limit.
+const deleteBatch = 512
+
 // Repo stores message bodies and their indexes in BadgerDB.
 type Repo struct {
 	db *badger.DB
@@ -159,6 +163,69 @@ func (h Repo) Load(peer types.GhostID, before []byte, limit int) ([]msg.Message,
 // starts from the newest message.
 func (h Repo) Feed(before []byte, limit int) ([]msg.Message, error) {
 	return h.page(bodyPrefix, before, limit, true)
+}
+
+// Delete removes every message of the peer: the conversation index, the bodies
+// and their metadata. It is idempotent.
+func (h Repo) Delete(peer types.GhostID) error {
+	if peer == "" {
+		return errors.New("peer is empty")
+	}
+
+	prefix := peerKeyPrefix(peer)
+	for {
+		var suffixes [][]byte
+
+		err := h.db.View(func(txn *badger.Txn) error {
+			opts := badger.DefaultIteratorOptions
+			opts.PrefetchValues = false
+
+			it := txn.NewIterator(opts)
+			defer it.Close()
+
+			for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+				key := it.Item().Key()
+				suffix := make([]byte, len(key)-len(prefix))
+				copy(suffix, key[len(prefix):])
+				suffixes = append(suffixes, suffix)
+				if len(suffixes) == deleteBatch {
+					break
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("failed to load messages of the peer: %w", err)
+		}
+		if len(suffixes) == 0 {
+			return nil
+		}
+
+		for range maxSaveAttempts {
+			err = h.db.Update(func(txn *badger.Txn) error {
+				for _, suffix := range suffixes {
+					if err := txn.Delete(peerKey(peer, suffix)); err != nil {
+						return err
+					}
+					if err := txn.Delete(bodyKey(suffix)); err != nil {
+						return err
+					}
+					if id := idFromSuffix(suffix); len(id) > 0 {
+						if err := txn.Delete(metaKey(id)); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			})
+			if !errors.Is(err, badger.ErrConflict) {
+				break
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("failed to delete messages of the peer: %w", err)
+		}
+	}
 }
 
 // RawMessage returns the stored body of the message with the given protocol ID.

@@ -71,6 +71,7 @@ func TestContactTemplates(t *testing.T) {
 			`data-lucide="tag-plus"`,
 			`data-lucide="user-x"`,
 			`href="/contact"`,
+			`removeContact('ghost-1',`,
 		} {
 			if !bytes.Contains(tt.html, []byte(want)) {
 				t.Errorf("❌ Contact%s() = %s, want it to contain %q", tt.name, tt.html, want)

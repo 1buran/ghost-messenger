@@ -4,8 +4,10 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/identity"
+	"github.com/1buran/ghost-messenger/sweeper"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -16,6 +18,53 @@ type ContactAdder interface {
 	ID(id types.PeerID) types.GhostID
 	Saved(id types.GhostID) bool
 	SetAlias(id types.GhostID, alias string)
+}
+
+// ContactRemover is the roster side of deleting a contact.
+type ContactRemover interface {
+	Bot(id types.GhostID) bool
+	Delete(id types.GhostID) error
+}
+
+// RmbotStager queues a contact whose removal waits for the peer to confirm.
+type RmbotStager interface {
+	Stage(id types.GhostID) error
+}
+
+// RemoveContact deletes a contact from the roster by its Ghost ID. A bot is
+// staged for the bot sweeper: the client keeps asking it to stop until the
+// bot confirms with UNSUBSCRIBE, and only then deletes its stored data. A plain
+// contact goes at once. Staging and the repeated send do not depend on the
+// network, so the request succeeds offline too.
+func RemoveContact(roster ContactRemover, rmbot RmbotStager, dispatch *core.Dispatcher) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+
+		id := types.GhostID(r.URL.Query().Get("id"))
+		if id == "" {
+			http.Error(w, "contact id is required", http.StatusBadRequest)
+			return
+		}
+
+		if roster.Bot(id) {
+			if err := rmbot.Stage(id); err != nil {
+				http.Error(w, "failed to remove the contact", http.StatusInternalServerError)
+				return
+			}
+			dispatch.Send(sweeper.Sweep{})
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		if err := roster.Delete(id); err != nil {
+			http.Error(w, "failed to remove the contact", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // AddContact accepts an invite link or a bare peer ID and stores the peer in

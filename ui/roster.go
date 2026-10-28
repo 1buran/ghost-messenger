@@ -62,7 +62,9 @@ var buffers = sync.Pool{
 
 // RosterHTML renders the roster list the client shows: every contact of the
 // service but the node itself, the ones connected right now marked online, and a
-// bot with the command spec it serves.
+// bot with the command spec it serves. A contact queued for removal is hidden:
+// its row goes away as soon as the removal is staged, while the stored data
+// waits for the peer to confirm.
 //
 // Two callers render the same list: the model below, which pushes it over the
 // stream when it changes, and the handler a client asks for it with when it has
@@ -84,7 +86,7 @@ func RosterHTML(roster *contacts.Service, peers, bots []types.PeerID, ignore typ
 	buf.Reset()
 
 	for contact := range roster.All() {
-		if contact.ID == ignore {
+		if contact.ID == ignore || roster.RmbotPending(contact.ID) {
 			continue
 		}
 

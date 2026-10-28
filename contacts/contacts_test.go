@@ -23,23 +23,29 @@ type fakeRepo struct {
 		bot   bool
 	}
 
-	deletedPeer types.GhostID
-	savedAlias  types.GhostID
-	aliasVal    string
-	botMarked   types.GhostID
-	savedPeer   types.PeerID
-	savedBot    bool
-	savedRoom   string
-	deletedRoom string
-	deletedSpec types.GhostID
-	updatedSpec types.GhostID
-	specData    []byte
+	deletedPeer     types.GhostID
+	deletedMessages types.GhostID
+	savedAlias      types.GhostID
+	aliasVal        string
+	botMarked       types.GhostID
+	savedPeer       types.PeerID
+	savedBot        bool
+	savedRoom       string
+	deletedRoom     string
+	deletedSpec     types.GhostID
+	updatedSpec     types.GhostID
+	specData        []byte
 }
 
 func (f *fakeRepo) Alias(id types.GhostID) string { return f.aliasByID[id] }
 func (f *fakeRepo) AliasPeer(id types.PeerID) string {
 	return f.aliasByPeer[id]
 }
+func (f *fakeRepo) DeleteMessages(id types.GhostID) error {
+	f.deletedMessages = id
+	return nil
+}
+func (f *fakeRepo) RmbotPending(types.GhostID) bool { return false }
 func (f *fakeRepo) DeletePeer(id types.GhostID) error {
 	f.deletedPeer = id
 	return nil
@@ -163,12 +169,43 @@ func TestServicePeerAddressMatch(t *testing.T) {
 	}
 }
 
+func TestServiceDelete(t *testing.T) {
+	t.Parallel()
+
+	svc, repo := newTestService()
+	repo.bot["ghost-9"] = true
+
+	if err := svc.Delete("ghost-9"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if repo.deletedMessages != "ghost-9" || repo.deletedSpec != "ghost-9" || repo.deletedPeer != "ghost-9" {
+		t.Fatalf("❌ delete cascade = (messages %q, spec %q, peer %q), want ghost-9 three times",
+			repo.deletedMessages, repo.deletedSpec, repo.deletedPeer)
+	}
+}
+
+func TestServiceDeleteSkipsSpecForRegularContact(t *testing.T) {
+	t.Parallel()
+
+	svc, repo := newTestService()
+
+	if err := svc.Delete("ghost-9"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if repo.deletedSpec != "" {
+		t.Fatalf("❌ DeleteSpec(%q) for a contact without a bot spec", repo.deletedSpec)
+	}
+	if repo.deletedMessages != "ghost-9" || repo.deletedPeer != "ghost-9" {
+		t.Fatalf("❌ delete cascade = (messages %q, peer %q), want ghost-9 twice",
+			repo.deletedMessages, repo.deletedPeer)
+	}
+}
+
 func TestServiceMutations(t *testing.T) {
 	t.Parallel()
 
 	svc, repo := newTestService()
 
-	svc.Delete("ghost-9")
 	svc.SetAlias("ghost-1", "Bob")
 	svc.SetBot("ghost-1")
 	svc.JoinRoom("ghost-room-test")
@@ -176,9 +213,6 @@ func TestServiceMutations(t *testing.T) {
 	svc.UpdateBotSpec("ghost-1", []byte("new-spec"))
 	svc.DeleteBotSpec("ghost-1")
 
-	if repo.deletedPeer != "ghost-9" {
-		t.Fatalf("❌ DeletePeer(%q), want ghost-9", repo.deletedPeer)
-	}
 	if repo.savedAlias != "ghost-1" || repo.aliasVal != "Bob" {
 		t.Fatalf("❌ SaveAlias(%q, %q), want (ghost-1, Bob)", repo.savedAlias, repo.aliasVal)
 	}
