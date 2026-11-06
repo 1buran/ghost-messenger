@@ -1,8 +1,55 @@
 {{define "connections"}}
-<div
-  id="roster-lists"
-  hx-get="/roster"
-  hx-trigger="load"
-  hx-swap="innerHTML"
-></div>
+<div x-data="{ tab: 'contacts' }" class="flex min-h-0 flex-1 flex-col">
+  <div id="meet-status" class="flex-none"></div>
+
+  <div role="tablist" aria-label="Connections" class="grid flex-none grid-cols-3 border-b border-purple-900/40">
+    <button
+      type="button"
+      role="tab"
+      id="tab-contacts"
+      aria-controls="panel-contacts"
+      @click="tab = 'contacts'"
+      :aria-selected="tab === 'contacts'"
+      :class="tab === 'contacts' ? 'border-cyan-400 text-cyan-300' : 'border-transparent opacity-45 hover:opacity-75'"
+      class="flex cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1 py-2 text-[0.5rem] uppercase tracking-[0.12em] transition-colors"
+    >
+      <i data-lucide="users" stroke-width="1.5" class="h-3 w-3 flex-none"></i>
+      <span>Contacts</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="tab-nearby"
+      aria-controls="panel-nearby"
+      @click="tab = 'nearby'"
+      :aria-selected="tab === 'nearby'"
+      :class="tab === 'nearby' ? 'border-cyan-400 text-cyan-300' : 'border-transparent opacity-45 hover:opacity-75'"
+      class="flex cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1 py-2 text-[0.5rem] uppercase tracking-[0.12em] transition-colors"
+    >
+      <i data-lucide="scan-search" stroke-width="1.5" class="h-3 w-3 flex-none"></i>
+      <span>Nearby</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="tab-pending"
+      aria-controls="panel-pending"
+      @click="tab = 'pending'; $dispatch('pendingMeetsChanged')"
+      :aria-selected="tab === 'pending'"
+      :class="tab === 'pending' ? 'border-cyan-400 text-cyan-300' : 'border-transparent opacity-45 hover:opacity-75'"
+      class="flex cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1 py-2 text-[0.5rem] uppercase tracking-[0.12em] transition-colors"
+    >
+      <i data-lucide="hourglass" stroke-width="1.5" class="h-3 w-3 flex-none"></i>
+      <span>Pending Meets</span>
+    </button>
+  </div>
+
+  <div
+    id="roster-lists"
+    hx-get="/roster"
+    hx-trigger="load"
+    hx-swap="innerHTML"
+    class="min-h-0 flex-1 overflow-hidden"
+  ></div>
+</div>
 {{end}}

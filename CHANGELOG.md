@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Importing an invite saves the contact and sends `MEET_REQUEST`.
 - The CONNECTIONS screen: CONTACTS is the contact list with the actions menu;
   NEARBY lists peers outside contacts and offers a single MEET action.
+- PENDING MEETS: `GET /roster/pending` lists every unanswered incoming request
+  from `meet:in`; accept and decline work from the list. The panel refreshes on a
+  new MEET, after an answer and when the tab is opened.
 
 ### Changed
 
@@ -50,9 +53,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MEET delivery uses a hot queue for clicks and a cold queue refilled by a
   periodic scan of stored requests; `MEET_ACK` marks a request delivered so the
   cold scan does not resend it. Both workers stop with the node context.
-- UI: the CONNECTIONS title, violet NEARBY aliases, a MEET confirmation under
-  NEARBY that auto-dismisses or can be closed, a closable incoming MEET prompt,
-  and DECLINE instead of CANCEL.
+- UI: the CONNECTIONS title, violet NEARBY aliases, a MEET confirmation that
+  auto-dismisses or can be closed, a closable incoming MEET prompt, and DECLINE
+  instead of CANCEL.
+- CONNECTIONS is split into CONTACTS, NEARBY and PENDING MEETS tabs. The name
+  block and tabs stay fixed while each panel scrolls independently; CONTACTS and
+  NEARBY stay mounted for live SSE updates.
 
 ### Fixed
 

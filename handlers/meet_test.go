@@ -106,8 +106,8 @@ func TestAcceptMeet(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusOK)
 	}
-	if got := rr.Header().Get("HX-Trigger"); got != "contactsChanged" {
-		t.Fatalf("❌ HX-Trigger = %q, want contactsChanged", got)
+	if got := rr.Header().Get("HX-Trigger"); got != meetsChanged {
+		t.Fatalf("❌ HX-Trigger = %q, want %q", got, meetsChanged)
 	}
 	if len(meet.accepted) != 1 || meet.accepted[0] != id {
 		t.Fatalf("❌ accepted = %v, want [%s]", meet.accepted, id)
@@ -151,6 +151,9 @@ func TestDeclineMeet(t *testing.T) {
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusOK)
+	}
+	if got := rr.Header().Get("HX-Trigger"); got != pendingMeetsChanged {
+		t.Fatalf("❌ HX-Trigger = %q, want %q", got, pendingMeetsChanged)
 	}
 	if len(meet.declined) != 1 || meet.declined[0] != id {
 		t.Fatalf("❌ declined = %v, want [%s]", meet.declined, id)

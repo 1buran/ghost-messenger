@@ -1,7 +1,13 @@
 {{define "roster"}}
 <div id="presence-events" sse-swap="Presence" hx-swap="none" class="hidden"></div>
-<section>
-  <h2 class="text-xs uppercase tracking-[0.3em] mb-2 opacity-80">Contacts</h2>
+<section
+  id="panel-contacts"
+  role="tabpanel"
+  aria-labelledby="tab-contacts"
+  x-show="tab === 'contacts'"
+  x-cloak
+  class="roster-panel h-full overflow-y-auto overscroll-contain"
+>
   <div
     id="peer-list"
     class="space-y-2"
@@ -10,10 +16,33 @@
     hx-swap="innerHTML"
   >{{range .Contacts}}{{template "contact" .}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic opacity-40">No contacts yet. Add one in Settings.</div>{{end}}</div>
 </section>
-<section class="mt-6">
-  <h2 class="text-xs uppercase tracking-[0.3em] mb-2 opacity-80">Nearby</h2>
-  <div id="meet-status"></div>
+<section
+  id="panel-nearby"
+  role="tabpanel"
+  aria-labelledby="tab-nearby"
+  x-show="tab === 'nearby'"
+  x-cloak
+  class="roster-panel h-full overflow-y-auto overscroll-contain"
+>
   <div id="nearby-list" sse-swap="Nearby" hx-swap="innerHTML" class="space-y-2">{{if .NearbyScanned}}{{range .Nearby}}{{template "nearby-item" .}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic opacity-40">No nearbys right now.</div>{{end}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic opacity-40">Scanning for nearbys…</div>{{end}}</div>
+</section>
+<section
+  id="panel-pending"
+  role="tabpanel"
+  aria-labelledby="tab-pending"
+  x-show="tab === 'pending'"
+  x-cloak
+  class="roster-panel h-full overflow-y-auto overscroll-contain"
+>
+  <div
+    id="pending-list"
+    class="space-y-2"
+    hx-get="/roster/pending"
+    hx-trigger="load, pendingMeetsChanged from:body"
+    hx-swap="innerHTML"
+  >
+    <div class="px-2 py-1 text-[0.6rem] italic opacity-40">Loading pending meets…</div>
+  </div>
 </section>
 {{end}}
 

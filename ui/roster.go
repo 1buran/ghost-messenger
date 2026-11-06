@@ -86,8 +86,10 @@ var buffers = sync.Pool{
 	},
 }
 
-// RosterView renders the initial roster: the CONTACTS list from storage and the
-// last known NEARBY snapshot. The nearby model fills it over SSE after a scan.
+// RosterView renders the initial roster panel shell: the CONTACTS list from
+// storage, the last known NEARBY snapshot, and the PENDING MEETS placeholder.
+// The nearby model fills its panel over SSE after a scan; PENDING loads its own
+// fragment with htmx.
 type RosterView struct {
 	roster *contacts.Service
 	peers  peerSource
@@ -112,7 +114,8 @@ func NewRosterView(
 	return &RosterView{roster: r, peers: peers, nearby: nearby, ignore: ignore}, nil
 }
 
-// Render renders the whole roster fragment: CONTACTS plus NEARBY.
+// Render renders the whole roster fragment: the CONTACTS, NEARBY and PENDING
+// MEETS panels.
 func (v *RosterView) Render() []byte {
 	peers, bots := v.peers.ConnectedPeers()
 	var nearby []NearbyView
@@ -129,7 +132,7 @@ func (v *RosterView) Contacts() []byte {
 	return renderContacts(ContactViews(v.roster, peers, bots, v.ignore))
 }
 
-// Roster renders the roster shell from the contact and nearby rows.
+// Roster renders the roster panel shell from the contact and nearby rows.
 func Roster(contacts []ContactView, nearby []NearbyView, nearbyScanned bool) []byte {
 	return renderTemplate("roster", struct {
 		Contacts      []ContactView

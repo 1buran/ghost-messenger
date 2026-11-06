@@ -1,0 +1,39 @@
+{{define "pending-item"}}
+<div id="pending-{{.ID}}" data-peer="{{.ID}}" class="peer-id-box is-nearby">
+  <i data-lucide="ghost" stroke-width="1.5" class="status-icon w-3.5 h-3.5 flex-none opacity-80"></i>
+  <div class="min-w-0 flex-1">
+    <div class="peer-alias truncate">{{.Alias}}</div>
+    <div class="truncate font-mono text-[0.55rem] opacity-40">ghost-{{.ID}}</div>
+  </div>
+  <div class="ml-auto flex flex-none gap-1">
+    <button
+      type="button"
+      hx-post="/meet/decline"
+      hx-vals='{"id":"{{.ID}}"}'
+      hx-target="#meet-request"
+      hx-target-error="#meet-status"
+      hx-swap="innerHTML"
+      hx-disabled-elt="this"
+      class="cursor-pointer rounded border border-ghost-purple/40 px-1.5 py-0.5 text-[0.5rem] uppercase tracking-[0.1em] opacity-60 transition-opacity hover:opacity-100 disabled:opacity-30"
+      aria-label="Decline meet request"
+      title="Decline meet request"
+    >
+      decline
+    </button>
+    <button
+      type="button"
+      hx-post="/meet/accept"
+      hx-vals='{"id":"{{.ID}}"}'
+      hx-target="#meet-request"
+      hx-target-error="#meet-status"
+      hx-swap="innerHTML"
+      hx-disabled-elt="this"
+      class="cursor-pointer rounded border border-ghost-neon/50 px-1.5 py-0.5 text-[0.5rem] uppercase tracking-[0.1em] text-ghost-neon transition-colors hover:bg-ghost-purple/30 disabled:opacity-30"
+      aria-label="Accept meet request"
+      title="Accept meet request"
+    >
+      accept
+    </button>
+  </div>
+</div>
+{{end}}

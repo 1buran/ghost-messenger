@@ -244,8 +244,10 @@ func TestRootRendersLayout(t *testing.T) {
 	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("❌ Content-Type = %q, want text/html", ct)
 	}
-	if !strings.Contains(rr.Body.String(), "Alice") {
-		t.Fatalf("❌ Root body does not contain the alias: %s", rr.Body.String())
+	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets"} {
+		if !strings.Contains(rr.Body.String(), want) {
+			t.Fatalf("❌ Root body does not contain %q: %s", want, rr.Body.String())
+		}
 	}
 }
 
@@ -400,5 +402,25 @@ func TestContactsRefreshesNearby(t *testing.T) {
 	msg := waitCapture(t, capture.got)
 	if _, ok := msg.(ui.NearbyInvalidate); !ok {
 		t.Fatalf("❌ dispatched message = %T, want ui.NearbyInvalidate", msg)
+	}
+}
+
+type pendingHTML []byte
+
+func (p pendingHTML) Pending() []byte { return p }
+
+func TestPendingMeetsServesRows(t *testing.T) {
+	t.Parallel()
+
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/roster/pending", nil)
+
+	PendingMeets(pendingHTML("rows"))(rr, req)
+
+	if rr.Code != http.StatusOK || rr.Body.String() != "rows" {
+		t.Fatalf("❌ response = %d %q, want 200 rows", rr.Code, rr.Body.String())
+	}
+	if got := rr.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+		t.Fatalf("❌ content type = %q, want html", got)
 	}
 }

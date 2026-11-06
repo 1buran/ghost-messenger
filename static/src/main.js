@@ -30,6 +30,9 @@ import {
   EllipsisVertical,
   TagPlus,
   UserX,
+  Users,
+  ScanSearch,
+  Hourglass,
 } from "lucide";
 
 const icons = {
@@ -58,6 +61,9 @@ const icons = {
   EllipsisVertical,
   TagPlus,
   UserX,
+  Users,
+  ScanSearch,
+  Hourglass,
 };
 
 window.htmx = htmx;
@@ -1314,6 +1320,12 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
   // the contact list has changed, so refresh it without waiting for the timer.
   if (e.detail.type === "Meet") {
     document.body.dispatchEvent(new CustomEvent("contactsChanged", { bubbles: true }));
+  }
+
+  // A new MEET request is stored before its prompt is published: refresh the
+  // PENDING MEETS fragment as well, so a closed prompt remains reachable.
+  if (e.detail.type === "PromptMeet") {
+    document.body.dispatchEvent(new CustomEvent("pendingMeetsChanged", { bubbles: true }));
   }
 
   if (e.target?.id !== "chat-messages") return;

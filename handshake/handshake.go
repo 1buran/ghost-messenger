@@ -59,6 +59,7 @@ type MeetRepository interface {
 	SaveInMeet(id types.GhostID, node types.PeerID, alias string) error
 	PopInMeet(id types.GhostID) (types.PeerID, string, bool, error)
 	NextInMeet() (types.GhostID, types.PeerID, string, bool, error)
+	EachInMeet(fn func(id types.GhostID, alias string) bool) error
 	DeleteInMeet(id types.GhostID) error
 	SaveOutMeet(id types.GhostID, node types.PeerID) error
 	EachOutMeet(fn func(id types.GhostID, node types.PeerID, delivered bool) bool) error

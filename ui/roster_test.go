@@ -200,8 +200,13 @@ func TestRosterViewRendersContactsAndEmptyNearby(t *testing.T) {
 	for _, want := range []string{
 		`id="presence-events"`,
 		`sse-swap="Presence"`,
+		`id="panel-contacts"`,
+		`id="panel-nearby"`,
+		`id="panel-pending"`,
 		`id="peer-list"`,
 		`id="nearby-list"`,
+		`id="pending-list"`,
+		`hx-get="/roster/pending"`,
 		`sse-swap="Nearby"`,
 		`id="peer-peer-1"`,
 		"online",

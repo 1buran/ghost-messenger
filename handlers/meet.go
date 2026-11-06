@@ -11,6 +11,14 @@ import (
 	"github.com/1buran/ghost-messenger/ui"
 )
 
+const (
+	// meetsChanged tells the browser that the contacts and the pending meet
+	// queue have changed and both views should refresh.
+	meetsChanged = "contactsChanged, pendingMeetsChanged"
+	// pendingMeetsChanged refreshes only the pending queue.
+	pendingMeetsChanged = "pendingMeetsChanged"
+)
+
 // MeetRequester asks a network peer to meet.
 type MeetRequester interface {
 	Request(node types.PeerID) error
@@ -62,7 +70,7 @@ func RequestMeet(meet MeetRequester, dispatcher *core.Dispatcher) http.HandlerFu
 
 // AcceptMeet saves the peer outside contacts whose request waits for the user and sends
 // a MEET back. When another request is still pending, the answer carries the
-// next prompt; otherwise it is empty with 204.
+// next prompt; otherwise it is empty with 200.
 func AcceptMeet(meet MeetAnswerer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := meetAnswerID(w, r)
@@ -77,7 +85,7 @@ func AcceptMeet(meet MeetAnswerer) http.HandlerFunc {
 		case err != nil:
 			http.Error(w, "failed to accept the meet request", http.StatusInternalServerError)
 		default:
-			w.Header().Set("HX-Trigger", "contactsChanged")
+			w.Header().Set("HX-Trigger", meetsChanged)
 			nextMeet(w, meet)
 		}
 	}
@@ -95,6 +103,7 @@ func DeclineMeet(meet MeetAnswerer) http.HandlerFunc {
 			http.Error(w, "failed to decline the meet request", http.StatusInternalServerError)
 			return
 		}
+		w.Header().Set("HX-Trigger", pendingMeetsChanged)
 		nextMeet(w, meet)
 	}
 }

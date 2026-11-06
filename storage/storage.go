@@ -165,6 +165,11 @@ func (s Storage) NextInMeet() (types.GhostID, types.PeerID, string, bool, error)
 	return s.meet.NextIn()
 }
 
+// EachInMeet iterates over pending incoming MEET requests.
+func (s Storage) EachInMeet(fn func(id types.GhostID, alias string) bool) error {
+	return s.meet.EachInMeet(fn)
+}
+
 // DeleteInMeet drops a pending incoming MEET request. A missing request is not an error.
 func (s Storage) DeleteInMeet(id types.GhostID) error {
 	return s.meet.DeleteIn(id)

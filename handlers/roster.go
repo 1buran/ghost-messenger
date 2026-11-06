@@ -17,11 +17,16 @@ type ContactsRenderer interface {
 	Contacts() []byte
 }
 
-// Roster serves the contact list as HTML. This is what a client asks for when it
-// has just connected: the stream carries the roster updates, not the state, so a
-// client that arrives after the last change would otherwise render an empty
-// list. The Android WebView arrives that way after every swipe of the task — the
-// node survives in the service while the page is built from scratch.
+// PendingRenderer renders the incoming meet requests waiting for an answer.
+type PendingRenderer interface {
+	Pending() []byte
+}
+
+// Roster serves the connections panels as HTML. This is what a client asks for
+// when it has just connected: the stream carries the roster updates, not the
+// state, so a client that arrives after the last change would otherwise render
+// empty lists. The Android WebView arrives that way after every swipe of the
+// task — the node survives in the service while the page is built from scratch.
 func Roster(renderer RosterRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -37,5 +42,14 @@ func Contacts(renderer ContactsRenderer, dispatcher *core.Dispatcher) http.Handl
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(renderer.Contacts())
 		dispatcher.Dispatch(ui.NearbyInvalidate{})
+	}
+}
+
+// PendingMeets serves the PENDING MEETS rows. The client reloads the fragment
+// on every meet event, so the list always reflects the stored meet:in queue.
+func PendingMeets(renderer PendingRenderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(renderer.Pending())
 	}
 }

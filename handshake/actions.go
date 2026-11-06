@@ -93,10 +93,16 @@ func (h *handshake) IsRequested(id types.GhostID) bool {
 	return ok
 }
 
-// todo: add a "Pending meets" section listing incoming requests the user has
-// not accepted or declined. A request stays in meet:in until the answer or TTL,
-// so a closed or missed prompt must remain reachable.
-//
+// EachIncoming iterates over pending incoming requests. A request stays in
+// meet:in until the answer or TTL, so a closed or missed prompt remains
+// reachable from the PENDING MEETS list.
+func (h *handshake) EachIncoming(fn func(id types.GhostID, alias string) bool) error {
+	if err := h.repo.EachInMeet(fn); err != nil {
+		return fmt.Errorf("failed to read the pending meet requests: %w", err)
+	}
+	return nil
+}
+
 // NextIncoming returns the first pending incoming request, or false when there
 // is none. The client renders it after a restart, before another MEET arrives.
 func (h *handshake) NextIncoming() (id types.GhostID, alias string, ok bool) {

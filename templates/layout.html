@@ -90,7 +90,7 @@
     <!-- MAIN CONTENT (Takes full width now) -->
     <main id="main-content" class="flex-grow min-w-0 h-full relative bg-black/5 overflow-hidden">
       <!-- Roster Section -->
-      <div id="section-roster" x-show="section === 'roster'" class="flex flex-col h-full w-full px-2 py-1 overflow-y-auto">
+      <div id="section-roster" x-show="section === 'roster'" class="flex min-h-0 flex-col h-full w-full px-2 py-1 overflow-hidden">
         {{template "header" .}} {{template "connections" .}}
       </div>
 

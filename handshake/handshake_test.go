@@ -139,6 +139,16 @@ func (f *fakeMeetRepo) NextInMeet() (types.GhostID, types.PeerID, string, bool, 
 	return id, req.node, req.alias, true, nil
 }
 
+func (f *fakeMeetRepo) EachInMeet(fn func(id types.GhostID, alias string) bool) error {
+	for _, id := range f.order {
+		req := f.incoming[id]
+		if !fn(id, req.alias) {
+			break
+		}
+	}
+	return nil
+}
+
 func (f *fakeMeetRepo) DeleteInMeet(id types.GhostID) error {
 	delete(f.incoming, id)
 	for i, queued := range f.order {
@@ -333,6 +343,17 @@ func TestPeerRequestedFromAnUnknownPeer(t *testing.T) {
 	id, alias, ok := s.NextIncoming()
 	if !ok || id != "ghost-1" || alias != "Alice" {
 		t.Fatalf("❌ NextIncoming = (%q, %q, %v), want ghost-1/Alice", id, alias, ok)
+	}
+
+	listed := make(map[types.GhostID]string)
+	if err := s.EachIncoming(func(id types.GhostID, alias string) bool {
+		listed[id] = alias
+		return true
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(listed) != 1 || listed["ghost-1"] != "Alice" {
+		t.Fatalf("❌ EachIncoming = %v, want ghost-1/Alice", listed)
 	}
 }
 

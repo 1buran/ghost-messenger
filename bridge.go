@@ -249,6 +249,12 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		return
 	}
 
+	pendingView, err := ui.NewPendingMeetsView(meet)
+	if err != nil {
+		logger.Error("create pending meets view failed", "error", err)
+		return
+	}
+
 	presenceTimer := core.NewTimer(ui.PresenceRefreshInterval, 15*time.Second)
 	dispatcher.RegisterConsumer(presenceTimer)
 	go dispatcher.Run(ctx)
@@ -280,6 +286,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/events", handlers.Events(bus))
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))
+	mux.HandleFunc("/roster/pending", handlers.PendingMeets(pendingView))
 	mux.HandleFunc("/history", handlers.History(store, roster))
 	mux.HandleFunc("/set-alias", handlers.Alias(ident, domain.ValidateAlias))
 	mux.HandleFunc("/share", handlers.Share(nodeID, id, roster))

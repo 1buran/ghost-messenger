@@ -127,6 +127,34 @@ func (r Repo) NextIn() (types.GhostID, types.PeerID, string, bool, error) {
 	return id, node, alias, ok, err
 }
 
+// EachInMeet iterates over incoming requests in key order. The callback sees
+// the id and the name the peer announced; it stops when the callback returns
+// false.
+func (r Repo) EachInMeet(fn func(id types.GhostID, alias string) bool) error {
+	prefix := []byte(inPrefix)
+	return r.db.View(func(txn *badger.Txn) error {
+		it := txn.NewIterator(badger.DefaultIteratorOptions)
+		defer it.Close()
+
+		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+			item := it.Item()
+			value, err := item.ValueCopy(nil)
+			if err != nil {
+				return err
+			}
+			_, alias, err := decode(value)
+			if err != nil {
+				return err
+			}
+			id := types.GhostID(item.Key()[len(prefix):])
+			if !fn(id, alias) {
+				break
+			}
+		}
+		return nil
+	})
+}
+
 // DeleteIn drops the request of id; a missing entry is not an error.
 func (r Repo) DeleteIn(id types.GhostID) error {
 	if id == "" {

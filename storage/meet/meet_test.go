@@ -68,6 +68,30 @@ func TestIncomingRoundTripAndOrder(t *testing.T) {
 	}
 }
 
+func TestEachInMeetReturnsTheAlias(t *testing.T) {
+	t.Parallel()
+
+	repo := newTestRepo(t)
+	if err := repo.SaveIn("ghost-1", "peer-1", "Alice"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := repo.SaveIn("ghost-2", "peer-2", "Bob"); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	got := make(map[types.GhostID]string)
+	if err := repo.EachInMeet(func(id types.GhostID, alias string) bool {
+		got[id] = alias
+		return true
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	if len(got) != 2 || got["ghost-1"] != "Alice" || got["ghost-2"] != "Bob" {
+		t.Fatalf("❌ EachInMeet = %v, want ghost-1/Alice and ghost-2/Bob", got)
+	}
+}
+
 // PopIn must be the single transition: two concurrent accepts cannot
 // both save the same peer.
 func TestPopInIsAtomic(t *testing.T) {
