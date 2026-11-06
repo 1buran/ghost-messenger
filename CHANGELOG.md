@@ -62,6 +62,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- DHT bootstrap also tries the IPNI mirrors of the public peers, so a block of
+  `bootstrap.libp2p.io` or its old addresses does not prevent the node from
+  joining the DHT; bootstrap logs now include the dialed address.
 - Accepting a MEET re-filters NEARBY at once.
 - Multiline SSE frames prefix every line with `data:`, so `Presence` rows are
   delivered whole.

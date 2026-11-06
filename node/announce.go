@@ -21,6 +21,27 @@ const (
 	connected
 )
 
+// ipniBootstrapAddrs mirror the libp2p bootstrap peers under the IPNI DNS
+// name. The peer IDs are the same, but the addresses and ports differ, so a
+// block of bootstrap.libp2p.io or its old IPs does not cut the node off from
+// the DHT.
+var ipniBootstrapAddrs = []string{
+	"/dnsaddr/bootstrap.ipni.io/p2p/QmNnooDu7bfjPFoTZYxMNLWUQJyrVwtbZg5gBMjTezGAJN",
+	"/dnsaddr/bootstrap.ipni.io/p2p/QmQCU2EcMqAqQPR2i9bChDtGNJchTbq5TbXJJ16u19uLTa",
+	"/dnsaddr/bootstrap.ipni.io/p2p/QmbLHAnMoJPWSCR5Zhtx6BHJX9KiKNN6tpvbUcqanj75Nb",
+	"/dnsaddr/bootstrap.ipni.io/p2p/QmcZf59bWwK5XFi76CZX8cbJ4BhTzzA3gU1ZjYZcYW3dwt",
+}
+
+// bootstrapAddrs returns the DHT entry points: the libp2p defaults followed by
+// the IPNI mirrors.
+func bootstrapAddrs() []string {
+	addrs := make([]string, 0, len(dht.DefaultBootstrapPeers)+len(ipniBootstrapAddrs))
+	for _, addr := range dht.DefaultBootstrapPeers {
+		addrs = append(addrs, addr.String())
+	}
+	return append(addrs, ipniBootstrapAddrs...)
+}
+
 type dhtConn struct {
 	kademlia        *dht.IpfsDHT
 	dial, bootstrap chan struct{}
@@ -40,8 +61,17 @@ func NewDHTConnector(kademlia *dht.IpfsDHT) *dhtConn {
 func (con *dhtConn) FireReady() {
 	logger.WithPrefix("⢿").Info("[READY] NETWORK_ESTABLISHED")
 }
-func (con *dhtConn) FireDial()      { con.dial <- struct{}{} }
-func (con *dhtConn) FireBootstrap() { con.bootstrap <- struct{}{} }
+func (con *dhtConn) FireDial() { con.dial <- struct{}{} }
+
+// FireBootstrap signals the bootstrap loop. Several bootstrap peers may
+// connect concurrently, so the signal must not block the dial goroutines.
+func (con *dhtConn) FireBootstrap() {
+	select {
+	case con.bootstrap <- struct{}{}:
+	default:
+	}
+}
+
 func (con *dhtConn) CheckConnectivity(ctx context.Context, interval time.Duration) {
 	go func() {
 		for {
@@ -82,10 +112,10 @@ func (con *dhtConn) WaitDial(ctx context.Context) {
 			}
 
 			var wg sync.WaitGroup
-			for _, addr := range dht.DefaultBootstrapPeers {
-				pi, err := peer.AddrInfoFromP2pAddr(addr)
+			for _, addr := range bootstrapAddrs() {
+				pi, err := peer.AddrInfoFromString(addr)
 				if err != nil {
-					logger.Fail("failed to parse bootstrap peer address", "error", err)
+					logger.Fail("failed to parse bootstrap peer address", "addr", addr, "error", err)
 					continue
 				}
 
@@ -93,9 +123,9 @@ func (con *dhtConn) WaitDial(ctx context.Context) {
 				p := *pi
 				wg.Go(func() {
 					if err := con.kademlia.Host().Connect(ctx, p); err != nil {
-						logger.Fail("failed to dial public DHT relay", "error", err)
+						logger.Fail("failed to dial public DHT relay", "relay", p.ID, "addr", addr, "error", err)
 					} else {
-						logger.Success("Dial to public DHT", "relay", p.ID)
+						logger.Success("Dial to public DHT", "relay", p.ID, "addr", addr)
 						con.FireBootstrap()
 					}
 				})
