@@ -7,22 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- MEET uses explicit `MEET_REQUEST`, `MEET_ACCEPT`, `MEET_DECLINE`,
+  `MEET_UPDATE` and `MEET_ACK` messages; `MEET = 1` stays only as the legacy
+  alias. A client that does not understand the new types cannot complete a
+  mixed-version handshake.
+- SSE `MeetRequest` is renamed to `PromptMeet`, and the monolithic `Roster`
+  event is replaced by `Presence` (one contact row) and `Nearby` (the full
+  list). Clients must listen to the new events.
+- The node dials only saved contacts. Strangers are shown in NEARBY, and MEET
+  resolves the peer through the DHT only when the user asks for it.
+
 ### Added
 
-- The roster actions menu removes a contact: the client sends
-  `DELETE /contact?id=<ghostID>`. A plain contact is deleted at once: its stored
-  peer record with the alias and flags and the whole conversation with message
-  bodies and metadata go away, and a conversation or a Quick Reply target aimed
-  at it is cleared.
-- Removing a bot follows the bot protocol instead. The contact is staged under
-  `rmbot:<ghostID>` and hidden from the roster immediately; the removal is
-  signalled by `runtime:sweeper:rmbot:<ghostID>:start`, which carries the start
-  time. The sweeper starts on that event and once at cold start when runtime
-  keys from a previous run exist, keeps sending `/stop` until the bot answers
-  with `UNSUBSCRIBE`, then deletes the stored contact like a plain one, bot spec
-  included, and drops its runtime keys. It retries only while work remains and
-  stops when the last runtime key is gone, so there is no periodic polling; the
-  request itself does not depend on the network.
+- Contact removal: `DELETE /contact?id=<ghostID>` deletes a plain contact with
+  its conversation and bot spec. A bot is staged under `rmbot:<ghostID>` and is
+  deleted by the sweeper after it answers `/stop` with `UNSUBSCRIBE`.
+- MEET handshake: requests live in `meet:in:` and `meet:out:` with a 7-day TTL;
+  `POST /meet`, `POST /meet/accept` and `POST /meet/decline` implement the local
+  actions. The outgoing request is delivered in the background and the peer
+  confirms receipt with `MEET_ACK`; accept, decline or the TTL remove it.
+  Importing an invite saves the contact and sends `MEET_REQUEST`.
+- The CONNECTIONS screen: CONTACTS is the contact list with the actions menu;
+  NEARBY lists peers outside contacts and offers a single MEET action.
+
+### Changed
+
+- Contacts are only peers imported from an invite or accepted through MEET;
+  presence no longer writes a peer record. The `peer:` repository is the contact
+  store, and NEARBY is an in-memory window capped at 20 peers.
+- CONTACTS is rendered cold from storage and updated pointwise with `Presence`;
+  NEARBY is re-rendered from discovery scans and re-filtered after a contact
+  change, so an accepted contact leaves it immediately.
+- Discovery separates scanning from dialing: `Scan` returns contacts and NEARBY,
+  the loop publishes NEARBY first and dials contacts sequentially, and only a
+  changed sorted peer set is published.
+- Conversation data from peers outside contacts is dropped before storage and
+  ACK; the MEET control messages, SPEC and ACK are still accepted. An accept or
+  decline must match an outgoing request, and an update applies only to a saved
+  contact.
+- MEET delivery uses a hot queue for clicks and a cold queue refilled by a
+  periodic scan of stored requests; `MEET_ACK` marks a request delivered so the
+  cold scan does not resend it. Both workers stop with the node context.
+- UI: the CONNECTIONS title, violet NEARBY aliases, a MEET confirmation under
+  NEARBY that auto-dismisses or can be closed, a closable incoming MEET prompt,
+  and DECLINE instead of CANCEL.
+
+### Fixed
+
+- Accepting a MEET re-filters NEARBY at once.
+- Multiline SSE frames prefix every line with `data:`, so `Presence` rows are
+  delivered whole.
+- Bot specs are rendered as base64 text in `data-spec`, so the client can decode
+  them.
+- Messages from a removed contact are no longer stored or acknowledged, which
+  removes hidden conversations and `wrong destination address` alerts.
 
 ## [v0.17.0] - 2026-10-27
 

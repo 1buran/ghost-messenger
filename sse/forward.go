@@ -33,7 +33,7 @@ func ForwardBody(inner *protocol.GhostMessage) template.HTML {
 
 // NotifyForwardFrom publishes an incoming forwarded message.
 func (b *Bus) NotifyForwardFrom(msgID, from, note string, inner *protocol.GhostMessage, peer types.GhostID) {
-	b.dispatch.Send(SSEMessage{
+	b.dispatcher.Dispatch(SSEMessage{
 		Type: RecvMsg,
 		Text: htmlpart.MessageForwardFrom(msgID, note, ForwardBody(inner), peer, from, time.Now()),
 	})
@@ -41,7 +41,7 @@ func (b *Bus) NotifyForwardFrom(msgID, from, note string, inner *protocol.GhostM
 
 // NotifySendForward publishes an outgoing forwarded message.
 func (b *Bus) NotifySendForward(msgID, note string, inner *protocol.GhostMessage, to types.GhostID, alias string) {
-	b.dispatch.Send(SSEMessage{
+	b.dispatcher.Dispatch(SSEMessage{
 		Type: SendMsg,
 		Text: htmlpart.MessageForwardTo(msgID, note, ForwardBody(inner), to, alias, time.Now(), false, false),
 	})

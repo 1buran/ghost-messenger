@@ -9,14 +9,63 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/libp2p/go-libp2p/core/peer"
+
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
+	"github.com/1buran/ghost-messenger/handshake"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
 
+// fakeMeeter records the MEET handshake call and returns fixed outcomes.
+type fakeMeeter struct {
+	requestResult handshake.RequestResult
+	accepted      bool
+	declined      bool
+	delivered     bool
+	updated       bool
+	err           error
+	from          types.GhostID
+	node          types.PeerID
+	alias         string
+	calls         []string
+}
+
+func (f *fakeMeeter) PeerRequested(from types.GhostID, node types.PeerID, alias string) (handshake.RequestResult, error) {
+	f.from, f.node, f.alias = from, node, alias
+	f.calls = append(f.calls, "request")
+	return f.requestResult, f.err
+}
+
+func (f *fakeMeeter) PeerAccepted(from types.GhostID, node types.PeerID, alias string) (bool, error) {
+	f.from, f.node, f.alias = from, node, alias
+	f.calls = append(f.calls, "accept")
+	return f.accepted, f.err
+}
+
+func (f *fakeMeeter) PeerDeclined(from types.GhostID) (bool, error) {
+	f.from = from
+	f.calls = append(f.calls, "decline")
+	return f.declined, f.err
+}
+
+func (f *fakeMeeter) PeerDelivered(from types.GhostID) error {
+	f.from = from
+	f.delivered = true
+	f.calls = append(f.calls, "delivered")
+	return f.err
+}
+
+func (f *fakeMeeter) PeerUpdated(from types.GhostID, alias string) (bool, error) {
+	f.from, f.alias = from, alias
+	f.calls = append(f.calls, "update")
+	return f.updated, f.err
+}
+
 type fakeRoster struct {
 	aliases     map[types.GhostID]string
+	saved       map[types.GhostID]bool
 	rooms       []string
 	exitedRooms []string
 	specs       map[types.GhostID][]byte
@@ -30,6 +79,7 @@ func (f *fakeRoster) Alias(id types.GhostID) string {
 	}
 	return "ghost-" + string(id)
 }
+func (f *fakeRoster) Saved(id types.GhostID) bool             { return f.saved[id] }
 func (f *fakeRoster) SetAlias(id types.GhostID, alias string) { f.aliases[id] = alias }
 func (f *fakeRoster) SetBot(id types.GhostID)                 { f.botMarked = id }
 func (f *fakeRoster) JoinRoom(room string)                    { f.rooms = append(f.rooms, room) }
@@ -121,6 +171,8 @@ type fakeNotifier struct {
 	incomingPeer  types.GhostID
 
 	meetText  string
+	meetReqID types.GhostID
+	meetReqAs string
 	subText   string
 	unsubText string
 	ackID     string
@@ -145,7 +197,10 @@ func (f *fakeNotifier) NotifyForwardFrom(msgID, from, note string, inner *protoc
 func (f *fakeNotifier) NotifyIncomingMessage(alias, text string, peer types.GhostID) {
 	f.incomingAlias, f.incomingText, f.incomingPeer = alias, text, peer
 }
-func (f *fakeNotifier) NotifyMeet(text string)      { f.meetText = text }
+func (f *fakeNotifier) NotifyMeet(text string) { f.meetText = text }
+func (f *fakeNotifier) NotifyMeetRequest(peer types.GhostID, alias string) {
+	f.meetReqID, f.meetReqAs = peer, alias
+}
 func (f *fakeNotifier) NotifySubscribe(text string) { f.subText = text }
 func (f *fakeNotifier) NotifyUnsubscribe(text string) {
 	f.unsubText = text
@@ -159,16 +214,20 @@ func (f *fakeNotifier) NotifyInfo(text string) { f.infoText = text }
 const testUUID = "123e4567-e89b-12d3-a456-426614174000"
 
 func incoming(msg *protocol.GhostMessage) *protocol.Incoming {
-	return &protocol.Incoming{Message: msg}
+	return &protocol.Incoming{Message: msg, Peer: peer.ID("peer-node")}
 }
 
 func TestRouterDispatchesTextToTextHandler(t *testing.T) {
 	t.Parallel()
 
-	roster := &fakeRoster{aliases: map[types.GhostID]string{"peer-1": "Alice"}, specs: make(map[types.GhostID][]byte)}
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "Alice"},
+		saved:   map[types.GhostID]bool{"peer-1": true},
+		specs:   make(map[types.GhostID][]byte),
+	}
 	notifier := &fakeNotifier{}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{})
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{})
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -196,13 +255,54 @@ func TestRouterDispatchesTextToTextHandler(t *testing.T) {
 	}
 }
 
-func TestRouterDispatchesMeetToMeetHandler(t *testing.T) {
+func TestRouterUpdatesANameFromAContact(t *testing.T) {
 	t.Parallel()
 
-	roster := &fakeRoster{aliases: map[types.GhostID]string{"peer-1": "old"}, specs: make(map[types.GhostID][]byte)}
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "old"},
+		saved:   map[types.GhostID]bool{"peer-1": true},
+		specs:   make(map[types.GhostID][]byte),
+	}
 	notifier := &fakeNotifier{}
+	meet := &fakeMeeter{updated: true}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{})
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_MEET_UPDATE,
+		Text:     "Alice",
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if len(meet.calls) != 1 || meet.calls[0] != "update" {
+		t.Fatalf("❌ meet calls = %v, want [update]", meet.calls)
+	}
+	if meet.from != "peer-1" || meet.alias != "Alice" {
+		t.Fatalf("❌ PeerUpdated(%q, %q), want (peer-1, Alice)", meet.from, meet.alias)
+	}
+	if !strings.Contains(notifier.meetText, "Alice") {
+		t.Fatalf("❌ meet notification = %q, want it to mention Alice", notifier.meetText)
+	}
+}
+
+// The old MEET from a saved contact is the legacy alias update.
+func TestRouterLegacyMeetFromAContactIsAnUpdate(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "old"},
+		saved:   map[types.GhostID]bool{"peer-1": true},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	meet := &fakeMeeter{updated: true}
+	router, err := NewRouter(roster, &fakeNotifier{}, &fakeRmbot{}, meet)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -217,11 +317,173 @@ func TestRouterDispatchesMeetToMeetHandler(t *testing.T) {
 	}
 	drain(t, router, eff)
 
-	if roster.aliases["peer-1"] != "Alice" {
-		t.Fatalf("❌ alias = %q, want Alice", roster.aliases["peer-1"])
+	if len(meet.calls) != 1 || meet.calls[0] != "update" {
+		t.Fatalf("❌ meet calls = %v, want [update] for the legacy MEET", meet.calls)
 	}
-	if !strings.Contains(notifier.meetText, "Alice") {
-		t.Fatalf("❌ meet notification = %q, want it to mention Alice", notifier.meetText)
+}
+
+// The old MEET from an unknown peer is still a meet request, so old clients can
+// start the handshake while they are being upgraded.
+func TestRouterLegacyMeetFromAnUnknownPeerIsARequest(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{},
+		saved:   map[types.GhostID]bool{},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	notifier := &fakeNotifier{}
+	meet := &fakeMeeter{requestResult: handshake.RequestStored}
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_MEET,
+		Text:     "Alice",
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if len(meet.calls) != 1 || meet.calls[0] != "request" {
+		t.Fatalf("❌ meet calls = %v, want [request] for the legacy MEET", meet.calls)
+	}
+	if notifier.meetReqID != "peer-1" || notifier.meetReqAs != "Alice" {
+		t.Fatalf("❌ NotifyMeetRequest(%q, %q), want (peer-1, Alice)", notifier.meetReqID, notifier.meetReqAs)
+	}
+}
+
+func TestRouterAsksAboutAMeetRequestFromAnUnknownPeer(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{},
+		saved:   map[types.GhostID]bool{},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	notifier := &fakeNotifier{}
+	meet := &fakeMeeter{requestResult: handshake.RequestStored}
+
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_MEET_REQUEST,
+		Text:     "Alice",
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if len(meet.calls) != 1 || meet.calls[0] != "request" {
+		t.Fatalf("❌ meet calls = %v, want [request]", meet.calls)
+	}
+	wantNode := types.PeerID(peer.ID("peer-node").String())
+	if meet.from != "peer-1" || meet.node != wantNode || meet.alias != "Alice" {
+		t.Fatalf("❌ PeerRequested(%q, %q, %q), want (peer-1, %q, Alice)",
+			meet.from, meet.node, meet.alias, wantNode)
+	}
+	if notifier.meetReqID != "peer-1" || notifier.meetReqAs != "Alice" {
+		t.Fatalf("❌ NotifyMeetRequest(%q, %q), want (peer-1, Alice)", notifier.meetReqID, notifier.meetReqAs)
+	}
+	if notifier.meetText != "" {
+		t.Fatalf("❌ NotifyMeet(%q) for an unknown peer, want only the prompt", notifier.meetText)
+	}
+}
+
+func TestRouterHandlesMeetAccept(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{},
+		saved:   map[types.GhostID]bool{},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	notifier := &fakeNotifier{}
+	meet := &fakeMeeter{accepted: true}
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_MEET_ACCEPT,
+		Text:     "Alice",
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if len(meet.calls) != 1 || meet.calls[0] != "accept" {
+		t.Fatalf("❌ meet calls = %v, want [accept]", meet.calls)
+	}
+	if !strings.Contains(notifier.meetText, "accepted") {
+		t.Fatalf("❌ meet notification = %q, want an acceptance", notifier.meetText)
+	}
+}
+
+func TestRouterHandlesMeetDecline(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{},
+		saved:   map[types.GhostID]bool{},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	notifier := &fakeNotifier{}
+	meet := &fakeMeeter{declined: true}
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_MEET_DECLINE,
+		Text:     "Alice",
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if len(meet.calls) != 1 || meet.calls[0] != "decline" {
+		t.Fatalf("❌ meet calls = %v, want [decline]", meet.calls)
+	}
+	if !strings.Contains(notifier.meetText, "declined") {
+		t.Fatalf("❌ meet notification = %q, want a decline", notifier.meetText)
+	}
+}
+
+// A peer that is not a contact cannot write into the history, but its MEET is
+// exactly how it asks to become one.
+func TestRouterDropsMessagesFromUnknownPeers(t *testing.T) {
+	t.Parallel()
+
+	router, roster, notifier := newTestRouter(t)
+	roster.saved = map[types.GhostID]bool{}
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_TEXT,
+		Id:       testUUID,
+		Text:     "hi",
+		SenderId: "peer-1",
+	}))
+	if eff != nil {
+		t.Fatal("❌ expected no effect for a message from an unknown peer")
+	}
+	if notifier.recvID != "" || notifier.recvText != "" {
+		t.Fatalf("❌ the message was rendered: id=%q text=%q", notifier.recvID, notifier.recvText)
 	}
 }
 
@@ -230,11 +492,12 @@ func newTestRouter(t *testing.T) (*Router, *fakeRoster, *fakeNotifier) {
 
 	roster := &fakeRoster{
 		aliases: map[types.GhostID]string{"peer-1": "Alice"},
+		saved:   map[types.GhostID]bool{"peer-1": true},
 		specs:   make(map[types.GhostID][]byte),
 	}
 	notifier := &fakeNotifier{}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{})
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{})
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -255,14 +518,17 @@ func drain(t *testing.T, model core.Model, eff core.Effect) {
 func TestNewRouterRejectsNilDependencies(t *testing.T) {
 	t.Parallel()
 
-	if _, err := NewRouter(nil, &fakeNotifier{}, &fakeRmbot{}); err == nil {
+	if _, err := NewRouter(nil, &fakeNotifier{}, &fakeRmbot{}, &fakeMeeter{}); err == nil {
 		t.Fatal("❌ NewRouter(nil roster) succeeded, want error")
 	}
-	if _, err := NewRouter(&fakeRoster{}, nil, &fakeRmbot{}); err == nil {
+	if _, err := NewRouter(&fakeRoster{}, nil, &fakeRmbot{}, &fakeMeeter{}); err == nil {
 		t.Fatal("❌ NewRouter(nil notify) succeeded, want error")
 	}
-	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, nil); err == nil {
+	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, nil, &fakeMeeter{}); err == nil {
 		t.Fatal("❌ NewRouter(nil rmbot) succeeded, want error")
+	}
+	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, &fakeRmbot{}, nil); err == nil {
+		t.Fatal("❌ NewRouter(nil meet) succeeded, want error")
 	}
 }
 
@@ -276,6 +542,20 @@ func TestRouterIgnoresUnknownMessages(t *testing.T) {
 	}
 	if eff := router.Update(incoming(&protocol.GhostMessage{Type: protocol.GhostMessage_Type(999)})); eff != nil {
 		t.Fatal("❌ expected no effect for an unknown GhostMessage type")
+	}
+}
+
+func TestRouterDropsUnknownMessages(t *testing.T) {
+	t.Parallel()
+
+	router, roster, _ := newTestRouter(t)
+	roster.saved = map[types.GhostID]bool{}
+
+	if eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_Type(999),
+		SenderId: "peer-1",
+	})); eff != nil {
+		t.Fatal("❌ expected no effect for an unknown type from an unknown peer")
 	}
 }
 
@@ -399,12 +679,13 @@ func TestRouterDispatchesUnsubscribe(t *testing.T) {
 
 	roster := &fakeRoster{
 		aliases: map[types.GhostID]string{"peer-1": "Alice"},
+		saved:   map[types.GhostID]bool{"peer-1": true},
 		specs:   make(map[types.GhostID][]byte),
 	}
 	notifier := &fakeNotifier{}
 	rmbot := &fakeRmbot{}
 
-	router, err := NewRouter(roster, notifier, rmbot)
+	router, err := NewRouter(roster, notifier, rmbot, &fakeMeeter{})
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -508,6 +789,34 @@ func TestRouterDispatchesAck(t *testing.T) {
 	}
 }
 
+func TestRouterMeetAckMarksDelivered(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "Alice"},
+		saved:   map[types.GhostID]bool{"peer-1": true},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	meet := &fakeMeeter{}
+	router, err := NewRouter(roster, &fakeNotifier{}, &fakeRmbot{}, meet)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_MEET_ACK,
+		SenderId: "ghost-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if !meet.delivered || meet.from != "ghost-1" {
+		t.Fatalf("❌ PeerDelivered call = (%v, %q), want (true, ghost-1)", meet.delivered, meet.from)
+	}
+}
+
 func TestRouterIgnoresAckWithInvalidID(t *testing.T) {
 	t.Parallel()
 
@@ -602,7 +911,7 @@ func TestRouterIgnoresMeetWithInvalidAlias(t *testing.T) {
 	router, roster, _ := newTestRouter(t)
 
 	if eff := router.Update(incoming(&protocol.GhostMessage{
-		Type: protocol.GhostMessage_MEET,
+		Type: protocol.GhostMessage_MEET_REQUEST,
 		Text: "abcd",
 	})); eff != nil {
 		t.Fatal("❌ expected no effect for an invalid alias")

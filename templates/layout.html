@@ -68,7 +68,7 @@
 
         <h2 x-show="section === 'chat' && !direct" class="irc-mode uppercase text-[10px] tracking-widest truncate">IRC Mode</h2>
 
-        <h2 x-show="section === 'roster'" class="text-cyan-400 uppercase text-[10px] tracking-widest truncate flex items-center gap-1">Contacts</h2>
+        <h2 x-show="section === 'roster'" class="text-cyan-400 uppercase text-[10px] tracking-widest truncate flex items-center gap-1">Connections</h2>
 
         <h2 x-show="section === 'settings'" class="text-amber-400 uppercase text-[10px] tracking-widest truncate flex items-center gap-1">Settings</h2>
 
@@ -90,7 +90,9 @@
     <!-- MAIN CONTENT (Takes full width now) -->
     <main id="main-content" class="flex-grow min-w-0 h-full relative bg-black/5 overflow-hidden">
       <!-- Roster Section -->
-      <div id="section-roster" x-show="section === 'roster'" class="flex flex-col h-full w-full px-2 py-1 overflow-y-auto">{{template "header" .}} {{template "roster" .}}</div>
+      <div id="section-roster" x-show="section === 'roster'" class="flex flex-col h-full w-full px-2 py-1 overflow-y-auto">
+        {{template "header" .}} {{template "connections" .}}
+      </div>
 
       <!-- Chat Section -->
       <div x-show="section === 'chat'" class="relative flex flex-col h-full w-full p-1 overflow-hidden">
@@ -194,6 +196,11 @@
         <img x-ref="imageFull" alt="" class="max-h-full max-w-full object-contain" />
       </div>
     </dialog>
+
+    <!-- A MEET from an unknown peer arrives here: the server renders the accept/cancel
+         prompt and replaces the previous one, so only the latest request is
+         shown while the earlier ones stay pending on the node. -->
+    <div id="meet-request" sse-swap="PromptMeet" hx-swap="innerHTML">{{.Pending}}</div>
 
     {{template "share" .}}
   </body>

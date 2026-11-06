@@ -80,7 +80,9 @@ writes a repository index.
   libp2p host and a local HTTP service on `127.0.0.1:0`.
 - `node/` — libp2p host setup, DHT discovery, stream handlers.
 - `storage/` — BadgerDB, repositories (`peers`, `rooms`, `events`, `specs`) and migrations.
-- `chat/`, `contacts/`, `identity/`, `cache/` — services.
+- `identity/` — local alias, Ghost ID and alias broadcast.
+- `handshake/` — MEET handshake: actions, events and pending request state.
+- `chat/`, `contacts/`, `cache/` — services.
 - `handlers/` — HTTP handlers for the WebView.
 - `sse/` — Server-Sent Events for the UI (technical messages, errors).
 - `logging/` — application logger: fans records out to the console and the UI log
@@ -117,7 +119,7 @@ repository does not carry it.
   must not do I/O; all side effects go through the returned
   `core.Effect`. An effect returns a `core.Msg` only when someone reacts
   to the result; use fire-and-forget (`nil`) otherwise. `Update` must
-  never call `core.Dispatcher.Send` synchronously.
+  never call `core.Dispatcher.Dispatch` synchronously.
 
 ## Coding Style & Naming Conventions
 

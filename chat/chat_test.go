@@ -299,12 +299,36 @@ func TestServiceControlMessages(t *testing.T) {
 		wantText string
 	}{
 		{
-			name: "meet",
+			name: "meet request",
 			call: func(s Service, _ *fakeChannel) (string, error) {
-				s.SendMeet("Alice", "ghost-1")
+				return "", s.SendMeetRequest("Alice", "ghost-1")
+			},
+			wantType: protocol.GhostMessage_MEET_REQUEST,
+			wantText: "Alice",
+		},
+		{
+			name: "meet accept",
+			call: func(s Service, _ *fakeChannel) (string, error) {
+				return "", s.SendMeetAccept("Alice", "ghost-1")
+			},
+			wantType: protocol.GhostMessage_MEET_ACCEPT,
+			wantText: "Alice",
+		},
+		{
+			name: "meet decline",
+			call: func(s Service, _ *fakeChannel) (string, error) {
+				return "", s.SendMeetDecline("Alice", "ghost-1")
+			},
+			wantType: protocol.GhostMessage_MEET_DECLINE,
+			wantText: "Alice",
+		},
+		{
+			name: "meet update",
+			call: func(s Service, _ *fakeChannel) (string, error) {
+				s.SendMeetUpdate("Alice", "ghost-1")
 				return "", nil
 			},
-			wantType: protocol.GhostMessage_MEET,
+			wantType: protocol.GhostMessage_MEET_UPDATE,
 			wantText: "Alice",
 		},
 		{

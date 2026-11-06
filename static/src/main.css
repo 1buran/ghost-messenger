@@ -296,6 +296,20 @@
     }
   }
 
+  &.is-nearby {
+    cursor: default;
+    border-left-color: color-mix(in oklab, var(--color-ghost-purple) 55%, transparent);
+
+    & .status-icon {
+      @apply text-cyan-600/70;
+      filter: none;
+    }
+
+    & .peer-alias {
+      @apply text-violet-400 opacity-75;
+    }
+  }
+
   &.is-bot {
     border-left-color: var(--color-ghost-rust);
 

@@ -41,7 +41,8 @@ func TestLoadParts(t *testing.T) {
 	}
 
 	for _, name := range []string{
-		"roster-bot.html", "roster-user.html", "msg-to.html", "msg-from.html",
+		"meet-request.html",
+		"msg-to.html", "msg-from.html",
 		"msg-sys.html", "msg-chat.html", "img-from.html", "img-to.html", "img-body.html",
 		"msg-forward-from.html", "msg-forward-to.html", "msg-log.html",
 	} {
@@ -51,32 +52,32 @@ func TestLoadParts(t *testing.T) {
 	}
 }
 
-func TestContactTemplates(t *testing.T) {
+func TestMeetRequestTemplate(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name  string
-		html  []byte
-		alias string
-	}{
-		{name: "bot", html: ContactBot("ghost-1", "Echo", []byte("spec"), true), alias: "Echo"},
-		{name: "user", html: ContactUser("ghost-1", "Alice", false), alias: "Alice"},
-	}
-
-	for _, tt := range tests {
-		for _, want := range []string{
-			tt.alias,
-			`openShare('ghost-1',`,
-			`data-lucide="ellipsis-vertical"`,
-			`data-lucide="tag-plus"`,
-			`data-lucide="user-x"`,
-			`href="/contact"`,
-			`removeContact('ghost-1',`,
-		} {
-			if !bytes.Contains(tt.html, []byte(want)) {
-				t.Errorf("❌ Contact%s() = %s, want it to contain %q", tt.name, tt.html, want)
-			}
+	html := MeetRequest("AbCdEf12345", "Alice")
+	for _, want := range []string{
+		"ghost-AbCdEf12345",
+		"Alice",
+		`hx-post="/meet/accept"`,
+		`hx-vals='{"id":"AbCdEf12345"}'`,
+		`hx-post="/meet/decline"`,
+		`hx-target="#meet-request"`,
+		`aria-label="Close without answering"`,
+		"> decline </button>",
+	} {
+		if !bytes.Contains(html, []byte(want)) {
+			t.Errorf("❌ MeetRequest() = %s, want it to contain %q", html, want)
 		}
+	}
+}
+
+func TestRosterNoticeTemplate(t *testing.T) {
+	t.Parallel()
+
+	html := RosterNotice("Meet request sent")
+	if !bytes.Contains(html, []byte("Meet request sent")) {
+		t.Fatalf("❌ RosterNotice() = %s, want the notice text", html)
 	}
 }
 

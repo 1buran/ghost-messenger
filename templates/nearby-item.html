@@ -1,0 +1,23 @@
+{{define "nearby-item"}}
+<div id="nearby-{{.ID}}" data-peer="{{.ID}}" data-node="{{.Peer}}" class="peer-id-box is-nearby">
+  <i data-lucide="ghost" stroke-width="1.5" class="status-icon w-3.5 h-3.5 flex-none opacity-80"></i>
+  <span class="peer-alias">{{.Alias}}</span>
+  <button
+    type="button"
+    hx-post="/meet"
+    hx-vals='{"node":"{{.Peer}}"}'
+    hx-target="#meet-status"
+    hx-target-error="#meet-status"
+    hx-swap="innerHTML"
+    hx-disabled-elt="this"
+    hx-on::after-request="if (event.detail.successful) { this.querySelector('span').textContent = 'Requested'; this.disabled = true; }"
+    {{if .Requested}}disabled{{end}}
+    class="ml-auto flex flex-none cursor-pointer items-center gap-1 rounded border border-ghost-purple/40 px-2 py-0.5 text-[0.55rem] uppercase tracking-[0.15em] text-ghost-neon transition-colors hover:bg-ghost-purple/30 disabled:cursor-default disabled:opacity-40"
+    aria-label="Request to meet"
+    title="Request to meet"
+  >
+    <i data-lucide="user-plus" class="h-3 w-3"></i>
+    <span>{{if .Requested}}Requested{{else}}Meet{{end}}</span>
+  </button>
+</div>
+{{end}}

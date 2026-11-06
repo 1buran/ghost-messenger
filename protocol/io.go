@@ -38,6 +38,8 @@ type Incoming struct {
 	Message *GhostMessage
 	// Payload is the raw protobuf payload as received on the wire.
 	Payload []byte
+	// Peer is the network peer that sent the message.
+	Peer peer.ID
 }
 
 // ReadIncoming reads and validates a message and returns its raw payload too.
@@ -85,7 +87,7 @@ func ReadIncoming(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, se
 		return nil, ErrVerificationFailed
 	}
 
-	return &Incoming{Message: msg, Payload: payload}, nil
+	return &Incoming{Message: msg, Payload: payload, Peer: peerID}, nil
 }
 
 // Read reads and validates a message and returns its decoded form. Use

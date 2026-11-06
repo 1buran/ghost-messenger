@@ -107,14 +107,20 @@ func (s Service) setStatus(msgID string, status messages.Status) {
 	}
 }
 
-// sendData sends an already marshaled payload and reports transport errors.
-func (s Service) sendData(data []byte, to types.GhostID) (err error) {
+// sendData sends an already marshaled payload to a saved contact.
+func (s Service) sendData(data []byte, to types.GhostID) error {
+	return s.sendDataTo(data, s.repo.PeerID(to))
+}
+
+// sendDataTo sends an already marshaled payload to a raw peer ID. A meet
+// request is sent to a peer outside contacts, so it cannot be
+// resolved through the contact repository.
+func (s Service) sendDataTo(data []byte, to types.PeerID) (err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 
-	peer := s.repo.PeerID(to)
-	if err = s.channel.Send(ctx, data, peer); err != nil {
-		logger.Fail("failed to send message", "to", s.repo.Alias(to), "error", err)
+	if err = s.channel.Send(ctx, data, to); err != nil {
+		logger.Fail("failed to send message", "to", to, "error", err)
 		if alert := errors.Unwrap(err); alert != nil {
 			s.notify.NotifyAlert(alert.Error())
 		} else {
@@ -166,9 +172,45 @@ func (s Service) SendRawHTML(html string, to types.GhostID) (string, error) {
 	return msg.GetId(), s.sendWithStatus(msg, data, to)
 }
 
-func (s Service) SendMeet(alias string, to types.GhostID) {
-	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_MEET, alias)
-	_ = s.Send(msg, to) // no need ack cos it will be like DDOS from all contacts
+// sendMeetTo sends a MEET control message to a raw peer ID. Meet messages are
+// not stored and need no ACK, otherwise every contact would answer.
+func (s Service) sendMeetTo(t protocol.GhostMessage_Type, alias string, to types.PeerID) error {
+	msg := protocol.NewTextMessage(s.fromID, t, alias)
+	data, err := proto.Marshal(msg)
+	if err != nil {
+		return fmt.Errorf("failed to marshal meet message: %w", err)
+	}
+	return s.sendDataTo(data, to)
+}
+
+// sendMeet sends a MEET control message to a saved contact.
+func (s Service) sendMeet(t protocol.GhostMessage_Type, alias string, to types.GhostID) {
+	_ = s.sendMeetTo(t, alias, s.repo.PeerID(to))
+}
+
+// SendMeetRequest asks the peer to meet, carrying the local alias.
+func (s Service) SendMeetRequest(alias string, to types.PeerID) error {
+	return s.sendMeetTo(protocol.GhostMessage_MEET_REQUEST, alias, to)
+}
+
+// SendMeetAccept accepts a meet request, carrying the local alias.
+func (s Service) SendMeetAccept(alias string, to types.PeerID) error {
+	return s.sendMeetTo(protocol.GhostMessage_MEET_ACCEPT, alias, to)
+}
+
+// SendMeetDecline declines a meet request, carrying the local alias.
+func (s Service) SendMeetDecline(alias string, to types.PeerID) error {
+	return s.sendMeetTo(protocol.GhostMessage_MEET_DECLINE, alias, to)
+}
+
+// SendMeetAck confirms delivery of a MEET_REQUEST; it does not accept it.
+func (s Service) SendMeetAck(to types.PeerID) error {
+	return s.sendMeetTo(protocol.GhostMessage_MEET_ACK, "", to)
+}
+
+// SendMeetUpdate announces the local alias to a saved contact.
+func (s Service) SendMeetUpdate(alias string, to types.GhostID) {
+	s.sendMeet(protocol.GhostMessage_MEET_UPDATE, alias, to)
 }
 
 func (s Service) SendBotManifest(manifest string, to types.GhostID) {
@@ -223,6 +265,7 @@ func (s Service) SendBotStop(peer types.PeerID, to types.GhostID) {
 	}
 }
 
+// SendAck acknowledges a message from a saved contact.
 func (s Service) SendAck(msgID string, to types.GhostID) error {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_ACK, msgID)
 	return s.Send(msg, to)

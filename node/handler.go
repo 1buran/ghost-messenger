@@ -17,7 +17,7 @@ import (
 // specific handling lives in the messages router.
 func GhostMessageStreamHandler(
 	roster *contacts.Service,
-	dispatch *core.Dispatcher,
+	dispatcher *core.Dispatcher,
 ) func(s network.Stream) {
 	return func(s network.Stream) {
 		defer func() { _ = s.Close() }()
@@ -39,6 +39,19 @@ func GhostMessageStreamHandler(
 			return
 		}
 
-		dispatch.Send(in)
+		// todo: check a persistent blacklist before this filter: a blocked peer
+		// must reach no dispatcher consumer at all, including MEET, SPEC and ACK.
+		// The blocklist needs storage and a contact action.
+		//
+		// Drop conversation data from peers outside contacts before it reaches
+		// the dispatcher: otherwise the save and ACK models would store it and
+		// try to answer a peer that is no longer a contact.
+		from := in.Message.SenderID()
+		if !roster.Saved(from) && !protocol.AllowedFromUnknown(in.Message.GetType()) {
+			logger.Warn("dropped message from an unknown peer", "peer", from, "type", in.Message.GetType().String())
+			return
+		}
+
+		dispatcher.Dispatch(in)
 	}
 }

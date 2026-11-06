@@ -11,20 +11,20 @@ import (
 
 // Send forwards a text message into the dispatcher; the messages.Outbox
 // model performs the actual delivery.
-func Send(dispatch *core.Dispatcher) func(http.ResponseWriter, *http.Request) {
+func Send(dispatcher *core.Dispatcher) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// todo: check r.Method (GET currently mutates state) and validate
 		// targetID: empty/unknown IDs still spawn a send attempt.
 		text := r.FormValue("msgText")
 		to := r.FormValue("targetID")
-		dispatch.Send(messages.OutgoingText{To: types.GhostID(to), Text: text})
+		dispatcher.Dispatch(messages.OutgoingText{To: types.GhostID(to), Text: text})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 // SendImage forwards an image message into the dispatcher; the
 // messages.Outbox model performs the actual delivery.
-func SendImage(dispatch *core.Dispatcher) http.HandlerFunc {
+func SendImage(dispatcher *core.Dispatcher) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			return
@@ -47,7 +47,7 @@ func SendImage(dispatch *core.Dispatcher) http.HandlerFunc {
 		to := r.FormValue("targetID")
 		caption := r.FormValue("caption")
 
-		dispatch.Send(messages.OutgoingImage{To: types.GhostID(to), Data: bytes, Title: caption})
+		dispatcher.Dispatch(messages.OutgoingImage{To: types.GhostID(to), Data: bytes, Title: caption})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

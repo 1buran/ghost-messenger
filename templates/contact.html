@@ -1,0 +1,14 @@
+{{define "contact"}}
+<div
+  id="peer-{{.ID}}"
+  {{if .OOB}}hx-swap-oob="outerHTML"{{end}}
+  @click="selectPeer('{{.ID}}', '{{.Alias}}')"
+  data-peer="{{.ID}}"
+  class="peer-id-box{{if .Bot}} is-bot{{end}}{{if .Online}} online{{end}}"
+  {{if .Bot}}data-spec="{{.Spec}}"{{end}}
+>
+  <i data-lucide="{{if .Bot}}bot{{else}}ghost{{end}}" stroke-width="1.5" class="status-icon w-3.5 h-3.5 flex-none opacity-80"></i>
+  <span class="peer-alias">{{.Alias}}</span>
+  {{template "contact-menu" .}}
+</div>
+{{end}}

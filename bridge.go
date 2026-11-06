@@ -19,6 +19,7 @@ import (
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/handlers"
+	"github.com/1buran/ghost-messenger/handshake"
 	"github.com/1buran/ghost-messenger/identity"
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/messages"
@@ -96,9 +97,9 @@ func init() {
 }
 
 func startListening(ctx context.Context, storagePath string, listener AndroidMessageListener) {
-	dispatch := core.NewDispatcher()
-	dispatch.RegisterConsumer(&sse.SSEMessage{})
-	bus := sse.NewBus(dispatch)
+	dispatcher := core.NewDispatcher()
+	dispatcher.RegisterConsumer(&sse.SSEMessage{})
+	bus := sse.NewBus(dispatcher)
 	// Incoming messages are announced to the Android app here: the app has no UI
 	// frames of its own, and a notification must not depend on the WebView being
 	// alive. The web client starts the node without a listener.
@@ -167,68 +168,98 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	getP2PPort = func() int { return node.ExtractPort(h) }
 	connectToPeer = func(addr string) string { return node.ConnectToPeer(h, addr) }
 
-	dis := node.NewDiscoveryService(h, store)
+	dis, err := node.NewDiscoveryService(h, store, func(peers []types.PeerID) {
+		dispatcher.Dispatch(ui.NearbyUpdate{Peers: peers})
+	})
+	if err != nil {
+		logger.Error("create discovery service failed", "error", err)
+		return
+	}
 	dis.Start(ctx)
 
 	alias := roster.Alias(id)
 	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute, bus, store)
+	ident := identity.NewService(roster, dis, messenger, id)
+	meet, err := handshake.New(roster, messenger, store, dis, id, ident.Alias)
+	if err != nil {
+		logger.Error("create meet handshake failed", "error", err)
+		return
+	}
+	go meet.Run(ctx)
 
 	botSweeper, err := sweeper.NewSweeper(rmbot, sweeperRuntime, roster, messenger)
 	if err != nil {
 		logger.Error("create bot sweeper failed", "error", err)
 		return
 	}
-	dispatch.RegisterConsumer(botSweeper)
+	dispatcher.RegisterConsumer(botSweeper)
 
 	saveModel, err := messages.NewSaveModel(store)
 	if err != nil {
 		logger.Error("create save model failed", "error", err)
 		return
 	}
-	dispatch.RegisterConsumer(saveModel)
+	dispatcher.RegisterConsumer(saveModel)
 
-	router, err := messages.NewRouter(roster, bus, rmbot)
+	router, err := messages.NewRouter(roster, bus, rmbot, meet)
 	if err != nil {
 		logger.Error("create message router failed", "error", err)
 		return
 	}
-	dispatch.RegisterConsumer(router)
+	dispatcher.RegisterConsumer(router)
 
 	ackModel, err := messages.NewAckModel(messenger)
 	if err != nil {
 		logger.Error("create ack model failed", "error", err)
 		return
 	}
-	dispatch.RegisterConsumer(ackModel)
+	dispatcher.RegisterConsumer(ackModel)
 
 	statusModel, err := messages.NewStatusModel(store)
 	if err != nil {
 		logger.Error("create status model failed", "error", err)
 		return
 	}
-	dispatch.RegisterConsumer(statusModel)
+	dispatcher.RegisterConsumer(statusModel)
 
 	outbox, err := messages.NewOutbox(messenger)
 	if err != nil {
 		logger.Error("create message outbox failed", "error", err)
 		return
 	}
-	dispatch.RegisterConsumer(outbox)
+	dispatcher.RegisterConsumer(outbox)
 
-	rosterModel := ui.NewRosterModel(dis, roster, bus, id)
-	dispatch.RegisterConsumer(rosterModel)
-	rosterTimer := core.NewTimer(ui.RosterRefreshInterval, 15*time.Second)
-	dispatch.RegisterConsumer(rosterTimer)
-	go dispatch.Run(ctx)
-	dispatch.Send(rosterTimer)
+	presence, err := ui.NewPresenceMonitor(dis, roster, bus)
+	if err != nil {
+		logger.Error("create presence monitor failed", "error", err)
+		return
+	}
+	dispatcher.RegisterConsumer(presence)
+
+	nearby, err := ui.NewNearbyModel(roster, meet, id, bus)
+	if err != nil {
+		logger.Error("create nearby model failed", "error", err)
+		return
+	}
+	dispatcher.RegisterConsumer(nearby)
+
+	rosterView, err := ui.NewRosterView(roster, dis, nearby, id)
+	if err != nil {
+		logger.Error("create roster view failed", "error", err)
+		return
+	}
+
+	presenceTimer := core.NewTimer(ui.PresenceRefreshInterval, 15*time.Second)
+	dispatcher.RegisterConsumer(presenceTimer)
+	go dispatcher.Run(ctx)
+	dispatcher.Dispatch(ui.PresenceRefresh{})
+	dispatcher.Dispatch(presenceTimer)
 	// Cold start: run the bot removal sweeper once if runtime keys from a
 	// previous run are left. It does not poll after this.
-	dispatch.Send(sweeper.Sweep{})
-
-	ident := identity.NewService(roster, dis, messenger, id, alias)
+	dispatcher.Dispatch(sweeper.Sweep{})
 
 	h.SetStreamHandler(protocol.StreamID,
-		node.GhostMessageStreamHandler(roster, dispatch))
+		node.GhostMessageStreamHandler(roster, dispatcher))
 
 	// Listening on random port:
 	var lc net.ListenConfig
@@ -241,19 +272,23 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	servicePort = ln.Addr().(*net.TCPAddr).Port
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handlers.Root(id, roster))
+	mux.HandleFunc("/", handlers.Root(id, roster, meet))
 	mux.HandleFunc("/ping", handlers.Ping)
-	mux.HandleFunc("/send", handlers.Send(dispatch))
-	mux.HandleFunc("/send-image", handlers.SendImage(dispatch))
-	mux.HandleFunc("/forward", handlers.Forward(dispatch))
+	mux.HandleFunc("/send", handlers.Send(dispatcher))
+	mux.HandleFunc("/send-image", handlers.SendImage(dispatcher))
+	mux.HandleFunc("/forward", handlers.Forward(dispatcher))
 	mux.HandleFunc("/events", handlers.Events(bus))
-	mux.HandleFunc("/roster", handlers.Roster(roster, dis, id))
+	mux.HandleFunc("/roster", handlers.Roster(rosterView))
+	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))
 	mux.HandleFunc("/history", handlers.History(store, roster))
 	mux.HandleFunc("/set-alias", handlers.Alias(ident, domain.ValidateAlias))
 	mux.HandleFunc("/share", handlers.Share(nodeID, id, roster))
 	mux.HandleFunc("/share/qr", handlers.ShareQR(nodeID, id, roster))
-	mux.HandleFunc("/contact", handlers.AddContact(roster, id))
-	mux.HandleFunc("DELETE /contact", handlers.RemoveContact(roster, rmbot, dispatch))
+	mux.HandleFunc("/contact", handlers.AddContact(roster, meet, id))
+	mux.HandleFunc("DELETE /contact", handlers.RemoveContact(roster, rmbot, dispatcher))
+	mux.HandleFunc("POST /meet", handlers.RequestMeet(meet, dispatcher))
+	mux.HandleFunc("POST /meet/accept", handlers.AcceptMeet(meet))
+	mux.HandleFunc("POST /meet/decline", handlers.DeclineMeet(meet))
 
 	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))
 

@@ -1,4 +1,4 @@
-{{define "roster-menu"}}
+{{define "contact-menu"}}
 <div class="relative ml-auto flex flex-none items-center gap-1" @click.outside="peerMenu = ''">
   <span
     x-show="unreadFor('{{.ID}}') > 0"
@@ -44,7 +44,11 @@
     </a>
     <button
       type="button"
-      @click="peerMenu = ''; removeContact('{{.ID}}', $el.closest('.peer-id-box').querySelector('.peer-alias').textContent.trim())"
+      hx-delete="/contact?id={{.ID}}"
+      hx-confirm="Remove {{.Alias}} from contacts and delete the conversation?"
+      hx-swap="none"
+      @click="peerMenu = ''"
+      @htmx:after-request="if ($event.detail.successful) { clearPeerUnread('{{.ID}}'); if (peer.id === '{{.ID}}') clearTarget(); } else { alert('Failed to remove the contact'); }"
       class="flex w-full cursor-pointer items-center gap-2 border-t border-white/5 px-3 py-2 text-left uppercase tracking-[0.1em] text-ghost-alert transition-colors hover:bg-ghost-alert/20"
       role="menuitem"
     >

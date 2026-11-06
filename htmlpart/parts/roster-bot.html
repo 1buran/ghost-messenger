@@ -1,5 +1,0 @@
-<div id="peer-{{.ID}}" @click="selectPeer('{{.ID}}', '{{.Alias}}')" data-peer="{{.ID}}" class="peer-id-box is-bot{{if .Online}} online{{end}}" data-spec="{{.Spec}}">
-  <i data-lucide="bot" stroke-width="1.5" class="status-icon w-3.5 h-3.5 flex-none opacity-80"></i>
-  <span class="peer-alias">{{.Alias}}</span>
-  {{template "roster-menu" .}}
-</div>

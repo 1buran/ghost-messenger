@@ -1,0 +1,15 @@
+<div
+  x-data="{ open: true }"
+  x-show="open"
+  x-init="setTimeout(() => open = false, 8000)"
+  class="mb-1 flex items-start gap-1 rounded border border-ghost-purple/40 bg-ghost-purple/10 px-2 py-1 text-[0.65rem] text-ghost-neon"
+>
+  <span class="min-w-0 flex-grow">{{.Text}}</span>
+  <button
+    type="button"
+    @click="open = false"
+    class="flex-none cursor-pointer px-1 text-[0.85rem] leading-none opacity-60 transition-opacity hover:opacity-100"
+    aria-label="Dismiss"
+    title="Dismiss"
+  >&times;</button>
+</div>

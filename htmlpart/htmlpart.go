@@ -85,14 +85,14 @@ func renderTemplate(name string, data any) []byte {
 	return res
 }
 
-func ContactBot(id types.GhostID, alias string, spec []byte, online bool) []byte {
-	return renderTemplate("roster-bot.html",
-		map[string]any{"ID": id, "Alias": alias, "Online": online, "Spec": string(spec)})
+// MeetRequest renders the accept/cancel prompt for a MEET from an unknown peer.
+func MeetRequest(id types.GhostID, alias string) []byte {
+	return renderTemplate("meet-request.html", map[string]any{"ID": id, "Alias": alias})
 }
 
-func ContactUser(id types.GhostID, alias string, online bool) []byte {
-	return renderTemplate("roster-user.html",
-		map[string]any{"ID": id, "Alias": alias, "Online": online})
+// RosterNotice renders a short status line above the roster.
+func RosterNotice(text string) []byte {
+	return renderTemplate("roster-notice.html", map[string]any{"Text": text})
 }
 
 func MessageTo(msgID, text any, peer types.GhostID, alias any, ts time.Time, acked, failed bool) []byte {

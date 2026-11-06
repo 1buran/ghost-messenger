@@ -145,3 +145,13 @@ func TestNotifyLogDelivery(t *testing.T) {
 		t.Fatal("❌ the frame must be dropped when the timeout expires")
 	}
 }
+
+func TestSSEMessageBytesPrefixesEveryLine(t *testing.T) {
+	t.Parallel()
+
+	msg := SSEMessage{Type: PresenceMsg, Text: []byte("\n<div\nclass=\"x\">\n</div>\n")}
+	want := "event: Presence\ndata: \ndata: <div\ndata: class=\"x\">\ndata: </div>\ndata: \n\n"
+	if got := string(msg.Bytes()); got != want {
+		t.Fatalf("❌ SSE frame = %q, want %q", got, want)
+	}
+}

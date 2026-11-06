@@ -9,6 +9,7 @@ import (
 
 	msg "github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/storage/events"
+	"github.com/1buran/ghost-messenger/storage/meet"
 	"github.com/1buran/ghost-messenger/storage/messages"
 	"github.com/1buran/ghost-messenger/storage/peers"
 	"github.com/1buran/ghost-messenger/storage/rmbot"
@@ -30,6 +31,7 @@ type Storage struct {
 	rooms    *rooms.Repo
 	specs    *specs.Repo
 	peers    *peers.Repo
+	meet     *meet.Repo
 	events   *events.Repo
 	messages *messages.Repo
 	rmbot    *rmbot.Repo
@@ -134,6 +136,9 @@ func (s Storage) SavePeer(id types.PeerID, bot bool) error { return s.peers.Save
 // PeerSaved reports whether the contact exists in the peers repository.
 func (s Storage) PeerSaved(id types.GhostID) bool { return s.peers.Exists(id) }
 
+// ContactExists reports whether the node belongs to a saved contact.
+func (s Storage) ContactExists(id types.PeerID) bool { return s.PeerSaved(s.GhostID(id)) }
+
 // GhostID returns the internal GhostID of the peer.
 func (s Storage) GhostID(id types.PeerID) types.GhostID { return peers.EncryptPeerID(id) }
 
@@ -143,6 +148,57 @@ func (s Storage) PeerNode(id types.GhostID) (types.PeerID, error) { return s.pee
 // LoadPeers iterates over saved peers.
 func (s Storage) LoadPeers(fn func(id types.GhostID, alias string, bot bool) bool) error {
 	return s.peers.Load(fn)
+}
+
+// SaveInMeet stores a pending incoming MEET request.
+func (s Storage) SaveInMeet(id types.GhostID, node types.PeerID, alias string) error {
+	return s.meet.SaveIn(id, node, alias)
+}
+
+// PopInMeet returns and removes a pending incoming MEET request.
+func (s Storage) PopInMeet(id types.GhostID) (types.PeerID, string, bool, error) {
+	return s.meet.PopIn(id)
+}
+
+// NextInMeet returns the first pending incoming MEET request.
+func (s Storage) NextInMeet() (types.GhostID, types.PeerID, string, bool, error) {
+	return s.meet.NextIn()
+}
+
+// DeleteInMeet drops a pending incoming MEET request. A missing request is not an error.
+func (s Storage) DeleteInMeet(id types.GhostID) error {
+	return s.meet.DeleteIn(id)
+}
+
+// SaveOutMeet records that a MEET to the peer is pending.
+func (s Storage) SaveOutMeet(id types.GhostID, node types.PeerID) error {
+	return s.meet.SaveOut(id, node)
+}
+
+// EachOutMeet iterates over outgoing MEET requests and reports whether each was
+// already acknowledged.
+func (s Storage) EachOutMeet(fn func(id types.GhostID, node types.PeerID, delivered bool) bool) error {
+	return s.meet.EachOutMeet(fn)
+}
+
+// MarkOutMeetDelivered records that the peer acknowledged the outgoing request.
+func (s Storage) MarkOutMeetDelivered(id types.GhostID) (bool, error) {
+	return s.meet.MarkOutDelivered(id)
+}
+
+// PopOutMeet atomically checks and removes an outgoing MEET request.
+func (s Storage) PopOutMeet(id types.GhostID) (bool, error) {
+	return s.meet.PopOut(id)
+}
+
+// IsRequestedMeet reports whether an outgoing MEET request is waiting for an answer.
+func (s Storage) IsRequestedMeet(id types.GhostID) (bool, error) {
+	return s.meet.IsRequested(id)
+}
+
+// DeleteInOutMeet drops both directions of the MEET handshake for the peer.
+func (s Storage) DeleteInOutMeet(id types.GhostID) error {
+	return s.meet.DeleteInOut(id)
 }
 
 // TrackEvent saves an event under the given prefix and tag.
@@ -232,6 +288,7 @@ func InitStore(ctx context.Context, basePath string) (*Storage, error) {
 	s.rooms = rooms.New(db)
 	s.specs = specs.New(db)
 	s.peers = peers.New(db)
+	s.meet = meet.New(db)
 	s.events = events.New(db)
 	s.messages = messages.New(db)
 	s.rmbot = rmbot.New(db)

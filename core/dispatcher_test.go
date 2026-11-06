@@ -72,7 +72,7 @@ func TestDispatcherDeliversToAllModelsAndRunsEffects(t *testing.T) {
 
 	go d.Run(ctx)
 
-	d.Send(testMsg{})
+	d.Dispatch(testMsg{})
 
 	select {
 	case got := <-echo.done:
@@ -98,8 +98,8 @@ func TestDispatcherIgnoresNilMessages(t *testing.T) {
 
 	go d.Run(ctx)
 
-	d.Send(nil)
-	d.Send(testMsg{})
+	d.Dispatch(nil)
+	d.Dispatch(testMsg{})
 
 	select {
 	case <-signal.done:
@@ -120,7 +120,7 @@ func TestDispatcherRecoversFromModelPanic(t *testing.T) {
 
 	go d.Run(ctx)
 
-	d.Send(testMsg{})
+	d.Dispatch(testMsg{})
 
 	select {
 	case <-signal.done:

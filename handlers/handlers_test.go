@@ -16,6 +16,7 @@ import (
 	"github.com/1buran/ghost-messenger/identity"
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/types"
+	"github.com/1buran/ghost-messenger/ui"
 )
 
 // captureModel records every message the dispatcher delivers to it.
@@ -139,7 +140,20 @@ type aliasTestRoster struct {
 func (f *aliasTestRoster) SetAlias(id types.GhostID, alias string) {
 	f.setID, f.setName = id, alias
 }
+func (f *aliasTestRoster) Alias(types.GhostID) string    { return f.setName }
+func (f *aliasTestRoster) Add(types.PeerID, bool) error  { return nil }
+func (f *aliasTestRoster) Saved(types.GhostID) bool      { return true }
 func (f *aliasTestRoster) ID(types.PeerID) types.GhostID { return "ghost-1" }
+
+type fakePendingMeets struct {
+	id    types.GhostID
+	alias string
+	ok    bool
+}
+
+func (f fakePendingMeets) NextIncoming() (types.GhostID, string, bool) {
+	return f.id, f.alias, f.ok
+}
 
 type aliasTestNetwork struct{}
 
@@ -152,7 +166,19 @@ type aliasTestChat struct {
 	meetTo    types.GhostID
 }
 
-func (f *aliasTestChat) SendMeet(alias string, to types.GhostID) {
+func (f *aliasTestChat) SendMeetRequest(alias string, to types.GhostID) {
+	f.meetAlias, f.meetTo = alias, to
+}
+
+func (f *aliasTestChat) SendMeetAccept(alias string, to types.GhostID) {
+	f.meetAlias, f.meetTo = alias, to
+}
+
+func (f *aliasTestChat) SendMeetDecline(alias string, to types.GhostID) {
+	f.meetAlias, f.meetTo = alias, to
+}
+
+func (f *aliasTestChat) SendMeetUpdate(alias string, to types.GhostID) {
 	f.meetAlias, f.meetTo = alias, to
 }
 
@@ -161,7 +187,7 @@ func TestAliasSetsAndBroadcastsValidAlias(t *testing.T) {
 
 	roster := &aliasTestRoster{}
 	chat := &aliasTestChat{}
-	ident := identity.NewService(roster, &aliasTestNetwork{}, chat, "me", "Old")
+	ident := identity.NewService(roster, &aliasTestNetwork{}, chat, "me")
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/alias?myAlias=Alice", nil)
 	rr := httptest.NewRecorder()
@@ -174,7 +200,7 @@ func TestAliasSetsAndBroadcastsValidAlias(t *testing.T) {
 		t.Fatalf("❌ SetAlias(%q, %q), want (me, Alice)", roster.setID, roster.setName)
 	}
 	if chat.meetAlias != "Alice" {
-		t.Fatalf("❌ SendMeet(%q), want Alice", chat.meetAlias)
+		t.Fatalf("❌ meet update(%q), want Alice", chat.meetAlias)
 	}
 }
 
@@ -182,7 +208,7 @@ func TestAliasRejectsInvalidAlias(t *testing.T) {
 	t.Parallel()
 
 	roster := &aliasTestRoster{}
-	ident := identity.NewService(roster, &aliasTestNetwork{}, &aliasTestChat{}, "me", "Old")
+	ident := identity.NewService(roster, &aliasTestNetwork{}, &aliasTestChat{}, "me")
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/alias?myAlias=abcd", nil)
 	rr := httptest.NewRecorder()
@@ -213,13 +239,39 @@ func TestRootRendersLayout(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
-	Root("me", fakeAliasSource{"me": "Alice"})(rr, req)
+	Root("me", fakeAliasSource{"me": "Alice"}, fakePendingMeets{})(rr, req)
 
 	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("❌ Content-Type = %q, want text/html", ct)
 	}
 	if !strings.Contains(rr.Body.String(), "Alice") {
 		t.Fatalf("❌ Root body does not contain the alias: %s", rr.Body.String())
+	}
+}
+
+// A request stored before a restart is rendered with the page: the SSE stream
+// carries changes, not the state, so it would otherwise never be shown again.
+func TestRootReplaysAPendingMeetRequest(t *testing.T) {
+	t.Parallel()
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	rr := httptest.NewRecorder()
+	meets := fakePendingMeets{
+		id:    "AbCdEf12345",
+		alias: "Alice",
+		ok:    true,
+	}
+	Root("me", fakeAliasSource{"me": "Me"}, meets)(rr, req)
+
+	for _, want := range []string{
+		"ghost-AbCdEf12345",
+		"Alice",
+		`hx-post="/meet/accept"`,
+		`hx-vals='{"id":"AbCdEf12345"}'`,
+	} {
+		if !strings.Contains(rr.Body.String(), want) {
+			t.Fatalf("❌ Root body does not contain %q: %s", want, rr.Body.String())
+		}
 	}
 }
 
@@ -326,5 +378,27 @@ func TestEventsSetsHeadersAndNotifies(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("❌ Events handler did not stop after the request context was cancelled")
+	}
+}
+
+type contactsHTML []byte
+
+func (c contactsHTML) Contacts() []byte { return c }
+
+func TestContactsRefreshesNearby(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/roster/contacts", nil)
+
+	Contacts(contactsHTML("rows"), d)(rr, req)
+
+	if rr.Code != http.StatusOK || rr.Body.String() != "rows" {
+		t.Fatalf("❌ response = %d %q, want 200 rows", rr.Code, rr.Body.String())
+	}
+	msg := waitCapture(t, capture.got)
+	if _, ok := msg.(ui.NearbyInvalidate); !ok {
+		t.Fatalf("❌ dispatched message = %T, want ui.NearbyInvalidate", msg)
 	}
 }

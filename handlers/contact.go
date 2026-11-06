@@ -6,6 +6,7 @@ import (
 
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
+	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/identity"
 	"github.com/1buran/ghost-messenger/sweeper"
 	"github.com/1buran/ghost-messenger/types"
@@ -36,7 +37,7 @@ type RmbotStager interface {
 // bot confirms with UNSUBSCRIBE, and only then deletes its stored data. A plain
 // contact goes at once. Staging and the repeated send do not depend on the
 // network, so the request succeeds offline too.
-func RemoveContact(roster ContactRemover, rmbot RmbotStager, dispatch *core.Dispatcher) http.HandlerFunc {
+func RemoveContact(roster ContactRemover, rmbot RmbotStager, dispatcher *core.Dispatcher) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodDelete {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -54,22 +55,29 @@ func RemoveContact(roster ContactRemover, rmbot RmbotStager, dispatch *core.Disp
 				http.Error(w, "failed to remove the contact", http.StatusInternalServerError)
 				return
 			}
-			dispatch.Send(sweeper.Sweep{})
+			dispatcher.Dispatch(sweeper.Sweep{})
+			w.Header().Set("HX-Trigger", "contactsChanged")
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 
+		// todo: tell the peer that the dialog is over (EXIT_DIRECT) before
+		// deleting a plain contact. A receiver would drop the contact and
+		// refresh the roster, which needs a protocol type and an SSE event.
 		if err := roster.Delete(id); err != nil {
 			http.Error(w, "failed to remove the contact", http.StatusInternalServerError)
 			return
 		}
+		w.Header().Set("HX-Trigger", "contactsChanged")
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 // AddContact accepts an invite link or a bare peer ID and stores the peer in
-// the roster, optionally with the name carried by the link.
-func AddContact(roster ContactAdder, own types.GhostID) http.HandlerFunc {
+// the contacts, optionally with the name carried by the link. A new contact is
+// asked to meet: the invitation adds the contact locally, and the MEET lets the
+// peer accept it on its side.
+func AddContact(roster ContactAdder, meet MeetRequester, own types.GhostID) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -105,7 +113,9 @@ func AddContact(roster ContactAdder, own types.GhostID) http.HandlerFunc {
 			if alias != "" && roster.Alias(id) == "ghost-"+string(id) {
 				roster.SetAlias(id, alias)
 			}
-			w.WriteHeader(http.StatusNoContent)
+			w.Header().Set("HX-Trigger", "contactsChanged")
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write(htmlpart.RosterNotice("Contact added"))
 			return
 		}
 
@@ -116,7 +126,13 @@ func AddContact(roster ContactAdder, own types.GhostID) http.HandlerFunc {
 		if alias != "" {
 			roster.SetAlias(id, alias)
 		}
+		if err := meet.Request(peer); err != nil {
+			http.Error(w, "failed to send the meet request", http.StatusInternalServerError)
+			return
+		}
 
-		w.WriteHeader(http.StatusNoContent)
+		w.Header().Set("HX-Trigger", "contactsChanged")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(htmlpart.RosterNotice("Contact added"))
 	}
 }

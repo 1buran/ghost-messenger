@@ -29,7 +29,7 @@ type Effect func() Msg
 //
 // Update must be a pure state transition: mutate the model state only and
 // return an Effect for any I/O (network, storage, timers, rendering). It
-// must never call Dispatcher.Send synchronously, otherwise recursive event
+// must never call Dispatcher.Dispatch synchronously, otherwise recursive event
 // loops are possible.
 type Model interface {
 	Update(msg Msg) Effect
@@ -55,9 +55,9 @@ func (d *Dispatcher) RegisterConsumer(m Model) {
 	d.models = append(d.models, m)
 }
 
-// Send delivers msg to the dispatcher loop. It is safe for concurrent use
+// Dispatch delivers msg to the dispatcher loop. It is safe for concurrent use
 // and never blocks: if the input buffer is full the message is dropped.
-func (d *Dispatcher) Send(msg Msg) {
+func (d *Dispatcher) Dispatch(msg Msg) {
 	select {
 	case d.msgs <- msg:
 	default:
@@ -81,7 +81,7 @@ func (d *Dispatcher) Run(ctx context.Context) {
 				}
 				go func() {
 					if result := eff(); result != nil {
-						d.Send(result)
+						d.Dispatch(result)
 					}
 				}()
 			}

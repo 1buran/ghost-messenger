@@ -2,13 +2,18 @@ package node
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"time"
 
+	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/discovery"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
 	"github.com/libp2p/go-libp2p/p2p/discovery/util"
 	"github.com/multiformats/go-multiaddr"
@@ -22,29 +27,57 @@ const GlobalRoom = "ghost-messenger-global-room"
 type Repository interface {
 	LoadRooms() ([]string, error)
 	AliasPeer(id types.PeerID) string
+	ContactExists(id types.PeerID) bool
 }
 
+// ScanResult is one discovery pass: saved contacts to dial and nearby peers for
+// the NEARBY list.
+type ScanResult struct {
+	Contacts []peer.AddrInfo
+	Nearby   []types.PeerID
+}
+
+// Discovery is the node's DHT scanner and contact dialer.
 type Discovery struct {
 	host    host.Host
 	routing *routing.RoutingDiscovery
+	dht     *dht.IpfsDHT
 	repo    Repository
+	notify  func([]types.PeerID)
+
+	lastNearby []types.PeerID
+	hasScanned bool
 }
 
-// NewDiscoveryService returns a service that announces the node rooms and
-// connects to the peers found in the global room.
-func NewDiscoveryService(h host.Host, repo Repository) *Discovery {
-	return &Discovery{host: h, repo: repo}
+// NewDiscoveryService returns a service that announces the node rooms, dials
+// the saved contacts found in the global room and reports nearby peers for
+// NEARBY without connecting to them. notify runs in the scan loop and must not
+// block.
+func NewDiscoveryService(h host.Host, repo Repository, notify func([]types.PeerID)) (*Discovery, error) {
+	switch {
+	case h == nil:
+		return nil, errors.New("host is nil")
+	case repo == nil:
+		return nil, errors.New("repo is nil")
+	case notify == nil:
+		return nil, errors.New("notify is nil")
+	}
+	return &Discovery{host: h, repo: repo, notify: notify}, nil
 }
 
 func (d *Discovery) Start(ctx context.Context) {
-	_, d.routing = Announce(ctx, d.host)
-	// todo: Announce may return nil routing on DHT init failure; nil-check
-	// before starting the goroutines below (they would panic).
-	go d.KeepAnnouncing(ctx)
-	go d.findPeersForever(ctx)
+	kademlia, rt := Announce(ctx, d.host)
+	if kademlia == nil || rt == nil {
+		logger.Fail("DHT is unavailable, discovery is disabled")
+		return
+	}
+	d.dht = kademlia
+	d.routing = rt
+	go d.keepAnnouncing(ctx)
+	go d.keepScanning(ctx)
 }
 
-func (d Discovery) KeepAnnouncing(ctx context.Context) {
+func (d *Discovery) keepAnnouncing(ctx context.Context) {
 	// todo: despite the name this advertises only once; rooms should be
 	// re-advertised periodically (e.g. every 10-30 min) while the node runs.
 	rooms, err := d.repo.LoadRooms()
@@ -58,61 +91,114 @@ func (d Discovery) KeepAnnouncing(ctx context.Context) {
 	}
 }
 
-func (d Discovery) findPeersForever(ctx context.Context) {
-	logger.WithPrefix("⡽").Info("⟨SYSTEM⟩ SEARCHING_FOR_PEERS...")
-
-	findPeers := func(networks, networks6 []*net.IPNet) error {
-		peers, err := d.routing.FindPeers(ctx, GlobalRoom, discovery.Limit(100))
-		if err != nil {
-			return err
-		}
-
-		for p := range peers {
-			// ignore self:
-			if p.ID == d.host.ID() {
-				continue
-			}
-
-			// ignore already connected
-			if d.host.Network().Connectedness(p.ID) == network.Connected {
-				continue
-			}
-
-			// ignore localhost and unreachable local networks
-			p.Addrs = multiaddr.FilterAddrs(p.Addrs,
-				isNotLoopback,
-				isNotUnreachable(networks),
-				isNotUnreachableIPv6(networks6))
-
-			alias := d.repo.AliasPeer(types.PeerID(p.ID.String()))
-			if len(p.Addrs) > 0 {
-				if err := d.host.Connect(ctx, p); err != nil {
-					logger.Fail("Connect to", alias, p.Addrs)
-				} else {
-					logger.Success("Connect to", alias, p.Addrs)
-				}
-			} else {
-				logger.WithPrefix("◯").Info(alias, "status", "offline")
-			}
-		}
-		return nil
+// Scan finds the peers in the global room and splits them into saved contacts
+// and nearby peers for NEARBY. It does not dial: the caller owns the result.
+func (d *Discovery) Scan(ctx context.Context) (ScanResult, error) {
+	if d.routing == nil {
+		return ScanResult{}, errors.New("discovery is not ready")
 	}
 
+	networks := DeviceNetworks(ctx)
+	networks6 := DeviceNetworksIPv6(ctx)
+	peers, err := d.routing.FindPeers(ctx, GlobalRoom, discovery.Limit(100))
+	if err != nil {
+		return ScanResult{}, fmt.Errorf("failed to find peers: %w", err)
+	}
+
+	result := ScanResult{Nearby: make([]types.PeerID, 0)}
+	seen := make(map[types.PeerID]bool)
+
+	for p := range peers {
+		if p.ID == d.host.ID() {
+			continue
+		}
+
+		p.Addrs = multiaddr.FilterAddrs(p.Addrs,
+			isNotLoopback,
+			isNotUnreachable(networks),
+			isNotUnreachableIPv6(networks6))
+
+		node := types.PeerID(p.ID.String())
+		if seen[node] {
+			continue
+		}
+		seen[node] = true
+
+		if d.repo.ContactExists(node) {
+			result.Contacts = append(result.Contacts, p)
+			continue
+		}
+
+		if len(p.Addrs) == 0 {
+			continue
+		}
+		result.Nearby = append(result.Nearby, node)
+	}
+
+	slices.Sort(result.Nearby)
+	return result, nil
+}
+
+const scanInterval = time.Minute
+
+func (d *Discovery) keepScanning(ctx context.Context) {
+	ticker := time.NewTicker(scanInterval)
+	defer ticker.Stop()
+
 	for {
+		d.scanNetwork(ctx)
+
 		select {
 		case <-ctx.Done():
 			return
-		default:
-			if err := findPeers(DeviceNetworks(ctx), DeviceNetworksIPv6(ctx)); err != nil {
-				logger.Fail("find peers failed", "error", err)
-				continue
-			}
+		case <-ticker.C:
 		}
-		time.Sleep(time.Minute) // todo: sleep is not interruptible by ctx; use a timer/ticker in the select above
 	}
 }
 
-func (d Discovery) ConnectedPeers() (peers, bots []types.PeerID) { // todo: change it to normal search
+func (d *Discovery) scanNetwork(ctx context.Context) {
+	result, err := d.Scan(ctx)
+	if err != nil {
+		logger.Fail("find peers failed", "error", err)
+		return
+	}
+
+	// Report NEARBY only when the sorted set changed, then dial contacts.
+	if !d.hasScanned || !slices.Equal(d.lastNearby, result.Nearby) {
+		d.hasScanned = true
+		d.lastNearby = slices.Clone(result.Nearby)
+		d.notify(result.Nearby)
+	}
+	d.ConnectContacts(ctx, result.Contacts)
+}
+
+// ConnectContacts dials saved contacts sequentially. The libp2p host owns the
+// address selection and the parallel dialing inside one peer.
+func (d *Discovery) ConnectContacts(ctx context.Context, contacts []peer.AddrInfo) {
+	for _, p := range contacts {
+		if d.host.Network().Connectedness(p.ID) == network.Connected {
+			continue
+		}
+
+		node := types.PeerID(p.ID.String())
+		alias := d.repo.AliasPeer(node)
+		if len(p.Addrs) == 0 {
+			logger.WithPrefix("◯").Info(alias, "status", "offline")
+			continue
+		}
+
+		connectCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err := d.host.Connect(connectCtx, p)
+		cancel()
+		if err != nil {
+			logger.Fail("Connect to", alias, p.Addrs)
+		} else {
+			logger.Success("Connect to", alias, p.Addrs)
+		}
+	}
+}
+
+func (d *Discovery) ConnectedPeers() (peers, bots []types.PeerID) { // todo: change it to normal search
 	for _, peer := range d.host.Network().Peers() {
 		protocols, err := d.host.Peerstore().GetProtocols(peer)
 		if err != nil {
@@ -128,6 +214,28 @@ func (d Discovery) ConnectedPeers() (peers, bots []types.PeerID) { // todo: chan
 		}
 	}
 	return
+}
+
+// Connect resolves the peer through the DHT and dials it. It is the on-demand
+// path for a MEET to a peer outside contacts: no address is kept for a peer that the user
+// has not asked to meet.
+func (d *Discovery) Connect(ctx context.Context, node types.PeerID) error {
+	if d.dht == nil {
+		return errors.New("dht is not ready")
+	}
+
+	pid, err := node.Decode()
+	if err != nil {
+		return fmt.Errorf("failed to decode peer id: %w", err)
+	}
+	info, err := d.dht.FindPeer(ctx, pid)
+	if err != nil {
+		return fmt.Errorf("failed to find peer: %w", err)
+	}
+	if err := d.host.Connect(ctx, info); err != nil {
+		return fmt.Errorf("failed to connect to peer: %w", err)
+	}
+	return nil
 }
 
 func isNotLoopback(addr multiaddr.Multiaddr) bool {

@@ -84,7 +84,7 @@ func TestStatusModelIgnoresOtherMessages(t *testing.T) {
 		protocol.GhostMessage_IMAGE,
 		protocol.GhostMessage_SUBSCRIBE,
 		protocol.GhostMessage_UNSUBSCRIBE,
-		protocol.GhostMessage_MEET,
+		protocol.GhostMessage_MEET_UPDATE,
 		protocol.GhostMessage_SPEC,
 	} {
 		t.Run(typ.String(), func(t *testing.T) {

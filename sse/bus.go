@@ -22,7 +22,7 @@ var SSEMEssageBus = make(chan SSEMessage, 100)
 // the core dispatcher as an SSEMessage; the SSEMessage model forwards it to the
 // shared channel. Log records take a separate, ordered path: see NotifyLog.
 type Bus struct {
-	dispatch *core.Dispatcher
+	dispatcher *core.Dispatcher
 
 	// androidMessageListener is the side channel incoming messages are
 	// announced on, apart from the UI frames. Only the Android app installs it,
@@ -40,8 +40,8 @@ type AndroidMessageListener interface {
 
 // NewBus returns a Bus that publishes through the given dispatcher. The
 // dispatcher must have the SSEMessage model registered (see SSEMessage.Update).
-func NewBus(dispatch *core.Dispatcher) *Bus {
-	return &Bus{dispatch: dispatch}
+func NewBus(dispatcher *core.Dispatcher) *Bus {
+	return &Bus{dispatcher: dispatcher}
 }
 
 // SetAndroidMessageListener installs the Android listener incoming messages are
@@ -70,7 +70,16 @@ const (
 	// FailMsg marks an outgoing message whose send attempt failed.
 	FailMsg SSEMessageType = "Failed"
 
-	RosterMsg SSEMessageType = "Roster"
+	// PresenceMsg carries one rendered contact row; the row uses an htmx
+	// out-of-band swap to replace its existing #peer-<id> element.
+	PresenceMsg SSEMessageType = "Presence"
+	// NearbyMsg carries the full inner HTML of the NEARBY list.
+	NearbyMsg SSEMessageType = "Nearby"
+
+	// PromptMeetMsg asks the client to show the accept/cancel prompt for a
+	// MEET from an unknown peer. Prompt events ask the client to show a modal and
+	// wait for the user's decision; the payload is the prompt HTML.
+	PromptMeetMsg SSEMessageType = "PromptMeet"
 )
 
 type SSEMessage struct {
@@ -94,13 +103,18 @@ func (m SSEMessage) Bytes() []byte {
 
 	buf.WriteString("event: ")
 	buf.WriteString(string(m.Type))
-	buf.WriteString("\ndata: ")
+	buf.WriteByte('\n')
 
-	// send text (or html) as-is:
-	buf.Write(m.Text)
+	// An HTML frame is multiline, and every line of an SSE event has to carry
+	// its own "data:" prefix: clients ignore the lines that do not.
+	for line := range bytes.SplitSeq(m.Text, []byte("\n")) {
+		buf.WriteString("data: ")
+		buf.Write(line)
+		buf.WriteByte('\n')
+	}
 
 	// marker of end SSE data packet:
-	buf.WriteString("\n\n")
+	buf.WriteByte('\n')
 
 	// make copy to prevent mess of data cos we used sync.Pool
 	res := make([]byte, buf.Len())
@@ -109,16 +123,16 @@ func (m SSEMessage) Bytes() []byte {
 }
 
 func (b *Bus) NotifyRecv(msgID, from string, text any, peer types.GhostID) {
-	b.dispatch.Send(SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(msgID, text, peer, from, time.Now())})
+	b.dispatcher.Dispatch(SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(msgID, text, peer, from, time.Now())})
 }
 
 func (b *Bus) NotifyRecvHTML(msgID, from, text string, peer types.GhostID) {
-	b.dispatch.Send(SSEMessage{
+	b.dispatcher.Dispatch(SSEMessage{
 		Type: RecvMsg, Text: htmlpart.MessageFrom(msgID, template.HTML(Sanitize(text)), peer, from, time.Now())}) //nolint:gosec // text is sanitized with bluemonday
 }
 
 func (b *Bus) NotifyImage(msgID, from, bs64, title string, peer types.GhostID) {
-	b.dispatch.Send(SSEMessage{
+	b.dispatcher.Dispatch(SSEMessage{
 		Type: RecvMsg, Text: htmlpart.MessageImageFrom(msgID, bs64, title, peer, from, time.Now())})
 }
 
@@ -134,47 +148,57 @@ func (b *Bus) NotifyIncomingMessage(alias, text string, peer types.GhostID) {
 }
 
 func (b *Bus) NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string) {
-	b.dispatch.Send(SSEMessage{
+	b.dispatcher.Dispatch(SSEMessage{
 		Type: SendMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias, time.Now(), false, false)})
 }
 
 func (b *Bus) NotifySend(msgID string, text any, to types.GhostID, alias string) {
-	b.dispatch.Send(SSEMessage{
+	b.dispatcher.Dispatch(SSEMessage{
 		Type: SendMsg, Text: htmlpart.MessageTo(msgID, text, to, alias, time.Now(), false, false)})
 }
 
 func (b *Bus) NotifyMeet(text string) {
-	b.dispatch.Send(SSEMessage{Type: MeetMsg, Text: htmlpart.MessageMeet(text)})
+	b.dispatcher.Dispatch(SSEMessage{Type: MeetMsg, Text: htmlpart.MessageMeet(text)})
+}
+
+// NotifyMeetRequest publishes the modal that asks whether to accept a MEET from
+// an unknown peer.
+func (b *Bus) NotifyMeetRequest(peer types.GhostID, alias string) {
+	b.dispatcher.Dispatch(SSEMessage{Type: PromptMeetMsg, Text: htmlpart.MeetRequest(peer, alias)})
 }
 
 func (b *Bus) NotifySubscribe(text string) {
-	b.dispatch.Send(SSEMessage{Type: MeetMsg, Text: htmlpart.MessageSubscribe(text)})
+	b.dispatcher.Dispatch(SSEMessage{Type: MeetMsg, Text: htmlpart.MessageSubscribe(text)})
 }
 
 func (b *Bus) NotifyUnsubscribe(text string) {
-	b.dispatch.Send(SSEMessage{Type: MeetMsg, Text: htmlpart.MessageUnsubscribe(text)})
+	b.dispatcher.Dispatch(SSEMessage{Type: MeetMsg, Text: htmlpart.MessageUnsubscribe(text)})
 }
 
-func (b *Bus) NotifyContactsUpdate(text []byte) {
-	b.dispatch.Send(SSEMessage{Type: RosterMsg, Text: text})
+func (b *Bus) NotifyPresence(text []byte) {
+	b.dispatcher.Dispatch(SSEMessage{Type: PresenceMsg, Text: text})
+}
+
+func (b *Bus) NotifyNearby(text []byte) {
+	b.dispatcher.Dispatch(SSEMessage{Type: NearbyMsg, Text: text})
 }
 
 func (b *Bus) NotifyAlert(text string) {
-	b.dispatch.Send(SSEMessage{Type: AlrtMsg, Text: htmlpart.MessageAlert(text)})
+	b.dispatcher.Dispatch(SSEMessage{Type: AlrtMsg, Text: htmlpart.MessageAlert(text)})
 }
 
 func (b *Bus) NotifyInfo(text string) {
-	b.dispatch.Send(SSEMessage{Type: InfoMsg, Text: htmlpart.MessageInfo(text)})
+	b.dispatcher.Dispatch(SSEMessage{Type: InfoMsg, Text: htmlpart.MessageInfo(text)})
 }
 
 func (b *Bus) NotifyAck(messageID string) {
-	b.dispatch.Send(SSEMessage{Type: AcknMsg, Text: []byte(messageID)})
+	b.dispatcher.Dispatch(SSEMessage{Type: AcknMsg, Text: []byte(messageID)})
 }
 
 // NotifyFailed marks the outgoing message whose last send attempt failed, so
 // the UI can paint its left rail with the alert red.
 func (b *Bus) NotifyFailed(messageID string) {
-	b.dispatch.Send(SSEMessage{Type: FailMsg, Text: []byte(messageID)})
+	b.dispatcher.Dispatch(SSEMessage{Type: FailMsg, Text: []byte(messageID)})
 }
 
 // NotifySpec publishes the manifest of a bot to the open chat. A nil payload
@@ -187,7 +211,7 @@ func (b *Bus) NotifySpec(peer types.GhostID, bs64 []byte) {
 	data = append(data, peer...)
 	data = append(data, '|')
 	data = append(data, bs64...)
-	b.dispatch.Send(SSEMessage{Type: SpecMsg, Text: data})
+	b.dispatcher.Dispatch(SSEMessage{Type: SpecMsg, Text: data})
 }
 
 // logFrame renders a log record into the frame the UI log tab shows.

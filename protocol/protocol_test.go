@@ -259,3 +259,35 @@ func TestIdleReaderReportsDeadlineFailure(t *testing.T) {
 		t.Fatalf("❌ Read error = %v, want the deadline error", err)
 	}
 }
+
+func TestAllowedFromUnknown(t *testing.T) {
+	t.Parallel()
+
+	for _, typ := range []GhostMessage_Type{
+		GhostMessage_MEET_REQUEST,
+		GhostMessage_MEET_ACCEPT,
+		GhostMessage_MEET_DECLINE,
+		GhostMessage_MEET_UPDATE,
+		GhostMessage_MEET_ACK,
+		GhostMessage_MEET,
+		GhostMessage_SPEC,
+		GhostMessage_ACK,
+	} {
+		if !AllowedFromUnknown(typ) {
+			t.Fatalf("❌ %s must be allowed from an unknown peer", typ)
+		}
+	}
+
+	for _, typ := range []GhostMessage_Type{
+		GhostMessage_TEXT,
+		GhostMessage_HTML,
+		GhostMessage_IMAGE,
+		GhostMessage_FORWARD,
+		GhostMessage_SUBSCRIBE,
+		GhostMessage_UNSUBSCRIBE,
+	} {
+		if AllowedFromUnknown(typ) {
+			t.Fatalf("❌ %s must be dropped from an unknown peer", typ)
+		}
+	}
+}

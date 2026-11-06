@@ -210,9 +210,6 @@ document.addEventListener("alpine:init", () => {
     // Adding a contact: an invite link or a bare Peer ID pasted into Settings,
     // or the #add/<link> fragment the Android app hands over.
     invite: "",
-    inviteStatus: "",
-    inviteError: false,
-    inviteBusy: false,
     pendingInvite: "",
 
     get selectionFull() {
@@ -427,6 +424,8 @@ document.addEventListener("alpine:init", () => {
       const url = peerID ? `/history?peer=${encodeURIComponent(peerID)}` : "/history";
 
       try {
+        // TODO: check whether htmx is worth it here; the request needs abort
+        // and route-race handling that htmx.ajax does not expose directly.
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error(`history request failed: ${response.status}`);
 
@@ -566,19 +565,6 @@ document.addEventListener("alpine:init", () => {
       if (!this.msgText.startsWith("/")) this.msgText = "/";
       this.showCommands = true;
       document.getElementById("msgText").focus();
-    },
-
-    async handleFileSelect(e) {
-      const file = e.target.files[0];
-      if (!file || file.size > 5 * 1024 * 1024) return alert("File too large");
-
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("targetID", this.peer.id);
-
-      await fetch("/send-image", { method: "POST", body: formData });
-      e.target.value = "";
-      return "";
     },
 
     updateSpec(data) {
@@ -775,6 +761,8 @@ document.addEventListener("alpine:init", () => {
       this.forwardTargets.forEach((id) => body.append("targetID", id));
 
       try {
+        // TODO: check whether a form with hidden inputs and hx-post="/forward"
+        // removes enough of this method to justify the extra markup.
         const response = await fetch("/forward", { method: "POST", body });
         if (!response.ok) throw new Error(`forward request failed: ${response.status}`);
 
@@ -955,6 +943,8 @@ document.addEventListener("alpine:init", () => {
       formData.append("caption", "");
 
       try {
+        // TODO: check whether a real form with hx-encoding="multipart/form-data"
+        // is cleaner than this FormData request.
         const response = await fetch("/send-image", { method: "POST", body: formData });
         if (response.ok) e.target.value = "";
       } catch (err) {
@@ -980,6 +970,8 @@ document.addEventListener("alpine:init", () => {
 
       try {
         const suffix = id ? `?id=${encodeURIComponent(id)}` : "";
+        // TODO: check whether htmx is worth it here; the response is plain text
+        // and the request needs abort handling.
         const response = await fetch(`/share${suffix}`, { signal: controller.signal });
         if (!response.ok) throw new Error(`share request failed: ${response.status}`);
         const link = (await response.text()).trim();
@@ -1063,62 +1055,26 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
-    /** Adds the pasted invite and refreshes the roster right away. */
-    async addContact() {
-      const link = this.invite.trim();
-      if (!link || this.inviteBusy) return false;
-
-      this.inviteBusy = true;
-      this.inviteStatus = "";
-      this.inviteError = false;
-
-      try {
-        const response = await fetch("/contact", {
-          method: "POST",
-          body: new URLSearchParams({ link }),
-        });
-        if (!response.ok) {
-          const text = (await response.text()).trim();
-          throw new Error(text || `add contact failed: ${response.status}`);
-        }
-
-        this.invite = "";
-        this.inviteStatus = "Contact added";
-        await window.htmx.ajax("GET", "/roster", { target: "#peer-list", swap: "innerHTML" });
-        return true;
-      } catch (err) {
-        console.error("❌ Failed to add the contact:", err);
-        this.inviteError = true;
-        this.inviteStatus = err.message || "Failed to add contact";
-        return false;
-      } finally {
-        this.inviteBusy = false;
-      }
-    },
-
     /**
-     * Removes the contact from the roster and refreshes the list right away.
-     * The conversation is deleted with it; an open one or a Quick Reply aimed
-     * at the contact is dropped.
+     * Finishes an htmx add-contact request: clears the form and refreshes the
+     * roster on success. The #add/<link> route uses pendingInvite to move to
+     * the roster only after the server accepted the invite.
      */
-    async removeContact(id, name) {
-      if (!id) return;
-
-      if (!confirm(`Remove ${name || id} from contacts and delete the conversation?`)) return;
-
-      try {
-        const response = await fetch(`/contact?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-        if (!response.ok) {
-          const text = (await response.text()).trim();
-          throw new Error(text || `remove contact failed: ${response.status}`);
+    contactRequestDone(event) {
+      if (!event.detail.successful) {
+        if (this.pendingInvite) {
+          this.pendingInvite = "";
+          route.go("settings", "", { replace: true });
         }
+        return;
+      }
 
-        this.clearPeerUnread(id);
-        if (this.peer.id === id) this.clearTarget();
-        await window.htmx.ajax("GET", "/roster", { target: "#peer-list", swap: "innerHTML" });
-      } catch (err) {
-        console.error("❌ Failed to remove the contact:", err);
-        alert("Failed to remove the contact");
+      this.invite = "";
+      this.$refs.addContactForm?.reset();
+
+      if (this.pendingInvite) {
+        this.pendingInvite = "";
+        route.go("roster", "", { replace: true });
       }
     },
 
@@ -1126,15 +1082,12 @@ document.addEventListener("alpine:init", () => {
      * Handles the #add/<encoded link> fragment. The invite is replaced with the
      * result, so Back does not return to an import screen that cannot be shown.
      */
-    async applyInvite(link) {
+    applyInvite(link) {
       if (!link || this.pendingInvite === link) return;
 
       this.pendingInvite = link;
       this.invite = link;
-      const added = await this.addContact();
-      this.pendingInvite = "";
-
-      route.go(added ? "roster" : "settings", "", { replace: true });
+      this.$nextTick(() => this.$refs.addContactForm?.requestSubmit());
     },
 
     init() {
@@ -1318,10 +1271,9 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
     ghost?.historyLoaded?.();
     return;
   }
-  if (e.detail?.target?.id !== "peer-list") return;
+  if (!["roster-lists", "peer-list", "nearby-list"].includes(e.detail?.target?.id)) return;
 
-  // The roster list was re-rendered — on load through the handler that serves it,
-  // or by a frame that brought a change: a peer may have been flagged as a bot
+  // A roster section was re-rendered: a peer may have been flagged as a bot
   // since the chat was opened, and the open chat has to follow it.
   ghost?.syncPeerWithRoster?.();
 
@@ -1356,6 +1308,12 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
     const msgEl = document.getElementById("msg-" + e.detail.data);
     if (msgEl) msgEl.classList.add("ack");
     return;
+  }
+
+  // An accepted meet request and a contact's name change both arrive as Meet:
+  // the contact list has changed, so refresh it without waiting for the timer.
+  if (e.detail.type === "Meet") {
+    document.body.dispatchEvent(new CustomEvent("contactsChanged", { bubbles: true }));
   }
 
   if (e.target?.id !== "chat-messages") return;

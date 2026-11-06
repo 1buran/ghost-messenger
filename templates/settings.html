@@ -33,7 +33,7 @@
           @click="section = 'roster'; $nextTick(() => document.getElementById('myAlias')?.focus())"
           class="mt-1 cursor-pointer text-[0.55rem] uppercase tracking-[0.15em] opacity-40 transition-opacity hover:opacity-80"
         >
-          Change name in Contacts
+          Change name in Connections
         </button>
       </div>
 
@@ -54,10 +54,20 @@
 <section class="mb-6">
   <h2 class="text-xs uppercase tracking-[0.3em] mb-2 opacity-80">Add contact</h2>
 
-  <form @submit.prevent="addContact()" class="rounded border border-purple-900/40 bg-black/30 p-3">
+  <form
+    x-ref="addContactForm"
+    hx-post="/contact"
+    hx-target="#invite-status"
+    hx-target-error="#invite-status"
+    hx-swap="innerHTML"
+    hx-disabled-elt="find button"
+    @htmx:after-request="contactRequestDone($event)"
+    class="rounded border border-purple-900/40 bg-black/30 p-3"
+  >
     <div class="flex items-center gap-2">
       <input
         type="text"
+        name="link"
         x-model="invite"
         class="min-w-0 flex-grow rounded bg-black/40 px-2 py-1.5 text-[0.75rem] text-cyan-300 outline-none placeholder:opacity-30"
         placeholder="ghost://add/... or Peer ID"
@@ -67,23 +77,17 @@
       />
       <button
         type="submit"
-        :disabled="inviteBusy || !invite.trim()"
+        :disabled="!invite.trim()"
         class="flex flex-none cursor-pointer items-center gap-1.5 rounded border border-ghost-purple/40 px-2 py-1.5 text-[0.65rem] uppercase tracking-[0.15em] text-ghost-neon transition-opacity disabled:cursor-not-allowed disabled:opacity-30"
         aria-label="Add contact"
         title="Add contact"
       >
         <i data-lucide="user-plus" class="h-4 w-4"></i>
-        <span x-text="inviteBusy ? 'Adding…' : 'Add'"></span>
+        <span>Add</span>
       </button>
     </div>
 
-    <div
-      x-show="inviteStatus"
-      x-text="inviteStatus"
-      x-cloak
-      class="mt-1 text-[0.6rem]"
-      :class="inviteError ? 'text-red-500' : 'text-green-500'"
-    ></div>
+    <div id="invite-status" class="mt-1 text-[0.6rem]"></div>
 
     <p class="mt-2 text-[0.55rem] leading-relaxed opacity-40">
       The Peer ID is the identity. The name in an invite is only a label and is not verified.

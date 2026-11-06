@@ -14,6 +14,7 @@ import (
 
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
+	"github.com/1buran/ghost-messenger/handshake"
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
@@ -28,6 +29,7 @@ var logger = logging.New("messages")
 // roster is the contact state used by message handlers.
 type roster interface {
 	Alias(id types.GhostID) string
+	Saved(id types.GhostID) bool
 	SetAlias(id types.GhostID, alias string)
 	SetBot(id types.GhostID)
 	JoinRoom(room string)
@@ -49,6 +51,8 @@ type notifier interface {
 	// carries the body as it arrived, not the markup.
 	NotifyIncomingMessage(alias, text string, peer types.GhostID)
 	NotifyMeet(text string)
+	// NotifyMeetRequest asks the user to accept a MEET from an unknown peer.
+	NotifyMeetRequest(peer types.GhostID, alias string)
 	NotifySubscribe(text string)
 	NotifyUnsubscribe(text string)
 	NotifyAck(messageID string)
@@ -63,17 +67,28 @@ type rmbotConfirmer interface {
 	Confirm(id types.GhostID) bool
 }
 
+// meeter owns the MEET handshake. Every protocol event has its own method, so
+// neither the router nor the service has to infer a meaning from local state.
+type meeter interface {
+	PeerRequested(from types.GhostID, node types.PeerID, alias string) (handshake.RequestResult, error)
+	PeerAccepted(from types.GhostID, node types.PeerID, alias string) (bool, error)
+	PeerDeclined(from types.GhostID) (bool, error)
+	PeerDelivered(from types.GhostID) error
+	PeerUpdated(from types.GhostID, alias string) (bool, error)
+}
+
 // Router renders incoming messages; SaveModel persists renderable ones and
 // AckModel acknowledges them. It implements core.Model.
 type Router struct {
 	roster roster
 	notify notifier
 	rmbot  rmbotConfirmer
+	meet   meeter
 }
 
 // NewRouter returns a Router with the dependencies the handlers need.
 // All dependencies must be non-nil.
-func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer) (*Router, error) {
+func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer, meet meeter) (*Router, error) {
 	switch {
 	case roster == nil:
 		return nil, errors.New("roster is nil")
@@ -81,8 +96,10 @@ func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer) (*Router, e
 		return nil, errors.New("notify is nil")
 	case rmbot == nil:
 		return nil, errors.New("rmbot is nil")
+	case meet == nil:
+		return nil, errors.New("meet is nil")
 	}
-	return &Router{roster: roster, notify: notify, rmbot: rmbot}, nil
+	return &Router{roster: roster, notify: notify, rmbot: rmbot, meet: meet}, nil
 }
 
 // Update implements core.Model.
@@ -91,15 +108,39 @@ func (r *Router) Update(msg core.Msg) core.Effect {
 	if !ok || in == nil || in.Message == nil {
 		return nil
 	}
-	return r.dispatch(in.Message)
+	return r.dispatch(in)
 }
 
-func (r *Router) dispatch(msg *protocol.GhostMessage) core.Effect {
+func (r *Router) dispatch(in *protocol.Incoming) core.Effect {
+	msg := in.Message
+	from := msg.SenderID()
+	node := types.PeerID(in.Peer.String())
+
+	// An unknown peer may only start or answer a handshake, announce a bot spec or
+	// acknowledge a message we sent. Conversation data needs consent, which the
+	// MEET handshake establishes.
+	if !r.roster.Saved(from) && !protocol.AllowedFromUnknown(msg.GetType()) {
+		logger.Warn("dropped message from an unknown peer", "peer", from, "type", msg.GetType().String())
+		return nil
+	}
+
 	switch msg.GetType() {
+	case protocol.GhostMessage_MEET_REQUEST:
+		return r.handlePeerRequested(msg, node)
+	case protocol.GhostMessage_MEET_ACCEPT:
+		return r.handlePeerAccepted(msg, node)
+	case protocol.GhostMessage_MEET_DECLINE:
+		return r.handlePeerDeclined(msg)
+	case protocol.GhostMessage_MEET_UPDATE:
+		return r.handlePeerUpdated(msg)
+	case protocol.GhostMessage_MEET_ACK:
+		return r.handleMeetAck(msg)
+	case protocol.GhostMessage_SPEC:
+		return r.handleSpec(msg)
+	case protocol.GhostMessage_ACK:
+		return r.handleAck(msg)
 	case protocol.GhostMessage_TEXT:
 		return r.handleText(msg)
-	case protocol.GhostMessage_MEET:
-		return r.handleMeet(msg)
 	case protocol.GhostMessage_HTML:
 		return r.handleHTML(msg)
 	case protocol.GhostMessage_IMAGE:
@@ -108,12 +149,17 @@ func (r *Router) dispatch(msg *protocol.GhostMessage) core.Effect {
 		return r.handleSubscribe(msg)
 	case protocol.GhostMessage_UNSUBSCRIBE:
 		return r.handleUnsubscribe(msg)
-	case protocol.GhostMessage_ACK:
-		return r.handleAck(msg)
-	case protocol.GhostMessage_SPEC:
-		return r.handleSpec(msg)
 	case protocol.GhostMessage_FORWARD:
 		return r.handleForward(msg)
+
+	// todo remove me
+	// Legacy MEET: an old client means a name update for a saved contact and a
+	// meet request for an unknown peer. New clients never send it.
+	case protocol.GhostMessage_MEET:
+		if r.roster.Saved(from) {
+			return r.handlePeerUpdated(msg)
+		}
+		return r.handlePeerRequested(msg, node)
 	}
 	return nil
 }
@@ -181,16 +227,107 @@ func (r *Router) handleForward(msg *protocol.GhostMessage) core.Effect {
 	}
 }
 
-func (r *Router) handleMeet(msg *protocol.GhostMessage) core.Effect {
+// meetAlias validates and sanitizes the alias carried by a MEET message.
+func meetAlias(msg *protocol.GhostMessage) (string, bool) {
 	if err := domain.ValidateAlias(msg.GetText()); err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(strictPolicy.Sanitize(msg.GetText())), true
+}
+
+// optionalMeetAlias returns the alias of a decline message, or an empty string.
+func optionalMeetAlias(msg *protocol.GhostMessage) string {
+	name := strings.TrimSpace(strictPolicy.Sanitize(msg.GetText()))
+	if name == "" || domain.ValidateAlias(name) != nil {
+		return ""
+	}
+	return name
+}
+
+func (r *Router) handlePeerRequested(msg *protocol.GhostMessage, node types.PeerID) core.Effect {
+	name, ok := meetAlias(msg)
+	if !ok {
 		return nil
 	}
-	name := strings.TrimSpace(strictPolicy.Sanitize(msg.GetText()))
+
 	from := msg.SenderID()
 	alias := r.roster.Alias(from)
 	return func() core.Msg {
-		r.roster.SetAlias(from, name)
-		r.notify.NotifyMeet(fmt.Sprintf("%s changed name to %s", alias, name))
+		result, err := r.meet.PeerRequested(from, node, name)
+		if err != nil {
+			logger.Fail("failed to handle the meet request", "peer", from, "error", err)
+			return nil
+		}
+
+		switch result {
+		case handshake.RequestStored:
+			r.notify.NotifyMeetRequest(from, name)
+		case handshake.RequestMutuallyAccepted:
+			r.notify.NotifyMeet(name + " accepted your meet request")
+		case handshake.RequestFromKnownContact:
+			r.notify.NotifyMeet(fmt.Sprintf("%s changed name to %s", alias, name))
+		}
+		return nil
+	}
+}
+
+func (r *Router) handlePeerAccepted(msg *protocol.GhostMessage, node types.PeerID) core.Effect {
+	name, ok := meetAlias(msg)
+	if !ok {
+		return nil
+	}
+
+	from := msg.SenderID()
+	return func() core.Msg {
+		accepted, err := r.meet.PeerAccepted(from, node, name)
+		if err != nil {
+			logger.Fail("failed to handle the meet accept", "peer", from, "error", err)
+			return nil
+		}
+		if accepted {
+			r.notify.NotifyMeet(name + " accepted your meet request")
+		}
+		return nil
+	}
+}
+
+func (r *Router) handlePeerDeclined(msg *protocol.GhostMessage) core.Effect {
+	from := msg.SenderID()
+	name := optionalMeetAlias(msg)
+	if name == "" {
+		name = r.roster.Alias(from)
+	}
+
+	return func() core.Msg {
+		declined, err := r.meet.PeerDeclined(from)
+		if err != nil {
+			logger.Fail("failed to handle the meet decline", "peer", from, "error", err)
+			return nil
+		}
+		if declined {
+			r.notify.NotifyMeet(name + " declined your meet request")
+		}
+		return nil
+	}
+}
+
+func (r *Router) handlePeerUpdated(msg *protocol.GhostMessage) core.Effect {
+	name, ok := meetAlias(msg)
+	if !ok {
+		return nil
+	}
+
+	from := msg.SenderID()
+	alias := r.roster.Alias(from)
+	return func() core.Msg {
+		updated, err := r.meet.PeerUpdated(from, name)
+		if err != nil {
+			logger.Fail("failed to handle the meet update", "peer", from, "error", err)
+			return nil
+		}
+		if updated {
+			r.notify.NotifyMeet(fmt.Sprintf("%s changed name to %s", alias, name))
+		}
 		return nil
 	}
 }
@@ -235,6 +372,18 @@ func (r *Router) handleAck(msg *protocol.GhostMessage) core.Effect {
 	messageID := msg.GetText()
 	return func() core.Msg {
 		r.notify.NotifyAck(messageID)
+		return nil
+	}
+}
+
+// handleMeetAck marks the outgoing MEET_REQUEST delivered. The request stays
+// stored until accept, decline or the TTL.
+func (r *Router) handleMeetAck(msg *protocol.GhostMessage) core.Effect {
+	from := msg.SenderID()
+	return func() core.Msg {
+		if err := r.meet.PeerDelivered(from); err != nil {
+			logger.Warn("failed to mark the meet request delivered", "peer", from, "error", err)
+		}
 		return nil
 	}
 }

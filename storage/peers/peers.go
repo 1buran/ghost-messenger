@@ -20,6 +20,9 @@ const (
 	internal = "ghost-" // note: used as placeholder, user cannot set similar
 )
 
+// Repo stores contacts under the "peer:<ghostID>:..." keys. Nearby peers found on
+// the network are not persisted here: a peer enters this repository only when
+// the user imports it or accepts its MEET, so every stored peer is a contact.
 type Repo struct {
 	db *badger.DB
 	// todo: add kv cache for EncryptedPeerID -> PeerID, PeerID -> Alias etc

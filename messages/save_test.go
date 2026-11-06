@@ -96,7 +96,7 @@ func TestSaveModelSkipsControlMessages(t *testing.T) {
 	t.Parallel()
 
 	for _, typ := range []protocol.GhostMessage_Type{
-		protocol.GhostMessage_MEET,
+		protocol.GhostMessage_MEET_UPDATE,
 		protocol.GhostMessage_SUBSCRIBE,
 		protocol.GhostMessage_UNSUBSCRIBE,
 		protocol.GhostMessage_SPEC,
