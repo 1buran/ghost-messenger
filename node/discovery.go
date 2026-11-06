@@ -78,8 +78,8 @@ func (d *Discovery) Start(ctx context.Context) {
 }
 
 func (d *Discovery) keepAnnouncing(ctx context.Context) {
-	// todo: despite the name this advertises only once; rooms should be
-	// re-advertised periodically (e.g. every 10-30 min) while the node runs.
+	// util.Advertise is persistent: it re-advertises each room at 7/8 of
+	// the returned TTL until ctx is done.
 	rooms, err := d.repo.LoadRooms()
 	if err != nil {
 		logger.Fail("announcing failed", "error", err)
