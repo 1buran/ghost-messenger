@@ -10,9 +10,10 @@ Instructions for AI agents working in this repository.
   finished and the user approves the commit; do not log intermediate iterations,
   rework or refactoring. Write new entries at the beginning of the file (newest
   first) using the `@date`, `@title` and `@pt` markers.
-- Update `CHANGELOG.md` under `[Unreleased]` in the same change set for every
-  notable change (public API, behavior, fixes, removals, security); do not
-  defer changelog assembly to release time.
+- Update `CHANGELOG.md` under `[Unreleased]` only immediately before a commit,
+  never during review, testing or intermediate iterations. Describe the final
+  state and the net change against the previous commit or release; do not log
+  each intermediate fix or rework. Keep the section compact.
 
 ## Language policy
 
@@ -162,9 +163,11 @@ repository does not carry it.
   tasks it describes.
 - `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-- Keep the `[Unreleased]` section at the top and add entries there as part of
-  the change set. Categories, in this order: `Backward Incompatible Changes`,
-  `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
+- Keep the `[Unreleased]` section at the top. Assemble its entries immediately
+  before the commit from the final diff; do not append during review or testing.
+  Describe the net change, not every iteration. Categories, in this order:
+  `Backward Incompatible Changes`, `Added`, `Changed`, `Deprecated`, `Removed`,
+  `Fixed`, `Security`.
 - Release by moving the `[Unreleased]` entries under a new
   `## [vX.Y.Z] - YYYY-MM-DD` heading, leaving `[Unreleased]` in place, then tag
   `main` with a lightweight tag and push it: `git tag vX.Y.Z` and
