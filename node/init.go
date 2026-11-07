@@ -55,6 +55,11 @@ func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 		libp2p.Identity(priv),
 		libp2p.ResourceManager(rm),
 
+		// todo: enable NATPortMap() after separate testing on home Wi-Fi
+		// and mobile; it may have been disabled earlier because of
+		// UPnP/NAT-PMP problems.
+		// libp2p.NATPortMap(),
+
 		// note: cannot used due to android crash:
 		// libp2p.AddrsFactory(func(addrs []multiaddr.Multiaddr) (filtered []multiaddr.Multiaddr) {
 		// 	for _, addr := range addrs {

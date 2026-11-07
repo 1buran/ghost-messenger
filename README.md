@@ -110,6 +110,28 @@ Build css/js
 npm run build
 ```
 
+### bootstrap-ips
+
+Print the current IPNI bootstrap A records for the explicit fallback list in
+`node/announce.go`. Run it once every five core releases before the changelog
+commit; if an address changed, update the explicit entries so the new seed ships
+with the release.
+
+```
+printf '%-12s %-16s %s\n' HOST IP PEER
+for pair in \
+    "lith-1:QmbLHAnMoJPWSCR5Zhtx6BHJX9KiKNN6tpvbUcqanj75Nb" \
+    "chic-1:QmQCU2EcMqAqQPR2i9bChDtGNJchTbq5TbXJJ16u19uLTa" \
+    "sing-1:QmcZf59bWwK5XFi76CZX8cbJ4BhTzzA3gU1ZjYZcYW3dwt" \
+    "chic-1-b:QmNnooDu7bfjPFoTZYxMNLWUQJyrVwtbZg5gBMjTezGAJN"; do
+    host=${pair%%:*}
+    peer=${pair#*:}
+    ip=$(curl -fsS "https://8.8.8.8/resolve?name=${host}.bootstrap.ipni.io&type=A" \
+        | jq -r '.Answer[0].data // empty' || true)
+    printf '%-12s %-16s %s\n' "$host" "${ip:-FAILED}" "$peer"
+done
+```
+
 
 ### protobuf
 

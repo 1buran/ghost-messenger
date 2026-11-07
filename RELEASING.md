@@ -45,6 +45,22 @@ only, a core-only change that the app should ship needs all three.
 
 Do this only when the core changed.
 
+### Bootstrap IP fallback
+
+The explicit IPNI addresses in `node/announce.go` are a fallback for networks
+where DNS/DoH is blocked; DNS remains the source of truth. Check them once
+every five core releases, before the changelog commit, so a refreshed seed
+ships with the release:
+
+```sh
+xc "bootstrap-ips"
+```
+
+Compare the output with `ipniBootstrapAddrs` in `node/announce.go`; if an IP or
+port changed, update the explicit entries and the "as of" date. Last check:
+`v0.18.1` (2026-11-07). Update this line when you run the check; the next check
+is five core releases later.
+
 ```sh
 cd ~/projects/ghost-messenger
 
