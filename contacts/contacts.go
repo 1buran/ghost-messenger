@@ -23,6 +23,11 @@ type Repository interface {
 	PeerNode(id types.GhostID) (types.PeerID, error)
 	GhostID(id types.PeerID) types.GhostID
 
+	// tags contract:
+	LoadTags(id types.GhostID) ([]string, error)
+	SaveTag(id types.GhostID, tag string) error
+	DeleteTag(id types.GhostID, tag string) error
+
 	// messages contract:
 	DeleteMessages(id types.GhostID) error
 
@@ -64,6 +69,17 @@ func (s *Service) Bot(id types.GhostID) bool           { return s.repo.BotFlag(i
 func (s *Service) Alias(id types.GhostID) string       { return s.repo.Alias(id) }
 func (s *Service) AliasPeer(id types.PeerID) string    { return s.repo.AliasPeer(id) }
 func (s *Service) ID(node types.PeerID) types.GhostID  { return s.repo.GhostID(node) }
+
+// Tags returns the tags of the contact.
+func (s *Service) Tags(id types.GhostID) ([]string, error) { return s.repo.LoadTags(id) }
+
+// AddTag adds a tag to the contact.
+func (s *Service) AddTag(id types.GhostID, tag string) error { return s.repo.SaveTag(id, tag) }
+
+// DeleteTag removes a tag from the contact.
+func (s *Service) DeleteTag(id types.GhostID, tag string) error {
+	return s.repo.DeleteTag(id, tag)
+}
 
 // RmbotPending reports whether the contact is queued for removal and must be
 // hidden from the roster until its data is deleted.

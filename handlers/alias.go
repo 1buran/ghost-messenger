@@ -3,17 +3,14 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/microcosm-cc/bluemonday"
-
+	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/identity"
 )
 
-var Policy = bluemonday.StrictPolicy()
-
 func Alias(ident *identity.Service, validate func(string) error) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		b := Policy.SanitizeBytes(
+		b := domain.Policy.SanitizeBytes(
 			htmlpart.ForceOneLine([]byte(r.FormValue("myAlias"))))
 
 		alias := string(b)

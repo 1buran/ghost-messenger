@@ -16,6 +16,7 @@ const (
 	aliasSuffix = ":alias"
 	botSuffix   = ":bot"
 	nodeSuffix  = ":node"
+	tagSuffix   = ":tag:"
 
 	internal = "ghost-" // note: used as placeholder, user cannot set similar
 )
@@ -34,6 +35,9 @@ func (r Repo) Key(id types.GhostID, attr string) string { return keyPrefix + str
 func (r Repo) KeyBot(id types.GhostID) string           { return r.Key(id, botSuffix) }
 func (r Repo) KeyNode(id types.GhostID) string          { return r.Key(id, nodeSuffix) }
 func (r Repo) KeyAlias(id types.GhostID) string         { return r.Key(id, aliasSuffix) }
+
+// KeyTag returns the storage key of one contact tag.
+func (r Repo) KeyTag(id types.GhostID, tag string) string { return r.Key(id, tagSuffix+tag) }
 
 func (r Repo) SetBotFlag(id types.GhostID) error {
 	// todo: update cache
@@ -62,6 +66,31 @@ func (r Repo) AliasPeer(id types.PeerID) string {
 func (r Repo) SetAlias(id types.GhostID, alias string) error {
 	// todo: update cache
 	return dbutil.Save(r.db, r.KeyAlias(id), []byte(alias))
+}
+
+// LoadTags returns the tags of the contact in key order.
+func (r Repo) LoadTags(id types.GhostID) ([]string, error) {
+	prefix := []byte(r.Key(id, tagSuffix))
+	tags := make([]string, 0)
+
+	err := dbutil.Scan(r.db, prefix, func(key []byte) bool {
+		tags = append(tags, string(key[len(prefix):]))
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	return tags, nil
+}
+
+// SaveTag stores a tag of the contact. Saving an existing tag keeps it once.
+func (r Repo) SaveTag(id types.GhostID, tag string) error {
+	return dbutil.Save(r.db, r.KeyTag(id, tag), []byte("1"))
+}
+
+// DeleteTag removes a tag of the contact. A missing tag is not an error.
+func (r Repo) DeleteTag(id types.GhostID, tag string) error {
+	return dbutil.Delete(r.db, r.KeyTag(id, tag))
 }
 
 func (r Repo) Delete(id types.GhostID) error {
@@ -102,7 +131,14 @@ func (r Repo) Load(fn LoadFunc) error {
 				continue
 			}
 
-			id := types.GhostID(key[preln : len(key)-aliasln])
+			idPart := key[preln : len(key)-aliasln]
+			// Other peer attributes can also end in ":alias" (a tag
+			// named "alias"), but their extracted ID contains a colon.
+			if bytes.IndexByte(idPart, ':') >= 0 {
+				continue
+			}
+			id := types.GhostID(idPart)
+
 			val, err := item.ValueCopy(nil)
 			if err != nil {
 				// todo: log/notify through an injected notifier instead of fmt.Printf (project convention)

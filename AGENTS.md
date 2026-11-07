@@ -130,6 +130,26 @@ repository does not carry it.
 - Error strings are lowercase, have no trailing punctuation, and use "failed" phrasing (`"failed to X"` or `"X failed"`). Wrap the cause with `%w`: `fmt.Errorf("failed to load X: %w", err)`.
 - JSON/other non-Go files use Prettier (`printWidth: 100`).
 
+### Web client: htmx first
+
+- Use native htmx attributes (`hx-get`, `hx-post`, `hx-put`, `hx-delete`,
+  `hx-target`, `hx-swap`, `hx-target-error`, `hx-sync`, `hx-disabled-elt`)
+  and server-rendered HTML fragments for requests and updates.
+- Do not hand-write `fetch` request/response plumbing when htmx covers it.
+  Alpine is for dialog lifecycle, history entries and client-only state; it
+  must not duplicate request state that htmx owns.
+- Return a 2xx response with an HTML fragment when htmx has to swap the
+  result; use 204 only when no swap is needed. `hx-target-error` requires a
+  response body and the `response-targets` extension.
+- Serialize requests that share a target with `hx-sync` and disable the
+  initiating control with `hx-disabled-elt`; prefer native form validation
+  (`required`, `maxlength`) and form value inclusion over manual JS.
+- Use `HX-Trigger` only to update a **different** target than the one the
+  response swaps: for example, a tag mutation redraws the tag panel and also
+  changes the tags in the contact row, so it sets
+  `HX-Trigger: contactsChanged`. Do not emit an event when the response already
+  contains the only affected view, and never trigger events from a GET.
+
 ## Conventions
 
 - Wrap errors with `fmt.Errorf("...: %w", err)`.

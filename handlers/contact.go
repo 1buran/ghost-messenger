@@ -102,7 +102,7 @@ func AddContact(roster ContactAdder, meet MeetRequester, own types.GhostID) http
 			return
 		}
 
-		alias = strings.TrimSpace(Policy.Sanitize(alias))
+		alias = strings.TrimSpace(domain.Policy.Sanitize(alias))
 		if alias != "" && domain.ValidateAlias(alias) != nil {
 			alias = ""
 		}

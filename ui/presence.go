@@ -84,6 +84,7 @@ func (m *PresenceMonitor) Update(msg core.Msg) core.Effect {
 				m.notify.NotifyPresence(renderTemplate("contact", ContactView{
 					ID:     change.id,
 					Alias:  m.roster.Alias(change.id),
+					Tags:   contactTags(m.roster, change.id),
 					Online: change.online,
 					Bot:    bot,
 					Spec:   spec,

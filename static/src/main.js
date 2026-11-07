@@ -29,6 +29,7 @@ import {
   UserPlus,
   EllipsisVertical,
   TagPlus,
+  Tags,
   UserX,
   Users,
   ScanSearch,
@@ -60,6 +61,7 @@ const icons = {
   UserPlus,
   EllipsisVertical,
   TagPlus,
+  Tags,
   UserX,
   Users,
   ScanSearch,
@@ -1004,6 +1006,32 @@ document.addEventListener("alpine:init", () => {
       if (dialog?.open) dialog.close();
     },
 
+    /**
+     * Opens the tag dialog. The panel itself is requested and swapped by htmx
+     * from the Tag menu button; this only opens the dialog, clears the previous
+     * panel and adds the history entry.
+     */
+    openTags() {
+      this.peerMenu = "";
+
+      const panel = document.getElementById("contact-tags-panel");
+      if (panel) {
+        panel.innerHTML = '<div class="text-[0.6rem] italic opacity-40">Loading tags…</div>';
+      }
+
+      const dialog = this.$refs.tagsDialog;
+      if (dialog && !dialog.open) {
+        dialog.showModal();
+        if (!history.state?.ghostTags) history.pushState({ ghostTags: true }, "");
+      }
+    },
+
+    /** Closes the tag dialog; the close handler pops the history entry it pushed. */
+    closeTags() {
+      const dialog = this.$refs.tagsDialog;
+      if (dialog?.open) dialog.close();
+    },
+
     /** Copies text with the async Clipboard API and a WebView-safe fallback. */
     async copyText(text) {
       if (!text) return false;
@@ -1128,9 +1156,18 @@ document.addEventListener("alpine:init", () => {
         if (history.state?.ghostShare) history.back();
       });
 
+      // The tags dialog follows the same contract: it is opened per contact,
+      // and its own history entry lets Back close it instead of leaving the
+      // screen behind it.
+      const tagsDialog = this.$refs.tagsDialog;
+      tagsDialog.addEventListener("close", () => {
+        if (history.state?.ghostTags) history.back();
+      });
+
       window.addEventListener("popstate", () => {
         if (viewer.open) viewer.close();
         if (shareDialog.open) shareDialog.close();
+        if (tagsDialog.open) tagsDialog.close();
       });
 
       // The screen, its direct mode and the open peer are part of the fragment.

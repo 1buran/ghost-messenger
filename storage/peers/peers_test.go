@@ -1,6 +1,7 @@
 package peers
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/dgraph-io/badger/v4"
@@ -53,6 +54,9 @@ func TestRepoKeys(t *testing.T) {
 	}
 	if got := repo.KeyAlias("ghost-1"); got != "peer:ghost-1:alias" {
 		t.Fatalf("❌ KeyAlias = %q, want peer:ghost-1:alias", got)
+	}
+	if got := repo.KeyTag("ghost-1", "Gym"); got != "peer:ghost-1:tag:Gym" {
+		t.Fatalf("❌ KeyTag = %q, want peer:ghost-1:tag:Gym", got)
 	}
 }
 
@@ -184,5 +188,65 @@ func TestRepoLoad(t *testing.T) {
 		default:
 			t.Fatalf("❌ unexpected peer ID %q", p.id)
 		}
+	}
+}
+
+func TestRepoTags(t *testing.T) {
+	t.Parallel()
+
+	repo := New(newTestDB(t))
+
+	if err := repo.Save("peer-1", false); err != nil {
+		t.Fatal("❌", err)
+	}
+	id := EncryptPeerID("peer-1")
+
+	for _, tag := range []string{"Gym", "Alice", "alias"} {
+		if err := repo.SaveTag(id, tag); err != nil {
+			t.Fatal("❌", err)
+		}
+	}
+
+	tags, err := repo.LoadTags(id)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	want := []string{"Alice", "Gym", "alias"} // key order
+	if !slices.Equal(tags, want) {
+		t.Fatalf("❌ LoadTags = %v, want %v", tags, want)
+	}
+
+	// A tag named "alias" ends with the alias suffix but is not a contact.
+	peers := 0
+	if err := repo.Load(func(types.GhostID, string, bool) bool {
+		peers++
+		return true
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+	if peers != 1 {
+		t.Fatalf("❌ Load returned %d peers, want 1", peers)
+	}
+
+	if err := repo.DeleteTag(id, "Gym"); err != nil {
+		t.Fatal("❌", err)
+	}
+	tags, err = repo.LoadTags(id)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !slices.Equal(tags, []string{"Alice", "alias"}) {
+		t.Fatalf("❌ LoadTags after DeleteTag = %v, want [Alice alias]", tags)
+	}
+
+	if err := repo.Delete(id); err != nil {
+		t.Fatal("❌", err)
+	}
+	tags, err = repo.LoadTags(id)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(tags) != 0 {
+		t.Fatalf("❌ LoadTags after Delete = %v, want none", tags)
 	}
 }

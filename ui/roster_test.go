@@ -36,6 +36,7 @@ type fakeStore struct {
 	bots    map[types.GhostID]bool
 	specs   map[types.GhostID][]byte
 	pending map[types.GhostID]bool
+	tags    map[types.GhostID][]string
 }
 
 func newFakeStore() *fakeStore {
@@ -45,6 +46,7 @@ func newFakeStore() *fakeStore {
 		bots:    map[types.GhostID]bool{},
 		specs:   map[types.GhostID][]byte{},
 		pending: map[types.GhostID]bool{},
+		tags:    map[types.GhostID][]string{},
 	}
 }
 
@@ -99,6 +101,21 @@ func (f *fakeStore) DeleteSpec(id types.GhostID) error {
 func (f *fakeStore) LoadSpec(id types.GhostID) ([]byte, error) { return f.specs[id], nil }
 func (f *fakeStore) UpdateSpec(id types.GhostID, bs64 []byte) error {
 	f.specs[id] = bs64
+	return nil
+}
+func (f *fakeStore) LoadTags(id types.GhostID) ([]string, error) { return f.tags[id], nil }
+func (f *fakeStore) SaveTag(id types.GhostID, tag string) error {
+	f.tags[id] = append(f.tags[id], tag)
+	return nil
+}
+func (f *fakeStore) DeleteTag(id types.GhostID, tag string) error {
+	tags := f.tags[id][:0]
+	for _, item := range f.tags[id] {
+		if item != tag {
+			tags = append(tags, item)
+		}
+	}
+	f.tags[id] = tags
 	return nil
 }
 
@@ -256,6 +273,29 @@ func TestContactViewRendersBotSpecAsBase64(t *testing.T) {
 	html := string(view.Contacts())
 	if !strings.Contains(html, `data-spec="c3BlYw=="`) {
 		t.Fatalf("❌ bot spec is not rendered as base64: %s", html)
+	}
+}
+
+func TestContactViewRendersTags(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeStore()
+	if err := store.SavePeer("peer-1", false); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := store.SaveTag("peer-1", "Gym"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := store.SaveTag("peer-1", "Gram"); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	view := mustRosterView(t, fakePeers{peers: []types.PeerID{"peer-1"}}, contacts.NewService(store), "me")
+	html := string(view.Contacts())
+	for _, want := range []string{`data-lucide="tags"`, "Gym Gram"} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("❌ contact tags are missing %q: %s", want, html)
+		}
 	}
 }
 

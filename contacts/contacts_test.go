@@ -35,6 +35,11 @@ type fakeRepo struct {
 	deletedSpec     types.GhostID
 	updatedSpec     types.GhostID
 	specData        []byte
+	tags            map[types.GhostID][]string
+	savedTag        types.GhostID
+	savedTagVal     string
+	deletedTag      types.GhostID
+	deletedTagVal   string
 }
 
 func (f *fakeRepo) Alias(id types.GhostID) string { return f.aliasByID[id] }
@@ -91,6 +96,15 @@ func (f *fakeRepo) DeleteSpec(id types.GhostID) error {
 func (f *fakeRepo) LoadSpec(id types.GhostID) ([]byte, error) { return f.spec[id], nil }
 func (f *fakeRepo) UpdateSpec(id types.GhostID, bs64 []byte) error {
 	f.updatedSpec, f.specData = id, bs64
+	return nil
+}
+func (f *fakeRepo) LoadTags(id types.GhostID) ([]string, error) { return f.tags[id], nil }
+func (f *fakeRepo) SaveTag(id types.GhostID, tag string) error {
+	f.savedTag, f.savedTagVal = id, tag
+	return nil
+}
+func (f *fakeRepo) DeleteTag(id types.GhostID, tag string) error {
+	f.deletedTag, f.deletedTagVal = id, tag
 	return nil
 }
 
@@ -257,5 +271,34 @@ func TestServiceAll(t *testing.T) {
 	}
 	if got[1].ID != "ghost-2" || got[1].Alias != "Bob" || !got[1].Bot {
 		t.Fatalf("❌ second contact = %+v, want (ghost-2, Bob, true)", got[1])
+	}
+}
+
+func TestServiceTags(t *testing.T) {
+	t.Parallel()
+
+	svc, repo := newTestService()
+	repo.tags = map[types.GhostID][]string{"ghost-1": {"Gym", "Gram"}}
+
+	tags, err := svc.Tags("ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !slices.Equal(tags, []string{"Gym", "Gram"}) {
+		t.Fatalf("❌ Tags() = %v, want [Gym Gram]", tags)
+	}
+
+	if err := svc.AddTag("ghost-1", "Work"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if repo.savedTag != "ghost-1" || repo.savedTagVal != "Work" {
+		t.Fatalf("❌ SaveTag(%q, %q), want (ghost-1, Work)", repo.savedTag, repo.savedTagVal)
+	}
+
+	if err := svc.DeleteTag("ghost-1", "Gym"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if repo.deletedTag != "ghost-1" || repo.deletedTagVal != "Gym" {
+		t.Fatalf("❌ DeleteTag(%q, %q), want (ghost-1, Gym)", repo.deletedTag, repo.deletedTagVal)
 	}
 }

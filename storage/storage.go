@@ -150,6 +150,15 @@ func (s Storage) LoadPeers(fn func(id types.GhostID, alias string, bot bool) boo
 	return s.peers.Load(fn)
 }
 
+// LoadTags returns the tags of the contact.
+func (s Storage) LoadTags(id types.GhostID) ([]string, error) { return s.peers.LoadTags(id) }
+
+// SaveTag adds a tag to the contact.
+func (s Storage) SaveTag(id types.GhostID, tag string) error { return s.peers.SaveTag(id, tag) }
+
+// DeleteTag removes a tag from the contact.
+func (s Storage) DeleteTag(id types.GhostID, tag string) error { return s.peers.DeleteTag(id, tag) }
+
 // SaveInMeet stores a pending incoming MEET request.
 func (s Storage) SaveInMeet(id types.GhostID, node types.PeerID, alias string) error {
 	return s.meet.SaveIn(id, node, alias)

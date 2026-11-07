@@ -4,6 +4,7 @@ package ui
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/1buran/ghost-messenger/contacts"
@@ -39,6 +40,7 @@ type NearbyNotifier interface {
 type ContactView struct {
 	ID     types.GhostID
 	Alias  string
+	Tags   string
 	Online bool
 	Bot    bool
 	Spec   string
@@ -163,12 +165,24 @@ func ContactViews(roster *contacts.Service, peers, bots []types.PeerID, ignore t
 		rows = append(rows, ContactView{
 			ID:     contact.ID,
 			Alias:  contact.Alias,
+			Tags:   contactTags(roster, contact.ID),
 			Online: online[contact.ID],
 			Bot:    contact.Bot,
 			Spec:   spec,
 		})
 	}
 	return rows
+}
+
+// contactTags returns the space-separated tags of a contact. A read error is
+// logged and rendered as no tags: the contact row itself must still be shown.
+func contactTags(roster *contacts.Service, id types.GhostID) string {
+	tags, err := roster.Tags(id)
+	if err != nil {
+		logger.Warn("failed to load the contact tags", "id", id, "error", err)
+		return ""
+	}
+	return strings.Join(tags, " ")
 }
 
 // NearbyViews builds the NEARBY rows. The list is the latest discovery scan,
