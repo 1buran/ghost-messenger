@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.19.0] - 2026-11-07
+
 ### Added
 
 - Contact tags: add and remove short tags from the contact menu, edit them in a
   dialog without leaving it, and see them in the contact row. Tags are trimmed,
   limited to 32 characters and sanitized with the strict HTML policy before
   storage.
+- Android invites open the system share chooser through the
+  `GhostAndroid.share(title, text)` host call. A browser keeps
+  `navigator.share` and copies the link when the API is absent.
 
 ## [v0.18.1] - 2026-11-07
 
