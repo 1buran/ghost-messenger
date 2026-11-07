@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.19.1] - 2026-11-07
+
+### Fixed
+
+- Android: the node advertises a LAN address in addition to loopback. Explicit
+  listen addresses are built from the UDP-dial probe that discovery already
+  uses, so peers can find and dial the node over Wi-Fi.
+
 ## [v0.19.0] - 2026-11-07
 
 ### Added
