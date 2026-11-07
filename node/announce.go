@@ -24,12 +24,31 @@ const (
 // ipniBootstrapAddrs mirror the libp2p bootstrap peers under the IPNI DNS
 // name. The peer IDs are the same, but the addresses and ports differ, so a
 // block of bootstrap.libp2p.io or its old IPs does not cut the node off from
-// the DHT.
+// the DHT. The explicit IPv4 entries are a fallback for networks where DNSAddr
+// resolution is blocked or broken; the DNS names stay first so a working
+// resolver follows address changes.
 var ipniBootstrapAddrs = []string{
 	"/dnsaddr/bootstrap.ipni.io/p2p/QmNnooDu7bfjPFoTZYxMNLWUQJyrVwtbZg5gBMjTezGAJN",
 	"/dnsaddr/bootstrap.ipni.io/p2p/QmQCU2EcMqAqQPR2i9bChDtGNJchTbq5TbXJJ16u19uLTa",
 	"/dnsaddr/bootstrap.ipni.io/p2p/QmbLHAnMoJPWSCR5Zhtx6BHJX9KiKNN6tpvbUcqanj75Nb",
 	"/dnsaddr/bootstrap.ipni.io/p2p/QmcZf59bWwK5XFi76CZX8cbJ4BhTzzA3gU1ZjYZcYW3dwt",
+
+	// Explicit IPv4 addresses as of 2026-11-07.
+	"/ip4/84.32.48.211/tcp/4011/p2p/QmNnooDu7bfjPFoTZYxMNLWUQJyrVwtbZg5gBMjTezGAJN",
+	"/ip4/84.32.48.211/udp/4011/quic-v1/p2p/QmNnooDu7bfjPFoTZYxMNLWUQJyrVwtbZg5gBMjTezGAJN",
+	"/ip4/84.32.48.211/tcp/4001/p2p/QmQCU2EcMqAqQPR2i9bChDtGNJchTbq5TbXJJ16u19uLTa",
+	"/ip4/84.32.48.211/udp/4001/quic-v1/p2p/QmQCU2EcMqAqQPR2i9bChDtGNJchTbq5TbXJJ16u19uLTa",
+	"/ip4/46.166.169.131/tcp/4001/p2p/QmbLHAnMoJPWSCR5Zhtx6BHJX9KiKNN6tpvbUcqanj75Nb",
+	"/ip4/46.166.169.131/udp/4001/quic-v1/p2p/QmbLHAnMoJPWSCR5Zhtx6BHJX9KiKNN6tpvbUcqanj75Nb",
+	"/ip4/5.199.165.77/tcp/4001/p2p/QmcZf59bWwK5XFi76CZX8cbJ4BhTzzA3gU1ZjYZcYW3dwt",
+	"/ip4/5.199.165.77/udp/4001/quic-v1/p2p/QmcZf59bWwK5XFi76CZX8cbJ4BhTzzA3gU1ZjYZcYW3dwt",
+
+	// WSS with an explicit SNI host, so the certificate still verifies when
+	// DNS is unavailable.
+	"/ip4/84.32.48.211/tcp/4453/tls/sni/chic-1-b.bootstrap.ipni.io/ws/p2p/QmNnooDu7bfjPFoTZYxMNLWUQJyrVwtbZg5gBMjTezGAJN",
+	"/ip4/84.32.48.211/tcp/4443/tls/sni/chic-1.bootstrap.ipni.io/ws/p2p/QmQCU2EcMqAqQPR2i9bChDtGNJchTbq5TbXJJ16u19uLTa",
+	"/ip4/46.166.169.131/tcp/4443/tls/sni/lith-1.bootstrap.ipni.io/ws/p2p/QmbLHAnMoJPWSCR5Zhtx6BHJX9KiKNN6tpvbUcqanj75Nb",
+	"/ip4/5.199.165.77/tcp/4443/tls/sni/sing-1.bootstrap.ipni.io/ws/p2p/QmcZf59bWwK5XFi76CZX8cbJ4BhTzzA3gU1ZjYZcYW3dwt",
 }
 
 // bootstrapAddrs returns the DHT entry points: the libp2p defaults followed by

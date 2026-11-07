@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- DHT bootstrap resolves `dnsaddr` records through IP-based DoH endpoints
+  (Cloudflare, Google, Quad9) before the system resolver, so it follows DNS
+  updates on networks that block the system DNS.
+- DHT bootstrap also dials explicit IPNI IPv4 TCP/QUIC and WSS-with-SNI
+  addresses as a last-resort fallback when DNS is unavailable.
+
 ## [v0.18.0] - 2026-11-06
 
 ### Backward Incompatible Changes

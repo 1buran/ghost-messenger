@@ -70,6 +70,10 @@ func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 		// }),
 	}
 
+	if resolver := newMultiaddrResolver(); resolver != nil {
+		ops = append(ops, libp2p.MultiaddrResolver(resolver))
+	}
+
 	// configure p2p node to able works through interner - use DHT, Hole Punching etc
 	if enableDHT {
 		ops = append(ops,
