@@ -1,6 +1,7 @@
 package node
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -43,14 +44,23 @@ func NewHost(priv crypto.PrivKey, enableDHT bool) (host.Host, error) {
 		return nil, fmt.Errorf("rcmgr init failed: %w", err)
 	}
 
+	// The wildcard listeners bind every interface, but on Android libp2p
+	// resolves them through net.InterfaceAddrs, which is restricted for apps
+	// and yields loopback only. Explicit addresses found by the UDP-dial probe
+	// are reported as is, so the node advertises a LAN address as well.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	listenAddrs := deviceListenAddrs(ctx)
+	cancel()
+	listenAddrs = append([]string{
+		"/ip4/0.0.0.0/tcp/0",
+		"/ip4/0.0.0.0/udp/0/quic-v1",
+		"/ip6/::/tcp/0",
+		"/ip6/::/udp/0/quic-v1",
+	}, listenAddrs...)
+
 	// base options: listen addresses, connection manager settings
 	ops := []libp2p.Option{
-		libp2p.ListenAddrStrings(
-			"/ip4/0.0.0.0/tcp/0",
-			"/ip4/0.0.0.0/udp/0/quic-v1",
-			"/ip6/::/tcp/0",
-			"/ip6/::/udp/0/quic-v1",
-		),
+		libp2p.ListenAddrStrings(listenAddrs...),
 		libp2p.ConnectionManager(cm),
 		libp2p.Identity(priv),
 		libp2p.ResourceManager(rm),

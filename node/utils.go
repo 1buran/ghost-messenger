@@ -21,35 +21,55 @@ func ExtractPort(h host.Host) (port int) {
 	return
 }
 
-func DeviceNetworks(ctx context.Context) []*net.IPNet {
-	probes := []string{
+var (
+	ipv4Probes = []string{
 		"8.8.8.8:80",         // Internet
 		"10.255.255.255:80",  // Class A
 		"172.31.255.255:80",  // Class B
 		"192.168.255.255:80", // Class C
 	}
+	ipv6Probes = []string{
+		"[2001:4860:4860::8888]:80", // Internet (global)
+		"[ff02::1]:80",              // All Nodes Multicast (local)
+	}
+)
 
-	var networks []*net.IPNet
-	seen := make(map[string]bool)
+// deviceIPs returns the local addresses the OS uses to reach the probes. It is
+// the Android-safe replacement for net.InterfaceAddrs: interface enumeration is
+// restricted for apps there, so libp2p resolves the wildcard listeners to
+// loopback and the node advertises no LAN address.
+func deviceIPs(ctx context.Context, probes []string) []net.IP {
+	ips := make([]net.IP, 0, len(probes))
+	seen := make(map[string]bool, len(probes))
 	var d net.Dialer
 	for _, host := range probes {
 		conn, err := d.DialContext(ctx, "udp", host)
 		if err != nil {
 			continue // network is unreachable, skip it
 		}
-		localAddr := conn.LocalAddr().(*net.UDPAddr)
+		localAddr, ok := conn.LocalAddr().(*net.UDPAddr)
 		_ = conn.Close()
-
-		ip := localAddr.IP
-		if ip == nil || ip.IsLoopback() || ip.Equal(net.IPv4zero) {
+		if !ok {
 			continue
 		}
 
+		ip := localAddr.IP
+		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+			continue
+		}
 		if seen[ip.String()] {
 			continue
 		}
 		seen[ip.String()] = true
+		ips = append(ips, ip)
+	}
+	return ips
+}
 
+func DeviceNetworks(ctx context.Context) []*net.IPNet {
+	ips := deviceIPs(ctx, ipv4Probes)
+	networks := make([]*net.IPNet, 0, len(ips))
+	for _, ip := range ips {
 		mask := ip.DefaultMask()
 		networks = append(networks, &net.IPNet{
 			IP:   ip.Mask(mask), // convert IP address to Network address
@@ -60,26 +80,12 @@ func DeviceNetworks(ctx context.Context) []*net.IPNet {
 }
 
 func DeviceNetworksIPv6(ctx context.Context) []*net.IPNet {
-	probes := []string{
-		"[2001:4860:4860::8888]:80", // Internet (global)
-		"[ff02::1]:80",              // All Nodes Multicast (local)
-	}
-
-	var networks []*net.IPNet
-	var d net.Dialer
-	for _, host := range probes {
-		conn, err := d.DialContext(ctx, "udp", host)
-		if err != nil {
+	ips := deviceIPs(ctx, ipv6Probes)
+	networks := make([]*net.IPNet, 0, len(ips))
+	for _, ip := range ips {
+		if ip.To4() != nil {
 			continue
 		}
-		localAddr := conn.LocalAddr().(*net.UDPAddr)
-		_ = conn.Close()
-
-		ip := localAddr.IP
-		if ip == nil || ip.IsLoopback() {
-			continue
-		}
-
 		mask := net.CIDRMask(64, 128)
 		networks = append(networks, &net.IPNet{
 			IP:   ip.Mask(mask),
@@ -87,4 +93,20 @@ func DeviceNetworksIPv6(ctx context.Context) []*net.IPNet {
 		})
 	}
 	return networks
+}
+
+// deviceListenAddrs returns explicit listen addresses for the local IPv4
+// interfaces. The wildcard listeners already bind every interface, but libp2p
+// reports only loopback for them on Android; an explicit address is advertised
+// as is, so peers can find the node over the LAN.
+func deviceListenAddrs(ctx context.Context) []string {
+	ips := deviceIPs(ctx, ipv4Probes)
+	addrs := make([]string, 0, len(ips)*2)
+	for _, ip := range ips {
+		addrs = append(addrs,
+			"/ip4/"+ip.String()+"/tcp/0",
+			"/ip4/"+ip.String()+"/udp/0/quic-v1",
+		)
+	}
+	return addrs
 }
