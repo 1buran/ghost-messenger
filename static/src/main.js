@@ -1075,6 +1075,13 @@ document.addEventListener("alpine:init", () => {
     async shareShare() {
       if (!this.share.link) return;
 
+      // The Android WebView has no Web Share API: the bridge opens the system
+      // chooser. A browser keeps navigator.share and copies when it has none.
+      if (this.isAndroid) {
+        window.GhostAndroid.share(this.share.title, this.share.link);
+        return;
+      }
+
       if (!navigator.share) {
         await this.copyShare();
         return;

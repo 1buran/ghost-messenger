@@ -247,6 +247,9 @@ job. The contract is this short:
   leave through it. The Android app injects that object into its WebView
   (`addJavascriptInterface`), the web client has none, and the button is drawn
   disabled when the object is missing.
+- **`window.GhostAndroid.share(title, text)`** — the Share button in the invite
+  dialog asks the host to open the system chooser: a WebView has no Web Share
+  API. A browser keeps `navigator.share`, and copies the link when it has none.
 - **Relative URLs only** — the page is served by the node on its own loopback port
   and has to stay there: the Android app loads that page alone in its WebView and
   hands every other link to the system browser, so an absolute URL to the node
