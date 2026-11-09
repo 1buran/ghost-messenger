@@ -199,7 +199,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - IRC Mode starts read-only: the composer is hidden until a message name is
-  clicked. That opens Quick Reply, where a `To:` chip shows the target, opens
+  clicked. That opens Quick Reply, where a `To:` badge shows the target, opens
   the peer picker, has a DM shortcut, and can be closed with `×` to return to
   read-only.
 

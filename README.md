@@ -184,17 +184,17 @@ the mode decides where the stream comes from and what the composer sends to.
 - **IRC Mode** (`#chat`) — one global, IRC-like stream of every incoming and
   outgoing message. It starts **read-only**: there is no composer until a
   message name is clicked. That opens **Quick Reply**, which aims the next
-  message at that peer without opening a DM. The `To:` chip can change the
-  peer, open the DM, or be closed with `×` to return to read-only. The chip
+  message at that peer without opening a DM. The `To:` badge can change the
+  peer, open the DM, or be closed with `×` to return to read-only. The badge
   holds one recipient today; the same control can grow into multi-recipient
   send later.
 - **DM (Direct Messaging)** (`#chat/<peer>`) — one conversation with one peer:
   the stored history of that peer and only its live message frames. The header
-  names the peer; the `To:` chip is hidden because the recipient is fixed.
+  names the peer; the `To:` badge is hidden because the recipient is fixed.
 
 These are the shared terms for the code and issues: `IRC Mode` is not a room or
 a group, `DM` is a direct conversation, `read-only` is IRC Mode without a
-composer, and `Quick Reply` is the IRC Mode target chip, not a separate
+composer, and `Quick Reply` is the IRC Mode target badge, not a separate
 conversation.
 
 ## Sharing identity
@@ -278,7 +278,7 @@ opens only the history and live frames of its peer.
 Known gaps as they are found. The Android app keeps its own list in
 [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android).
 
-- **Quick Reply has one recipient.** The `To:` chip targets one peer;
+- **Quick Reply has one recipient.** The `To:` badge targets one peer;
   multi-recipient send and groups are not implemented. Delivery status and
   unread counts are still tracked per DM peer.
 - **The SSE stream does not replay what a client missed.** `/events` frames carry
