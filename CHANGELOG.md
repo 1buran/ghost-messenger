@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.20.0] - 2026-11-09
+
+### Added
+
+- Message reactions: one reaction per participant, chosen from the full emoji
+  palette or eight configurable quick reactions. Reactions are stored as state
+  on the target message, survive restarts and are delivered live; tapping an
+  existing chip sets or removes the user's own reaction. Only the peer's
+  messages can be reacted to.
+- Settings: the quick reaction row can be replaced slot by slot, with defaults
+  seeded on first start.
+- Protocol: `REACTION` and `REACTION_DELETE` message types, plus the `React`
+  and `ReactDel` SSE frames for live reaction updates.
+
 ## [v0.19.1] - 2026-11-07
 
 ### Fixed
