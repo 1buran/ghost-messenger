@@ -78,6 +78,62 @@ func TestBusNotifyFailedGoesThroughDispatcher(t *testing.T) {
 	}
 }
 
+func TestBusNotifyReactionGoesThroughDispatcher(t *testing.T) {
+	// Serial: the test consumes from the shared package-level SSEMEssageBus.
+	for len(SSEMEssageBus) > 0 {
+		<-SSEMEssageBus
+	}
+
+	ctx := t.Context()
+
+	d := core.NewDispatcher()
+	d.RegisterConsumer(&SSEMessage{})
+	go d.Run(ctx)
+
+	bus := NewBus(d)
+	bus.NotifyReaction("msg-1", "ghost-1", "heart")
+
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		for _, want := range []string{"event: React", "msg-1|ghost-1|heart|❤️"} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("❌ frame does not contain %q: %s", want, got)
+			}
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the forwarded frame")
+	}
+}
+
+func TestBusNotifyReactionDeleteGoesThroughDispatcher(t *testing.T) {
+	// Serial: the test consumes from the shared package-level SSEMEssageBus.
+	for len(SSEMEssageBus) > 0 {
+		<-SSEMEssageBus
+	}
+
+	ctx := t.Context()
+
+	d := core.NewDispatcher()
+	d.RegisterConsumer(&SSEMessage{})
+	go d.Run(ctx)
+
+	bus := NewBus(d)
+	bus.NotifyReactionDelete("msg-1", "ghost-1")
+
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		for _, want := range []string{"event: ReactDel", "msg-1|ghost-1"} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("❌ frame does not contain %q: %s", want, got)
+			}
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the forwarded frame")
+	}
+}
+
 func TestNotifyLogFrameTypes(t *testing.T) {
 	// Serial: the test consumes from the shared package-level SSEMEssageBus.
 	for len(SSEMEssageBus) > 0 { // drop frames left by other tests

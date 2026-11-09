@@ -8,6 +8,7 @@ import "github.com/1buran/ghost-messenger/types"
 //	msg:peer:<ghostID>:<nano>:<uuid>    direct conversation index (empty value)
 //	msg:chan:<name>:<nano>:<uuid>       group chat index (reserved, not implemented)
 //	msg:meta:<uuid>                     [status][direction][peer][nano:19]
+//	msg:react:<uuid>:<ghostID>          reaction code by author
 //
 // <nano> is a fixed-width Unix nanosecond timestamp; it sorts the keys by the
 // local storage time. <nano>:<uuid> is the shared suffix that joins an index
@@ -15,11 +16,13 @@ import "github.com/1buran/ghost-messenger/types"
 // needs no separate index. The metadata is keyed by the message UUID and
 // carries the peer, status, direction and fixed-width nano; the full suffix is
 // rebuilt from the nano and the key's UUID, so it replaces a separate seen
-// index; a status update does not rewrite a possibly large body.
+// index; a status update does not rewrite a possibly large body. Reactions are
+// state attached to a message: one key per author, loaded by the message UUID.
 var (
-	bodyPrefix = []byte("msg:body:")
-	peerPrefix = []byte("msg:peer:")
-	metaPrefix = []byte("msg:meta:")
+	bodyPrefix  = []byte("msg:body:")
+	peerPrefix  = []byte("msg:peer:")
+	metaPrefix  = []byte("msg:meta:")
+	reactPrefix = []byte("msg:react:")
 )
 
 const (
@@ -27,48 +30,70 @@ const (
 	digits    = "0123456789"
 )
 
-func bodyKey(suffix []byte) []byte {
-	key := make([]byte, 0, len(bodyPrefix)+len(suffix))
+// tsUUID - <nano:19>:<uuid>
+
+// msg:body:<tsUUID []byte>
+func bodyKey(tsUUID []byte) []byte {
+	key := make([]byte, 0, len(bodyPrefix)+len(tsUUID))
 	key = append(key, bodyPrefix...)
-	return append(key, suffix...)
+	return append(key, tsUUID...)
 }
 
-func peerKey(peer types.GhostID, suffix []byte) []byte {
-	peerBytes := []byte(peer)
-	key := make([]byte, 0, len(peerPrefix)+len(peerBytes)+1+len(suffix))
+// msg:peer:<peerID types.GhostID>:<tsUUID []byte>
+func peerKey(peerID types.GhostID, tsUUID []byte) []byte {
+	peerBytes := []byte(peerID)
+	key := make([]byte, 0, len(peerPrefix)+len(peerBytes)+1+len(tsUUID))
 	key = append(key, peerPrefix...)
 	key = append(key, peerBytes...)
 	key = append(key, ':')
-	return append(key, suffix...)
+	return append(key, tsUUID...)
 }
 
-func peerKeyPrefix(peer types.GhostID) []byte {
-	peerBytes := []byte(peer)
+// msg:peer:<peerID types.GhostID>:
+func peerKeyPrefix(peerID types.GhostID) []byte {
+	peerBytes := []byte(peerID)
 	key := make([]byte, 0, len(peerPrefix)+len(peerBytes)+1)
 	key = append(key, peerPrefix...)
 	key = append(key, peerBytes...)
 	return append(key, ':')
 }
 
-func metaKey(id []byte) []byte {
-	key := make([]byte, 0, len(metaPrefix)+len(id))
+// msg:meta:<msgID []byte>
+func metaKey(msgID []byte) []byte {
+	key := make([]byte, 0, len(metaPrefix)+len(msgID))
 	key = append(key, metaPrefix...)
-	return append(key, id...)
+	return append(key, msgID...)
 }
 
-// seekKey returns the full key to seek to for a reverse page. Without a cursor
-// it points past every possible suffix, because suffixes are ASCII.
-func seekKey(prefix, before []byte) []byte {
-	key := make([]byte, 0, len(prefix)+len(before)+1)
+// msg:react:<msgID []byte>:<authorID types.GhostID>
+func reactKey(msgID []byte, authorID types.GhostID) []byte {
+	authorBytes := []byte(authorID)
+	key := make([]byte, 0, len(reactPrefix)+len(msgID)+1+len(authorBytes))
+	key = append(key, reactPrefix...)
+	key = append(key, msgID...)
+	key = append(key, ':')
+	return append(key, authorBytes...)
+}
+
+// msg:react:<msgID []byte>:
+func reactKeyPrefix(msgID []byte) []byte {
+	key := make([]byte, 0, len(reactPrefix)+len(msgID)+1)
+	key = append(key, reactPrefix...)
+	key = append(key, msgID...)
+	return append(key, ':')
+}
+
+// <prefix []byte>+0xFF | <prefix []byte>+<tsUUID []byte>
+func seekKey(prefix, tsUUID []byte) []byte {
+	key := make([]byte, 0, len(prefix)+len(tsUUID)+1)
 	key = append(key, prefix...)
-	if len(before) == 0 {
+	if len(tsUUID) == 0 {
 		return append(key, 0xFF)
 	}
-	return append(key, before...)
+	return append(key, tsUUID...)
 }
 
-// appendNano appends ns as a zero-padded decimal number, so that lexicographic
-// order of the keys matches numeric order.
+// <dst []byte>+<nano:19>
 func appendNano(dst []byte, ns int64) []byte {
 	var buf [nanoWidth]byte
 	i := len(buf)

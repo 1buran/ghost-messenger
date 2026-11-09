@@ -43,6 +43,80 @@ func TestAckModelAcksSupportedTypes(t *testing.T) {
 	}
 }
 
+func TestAckModelAcksValidReaction(t *testing.T) {
+	t.Parallel()
+
+	acker := &fakeAcker{}
+	model, err := NewAckModel(acker)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := model.Update(&protocol.Incoming{Message: &protocol.GhostMessage{
+		Type:     protocol.GhostMessage_REACTION,
+		Id:       testUUID,
+		Text:     testUUID,
+		Blob:     []byte("heart"),
+		SenderId: "peer-1",
+	}})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, model, eff)
+
+	if !acker.called || acker.msgID != testUUID || acker.to != "peer-1" {
+		t.Fatalf("❌ SendAck(%q, %q), want (%q, peer-1)", acker.msgID, acker.to, testUUID)
+	}
+}
+
+func TestAckModelAcksReactionRemoval(t *testing.T) {
+	t.Parallel()
+
+	acker := &fakeAcker{}
+	model, err := NewAckModel(acker)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := model.Update(&protocol.Incoming{Message: &protocol.GhostMessage{
+		Type:     protocol.GhostMessage_REACTION_DELETE,
+		Id:       testUUID,
+		Text:     testUUID,
+		SenderId: "peer-1",
+	}})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, model, eff)
+
+	if !acker.called || acker.msgID != testUUID || acker.to != "peer-1" {
+		t.Fatalf("❌ SendAck(%q, %q), want (%q, peer-1)", acker.msgID, acker.to, testUUID)
+	}
+}
+
+func TestAckModelSkipsInvalidReaction(t *testing.T) {
+	t.Parallel()
+
+	acker := &fakeAcker{}
+	model, err := NewAckModel(acker)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	if eff := model.Update(&protocol.Incoming{Message: &protocol.GhostMessage{
+		Type:     protocol.GhostMessage_REACTION,
+		Id:       testUUID,
+		Text:     "bad",
+		Blob:     []byte("heart"),
+		SenderId: "peer-1",
+	}}); eff != nil {
+		t.Fatal("❌ expected no effect for an invalid reaction")
+	}
+	if acker.called {
+		t.Fatal("❌ unexpected ACK")
+	}
+}
+
 func TestAckModelSkipsOtherTypes(t *testing.T) {
 	t.Parallel()
 

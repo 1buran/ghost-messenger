@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -62,6 +63,12 @@ type fakeNotifier struct {
 	forwardTo    types.GhostID
 	forwardAlias string
 
+	reactionID         string
+	reactionFrom       string
+	reactionCode       string
+	reactionDeleteID   string
+	reactionDeleteFrom string
+
 	alertText string
 	failedID  string
 }
@@ -78,6 +85,14 @@ func (f *fakeNotifier) NotifySendForward(msgID, note string, inner *protocol.Gho
 	f.forwardID, f.forwardNote, f.forwardInner, f.forwardTo, f.forwardAlias = msgID, note, inner, to, alias
 }
 
+func (f *fakeNotifier) NotifyReaction(messageID, from, code string) {
+	f.reactionID, f.reactionFrom, f.reactionCode = messageID, from, code
+}
+
+func (f *fakeNotifier) NotifyReactionDelete(messageID, from string) {
+	f.reactionDeleteID, f.reactionDeleteFrom = messageID, from
+}
+
 func (f *fakeNotifier) NotifyAlert(text string) { f.alertText = text }
 
 func (f *fakeNotifier) NotifyFailed(msgID string) { f.failedID = msgID }
@@ -90,9 +105,18 @@ type savedMessage struct {
 	msg       *protocol.GhostMessage
 }
 
+type savedReaction struct {
+	msgID string
+	from  types.GhostID
+	code  string
+}
+
 type fakeStore struct {
 	records []savedMessage
 	err     error
+
+	reactions   []savedReaction
+	reactionErr error
 
 	statuses  map[string]messages.Status
 	statusErr error
@@ -127,6 +151,33 @@ func (f *fakeStore) UpdateMessageStatus(id []byte, update func(current messages.
 	key := string(id)
 	f.statuses[key] = update(f.statuses[key])
 	return nil
+}
+
+func (f *fakeStore) Reaction(msgID string, from types.GhostID) (string, bool, error) {
+	if f.reactionErr != nil {
+		return "", false, f.reactionErr
+	}
+	for _, reaction := range slices.Backward(f.reactions) {
+
+		if reaction.msgID != msgID || reaction.from != from {
+			continue
+		}
+		if reaction.code == "" {
+			return "", false, nil
+		}
+		return reaction.code, true, nil
+	}
+	return "", false, nil
+}
+
+func (f *fakeStore) SaveReaction(msgID string, from types.GhostID, code string) error {
+	f.reactions = append(f.reactions, savedReaction{msgID: msgID, from: from, code: code})
+	return f.reactionErr
+}
+
+func (f *fakeStore) DeleteReaction(msgID string, from types.GhostID) error {
+	f.reactions = append(f.reactions, savedReaction{msgID: msgID, from: from})
+	return f.reactionErr
 }
 
 func newTestService() (Service, *fakeChannel, *fakeRepo, *fakeNotifier, *fakeStore) {
@@ -168,6 +219,133 @@ func TestServiceSendText(t *testing.T) {
 	}
 	if len(rec.records) != 1 || !bytes.Equal(rec.records[0].data, channel.data) {
 		t.Fatal("❌ stored and sent message payloads differ")
+	}
+}
+
+func TestServiceSetReaction(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	msgID := "123e4567-e89b-12d3-a456-426614174001"
+
+	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello")
+	target.Id = msgID
+	body, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[msgID] = body
+
+	id, err := svc.SetReaction(msgID, "heart", "ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if id == "" {
+		t.Fatal("❌ SetReaction returned an empty message ID")
+	}
+
+	if channel.to != "peer-1" {
+		t.Fatalf("❌ channel.to = %q, want peer-1", channel.to)
+	}
+	if channel.msg == nil || channel.msg.GetType() != protocol.GhostMessage_REACTION {
+		t.Fatalf("❌ channel.msg = %v, want a REACTION message", channel.msg)
+	}
+	if id != channel.msg.GetId() {
+		t.Fatalf("❌ SetReaction returned %q, want %q", id, channel.msg.GetId())
+	}
+	if channel.msg.GetText() != msgID || string(channel.msg.GetBlob()) != "heart" {
+		t.Fatalf("❌ reaction = (%q, %q), want (%q, heart)", channel.msg.GetText(), channel.msg.GetBlob(), msgID)
+	}
+	if notify.reactionID != msgID || notify.reactionFrom != "me" || notify.reactionCode != "heart" {
+		t.Fatalf("❌ NotifyReaction(%q, %q, %q), want (%q, me, heart)",
+			notify.reactionID, notify.reactionFrom, notify.reactionCode, msgID)
+	}
+	if len(rec.records) != 0 {
+		t.Fatalf("❌ records = %+v, want none: a reaction is not a history message", rec.records)
+	}
+	if len(rec.reactions) != 1 {
+		t.Fatalf("❌ reactions = %+v, want one saved reaction", rec.reactions)
+	}
+	if got := rec.reactions[0]; got.msgID != msgID || got.from != "me" || got.code != "heart" {
+		t.Fatalf("❌ SaveReaction = %+v, want (%q, me, heart)", got, msgID)
+	}
+}
+
+func TestServiceToggleReaction(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	msgID := "123e4567-e89b-12d3-a456-426614174003"
+
+	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello")
+	target.Id = msgID
+	body, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[msgID] = body
+
+	if _, err := svc.ToggleReaction(msgID, "heart", "ghost-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if channel.msg == nil || channel.msg.GetType() != protocol.GhostMessage_REACTION ||
+		channel.msg.GetText() != msgID || string(channel.msg.GetBlob()) != "heart" {
+		t.Fatalf("❌ first toggle = %v, want REACTION %q with heart", channel.msg, msgID)
+	}
+	if notify.reactionCode != "heart" {
+		t.Fatalf("❌ NotifyReaction code = %q, want heart", notify.reactionCode)
+	}
+
+	if _, err := svc.ToggleReaction(msgID, "heart", "ghost-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if channel.msg == nil || channel.msg.GetType() != protocol.GhostMessage_REACTION_DELETE {
+		t.Fatalf("❌ second toggle = %v, want REACTION_DELETE", channel.msg)
+	}
+	if notify.reactionDeleteID != msgID || notify.reactionDeleteFrom != "me" {
+		t.Fatalf("❌ NotifyReactionDelete(%q, %q), want (%q, me)",
+			notify.reactionDeleteID, notify.reactionDeleteFrom, msgID)
+	}
+
+	if _, err := svc.ToggleReaction(msgID, "joy", "ghost-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if string(channel.msg.GetBlob()) != "joy" {
+		t.Fatalf("❌ third toggle blob = %q, want joy", channel.msg.GetBlob())
+	}
+
+	want := []savedReaction{
+		{msgID: msgID, from: "me", code: "heart"},
+		{msgID: msgID, from: "me"},
+		{msgID: msgID, from: "me", code: "joy"},
+	}
+	if !slices.Equal(rec.reactions, want) {
+		t.Fatalf("❌ reactions = %+v, want %+v", rec.reactions, want)
+	}
+}
+
+func TestServiceSetReactionRejectsOwnMessage(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	msgID := "123e4567-e89b-12d3-a456-426614174002"
+
+	target := protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "mine")
+	target.Id = msgID
+	body, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[msgID] = body
+
+	if _, err := svc.SetReaction(msgID, "heart", "ghost-1"); err == nil {
+		t.Fatal("❌ SetReaction of an own message succeeded, want error")
+	}
+	if channel.msg != nil {
+		t.Fatal("❌ a reaction to an own message reached the network")
+	}
+	if notify.reactionID != "" || len(rec.reactions) != 0 {
+		t.Fatal("❌ a reaction to an own message was saved or shown")
 	}
 }
 

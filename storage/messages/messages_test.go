@@ -514,6 +514,119 @@ func TestDeleteRemovesPeerMessages(t *testing.T) {
 	})
 }
 
+func TestReactionsLoadAndDelete(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+	if _, err := history.Save("peer-a", []byte("id-1"), []byte("one"), msg.Received, msg.Incoming); err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := history.Save("peer-b", []byte("id-2"), []byte("two"), msg.Received, msg.Incoming); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := history.SaveReaction("id-1", "peer-b", "heart"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := history.SaveReaction("id-1", "me", "joy"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := history.SaveReaction("id-2", "peer-a", "poop"); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	loaded, err := history.Load("peer-a", nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(loaded) != 1 {
+		t.Fatalf("❌ Load(peer-a) returned %d messages, want 1", len(loaded))
+	}
+	if loaded[0].Reactions["peer-b"] != "heart" || loaded[0].Reactions["me"] != "joy" {
+		t.Fatalf("❌ reactions = %v, want peer-b=heart me=joy", loaded[0].Reactions)
+	}
+
+	feed, err := history.Feed(nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(feed) != 2 {
+		t.Fatalf("❌ Feed() returned %d messages, want 2", len(feed))
+	}
+	var peerBReactions map[types.GhostID]string
+	for _, item := range feed {
+		if item.Peer == "peer-b" {
+			peerBReactions = item.Reactions
+		}
+	}
+	if peerBReactions["peer-a"] != "poop" {
+		t.Fatalf("❌ peer-b reactions = %v, want peer-a=poop", peerBReactions)
+	}
+
+	if err := history.Delete("peer-a"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if n := countPrefix(t, history, reactPrefix); n != 1 {
+		t.Fatalf("❌ reaction keys after Delete = %d, want 1", n)
+	}
+
+	feed, err = history.Feed(nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(feed) != 1 || feed[0].Peer != "peer-b" {
+		t.Fatalf("❌ Feed after Delete = %+v, want only peer-b", feed)
+	}
+	if feed[0].Reactions["peer-a"] != "poop" {
+		t.Fatalf("❌ peer-b reactions after Delete = %v, want peer-a=poop", feed[0].Reactions)
+	}
+}
+
+func TestSaveReactionReplacesSameAuthor(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+	if _, err := history.Save("peer-a", []byte("id-1"), []byte("body"), msg.Received, msg.Incoming); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := history.SaveReaction("id-1", "peer-a", "heart"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := history.SaveReaction("id-1", "peer-a", "hundred"); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	loaded, err := history.Load("peer-a", nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(loaded) != 1 || len(loaded[0].Reactions) != 1 || loaded[0].Reactions["peer-a"] != "hundred" {
+		t.Fatalf("❌ reactions = %v, want only peer-a=hundred", loaded[0].Reactions)
+	}
+}
+
+func TestSaveReactionRejectsEmptyFields(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+	tests := map[string]struct {
+		msgID  string
+		author types.GhostID
+		code   string
+	}{
+		"empty message id": {msgID: "", author: "peer-1", code: "heart"},
+		"empty author":     {msgID: "id-1", author: "", code: "heart"},
+		"empty code":       {msgID: "id-1", author: "peer-1", code: ""},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			if err := history.SaveReaction(tt.msgID, tt.author, tt.code); err == nil {
+				t.Fatal("❌ SaveReaction succeeded, want an error")
+			}
+		})
+	}
+}
+
 func TestDeleteRejectsEmptyPeer(t *testing.T) {
 	t.Parallel()
 

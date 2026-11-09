@@ -83,4 +83,6 @@ type Message struct {
 	Status Status
 	// Data is the encoded protocol message.
 	Data []byte
+	// Reactions holds the current reaction of each author, keyed by GhostID.
+	Reactions map[types.GhostID]string
 }

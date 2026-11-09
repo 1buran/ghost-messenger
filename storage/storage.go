@@ -15,6 +15,7 @@ import (
 	"github.com/1buran/ghost-messenger/storage/rmbot"
 	"github.com/1buran/ghost-messenger/storage/rooms"
 	"github.com/1buran/ghost-messenger/storage/runtime"
+	"github.com/1buran/ghost-messenger/storage/settings"
 	"github.com/1buran/ghost-messenger/storage/specs"
 	"github.com/1buran/ghost-messenger/sweeper"
 	"github.com/1buran/ghost-messenger/types"
@@ -36,6 +37,7 @@ type Storage struct {
 	messages *messages.Repo
 	rmbot    *rmbot.Repo
 	runtime  *runtime.Repo
+	settings *settings.Repo
 }
 
 // SaveRoom adds a room to the rooms repository.
@@ -260,6 +262,31 @@ func (s Storage) RawMessage(id []byte) ([]byte, error) {
 	return s.messages.RawMessage(id)
 }
 
+// SaveReaction stores the latest reaction code from the sender for msgID.
+func (s Storage) SaveReaction(msgID string, from types.GhostID, code string) error {
+	return s.messages.SaveReaction(msgID, from, code)
+}
+
+// Reaction returns the sender's current reaction code for msgID.
+func (s Storage) Reaction(msgID string, from types.GhostID) (string, bool, error) {
+	return s.messages.Reaction(msgID, from)
+}
+
+// DeleteReaction removes the sender's reaction from msgID.
+func (s Storage) DeleteReaction(msgID string, from types.GhostID) error {
+	return s.messages.DeleteReaction(msgID, from)
+}
+
+// LoadQuickReactionCodes returns the stored quick reaction codes.
+func (s Storage) LoadQuickReactionCodes() ([]string, bool, error) {
+	return s.settings.LoadQuickReactionCodes()
+}
+
+// SaveQuickReactionCodes stores the quick reaction codes.
+func (s Storage) SaveQuickReactionCodes(codes []string) error {
+	return s.settings.SaveQuickReactionCodes(codes)
+}
+
 // Database returns the underlying BadgerDB.
 func (s Storage) Database() *badger.DB { return s.db }
 func (s Storage) runBackgroundDBCompactor(ctx context.Context) {
@@ -307,6 +334,7 @@ func InitStore(ctx context.Context, basePath string) (*Storage, error) {
 	s.messages = messages.New(db)
 	s.rmbot = rmbot.New(db)
 	s.runtime = runtime.New(db)
+	s.settings = settings.New(db)
 	go s.runBackgroundDBCompactor(ctx)
 
 	return s, nil

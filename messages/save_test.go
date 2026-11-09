@@ -54,6 +54,21 @@ func TestSaveModelRecordsRenderableMessages(t *testing.T) {
 	}
 }
 
+func TestSaveModelIgnoresReaction(t *testing.T) {
+	t.Parallel()
+
+	model, rec := newTestSaveModel(t)
+	msg := protocol.NewTextMessage("peer-1", protocol.GhostMessage_REACTION, testUUID)
+	msg.Blob = []byte("heart")
+
+	if eff := model.Update(&protocol.Incoming{Message: msg}); eff != nil {
+		t.Fatal("❌ expected no effect: reactions are persisted by ReactionModel")
+	}
+	if len(rec.records) != 0 {
+		t.Fatalf("❌ records = %d, want none", len(rec.records))
+	}
+}
+
 func TestSaveModelUsesIncomingPayload(t *testing.T) {
 	t.Parallel()
 

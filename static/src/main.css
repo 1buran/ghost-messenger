@@ -120,7 +120,7 @@
 }
 
 .msg-chat {
-  @apply chat-row border-l-2 border-transparent;
+  @apply chat-row relative cursor-pointer border-l-2 border-transparent;
 
   --chat-color: var(--color-teal-400);
 
@@ -138,6 +138,65 @@
     color: var(--chat-color);
     @apply break-words flex-grow min-w-0;
   }
+}
+
+/* The quick message menu is a native popover anchored to the clicked row.
+   The browser keeps it above the row and flips it below near the top of the
+   viewport; without anchor positioning the popover uses the centered fallback. */
+.msg-chat.msg-anchor {
+  anchor-name: --msg-menu;
+}
+
+#msg-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+@supports (position-anchor: --msg-menu) and (left: anchor(left)) {
+  #msg-menu {
+    position: fixed;
+    inset: auto;
+    position-anchor: --msg-menu;
+    left: anchor(left);
+    bottom: anchor(top);
+    margin: 0.375rem;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+/* Reactions are drawn over the delivery flag at the end of the first line. The
+   flag stays in the layout underneath, so it shows again as soon as the
+   reaction is gone. */
+.reactions {
+  @apply absolute right-1.5 top-0 z-10 flex items-center gap-0.5;
+  height: 1.5em;
+}
+
+.reaction {
+  @apply cursor-pointer text-[1rem] leading-4;
+}
+
+/* The user cannot react to their own messages; the chips only display the
+   peer's reactions and must not turn a tap into a request. */
+.msg-chat.is-out .reaction {
+  cursor: default;
+}
+
+/* In forwarding selection mode a chip click selects the row instead. */
+.selecting .reaction {
+  pointer-events: none;
+}
+
+/* The glyph carries a wide right side bearing; pull the count into its ink. */
+.reaction-count {
+  font-size: 0.75rem;
+  margin-left: -0.25em;
+}
+
+/* Reaction glyphs come from the platform emoji font; no images are shipped. */
+.reaction,
+.emoji-pick {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
 
 .is-in {
@@ -262,6 +321,13 @@
   @apply opacity-100 text-ghost-neon;
   color: var(--color-ghost-neon);
   filter: drop-shadow(0 0 2px var(--color-ghost-neon));
+}
+
+/* A reaction takes the place of the delivery flag. The flag keeps its width so
+   the text does not slide under the reaction, but it is never visible next to a
+   reaction. */
+.msg-chat:has(> .reactions) > .ack-status {
+  visibility: hidden;
 }
 
 .history-more {
@@ -455,7 +521,9 @@
 .roster-panel,
 #msgText,
 #section-logs,
-#quick-reply-list {
+#quick-reply-list,
+#emoji-list,
+#quick-picker-list {
   /* Firefox */
   scrollbar-width: thin;
   scrollbar-color: #bc13fe rgba(13, 2, 33, 0.3);

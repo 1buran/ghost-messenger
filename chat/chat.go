@@ -46,15 +46,21 @@ type Notifier interface {
 	NotifySend(msgID string, text any, to types.GhostID, alias string)
 	NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string)
 	NotifySendForward(msgID, note string, inner *protocol.GhostMessage, to types.GhostID, alias string)
+	NotifyReaction(messageID, from, code string)
+	NotifyReactionDelete(messageID, from string)
 	NotifyFailed(msgID string)
 	NotifyAlert(text string)
 }
 
-// messageStore stores outgoing messages and their delivery status.
+// messageStore stores outgoing messages, their delivery status and reaction
+// state.
 type messageStore interface {
 	SaveMessage(peer types.GhostID, id, data []byte, status messages.Status, direction messages.Direction) ([]byte, error)
 	UpdateMessageStatus(id []byte, update func(current messages.Status) messages.Status) error
 	RawMessage(id []byte) ([]byte, error)
+	Reaction(msgID string, from types.GhostID) (string, bool, error)
+	SaveReaction(msgID string, from types.GhostID, code string) error
+	DeleteReaction(msgID string, from types.GhostID) error
 }
 
 type Service struct {
@@ -155,6 +161,85 @@ func (s Service) SendText(text string, to types.GhostID) (string, error) {
 	s.save(msg, data, to)
 	s.notify.NotifySend(msg.GetId(), template.HTML(safeText), to, s.repo.Alias(to)) //nolint:gosec // safeText is escaped with html.EscapeString
 	return msg.GetId(), s.sendWithStatus(msg, data, to)
+}
+
+// SetReaction attaches a reaction code to the message at to. The reaction is
+// stored as state attached to the message, not as a history message, so it is
+// loaded with the message on a cold start and never renders a row of its own.
+// Only the peer's messages are a valid target: a user cannot react to the
+// messages they sent.
+func (s Service) SetReaction(msgID, code string, to types.GhostID) (string, error) {
+	if err := s.checkReactionTarget(msgID); err != nil {
+		return "", err
+	}
+	return s.sendReaction(msgID, code, to)
+}
+
+// ToggleReaction sets code on the message at to, or removes the user's current
+// reaction when code is already set. A chip click uses it as a toggle.
+func (s Service) ToggleReaction(msgID, code string, to types.GhostID) (string, error) {
+	if err := s.checkReactionTarget(msgID); err != nil {
+		return "", err
+	}
+
+	current, ok, err := s.store.Reaction(msgID, s.fromID)
+	if err != nil {
+		return "", fmt.Errorf("failed to read reaction: %w", err)
+	}
+	if ok && current == code {
+		return s.removeReaction(msgID, to)
+	}
+	return s.sendReaction(msgID, code, to)
+}
+
+// checkReactionTarget verifies that msgID exists and was not sent by the local
+// user.
+func (s Service) checkReactionTarget(msgID string) error {
+	if s.store == nil {
+		return errors.New("message store is nil")
+	}
+	body, err := s.store.RawMessage([]byte(msgID))
+	if err != nil {
+		return fmt.Errorf("failed to load message: %w", err)
+	}
+	target := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(body, target); err != nil {
+		return fmt.Errorf("failed to decode message: %w", err)
+	}
+	if target.SenderID() == s.fromID {
+		return errors.New("failed to react to own message")
+	}
+	return nil
+}
+
+// sendReaction stores and sends a reaction with a non-empty code.
+func (s Service) sendReaction(msgID, code string, to types.GhostID) (string, error) {
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_REACTION, msgID)
+	msg.Blob = []byte(code)
+	data, err := s.marshal(msg, to)
+	if err != nil {
+		return msg.GetId(), err
+	}
+	if err := s.store.SaveReaction(msgID, s.fromID, code); err != nil {
+		logger.Warn("failed to save reaction", "msgID", msgID, "from", s.fromID, "error", err)
+	}
+	s.notify.NotifyReaction(msgID, string(s.fromID), code)
+	return msg.GetId(), s.sendData(data, to)
+}
+
+// removeReaction deletes the user's reaction locally and sends REACTION_DELETE
+// to the peer.
+func (s Service) removeReaction(msgID string, to types.GhostID) (string, error) {
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_REACTION_DELETE, msgID)
+	data, err := s.marshal(msg, to)
+	if err != nil {
+		return msg.GetId(), err
+	}
+	if err := s.store.DeleteReaction(msgID, s.fromID); err != nil {
+		logger.Warn("failed to delete reaction", "msgID", msgID, "from", s.fromID, "error", err)
+	}
+	s.notify.NotifyReactionDelete(msgID, string(s.fromID))
+	return msg.GetId(), s.sendData(data, to)
 }
 
 func (s Service) SendRawHTML(html string, to types.GhostID) (string, error) {

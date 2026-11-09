@@ -20,6 +20,15 @@ type OutgoingImage struct {
 	Title string
 }
 
+// OutgoingReaction asks the outbox to attach a reaction code to the message.
+// Toggle removes the reaction instead when it already has that code.
+type OutgoingReaction struct {
+	To     types.GhostID
+	MsgID  string
+	Code   string
+	Toggle bool
+}
+
 // OutgoingForward asks the outbox to forward the stored messages to every
 // target. The messages are read and copied inside the effect, not in the HTTP
 // handler.
@@ -32,6 +41,8 @@ type OutgoingForward struct {
 type sender interface {
 	SendText(text string, to types.GhostID) (string, error)
 	SendImage(data []byte, title string, to types.GhostID)
+	SetReaction(msgID, code string, to types.GhostID) (string, error)
+	ToggleReaction(msgID, code string, to types.GhostID) (string, error)
 	Forward(ids []string, to []types.GhostID)
 }
 
@@ -66,6 +77,15 @@ func (o *Outbox) Update(msg core.Msg) core.Effect {
 	case OutgoingImage:
 		return func() core.Msg {
 			o.send.SendImage(msg.Data, msg.Title, msg.To)
+			return nil
+		}
+	case OutgoingReaction:
+		return func() core.Msg {
+			if msg.Toggle {
+				_, _ = o.send.ToggleReaction(msg.MsgID, msg.Code, msg.To)
+			} else {
+				_, _ = o.send.SetReaction(msg.MsgID, msg.Code, msg.To)
+			}
 			return nil
 		}
 	case OutgoingForward:

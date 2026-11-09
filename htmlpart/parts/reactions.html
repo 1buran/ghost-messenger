@@ -1,0 +1,5 @@
+<span class="reactions" data-reactions="{{.Data}}">
+  {{range .Reactions}}
+  <button type="button" class="reaction" data-code="{{.Code}}" hx-post="/react/toggle" hx-trigger="click[!this.closest('.is-out')]" hx-vals="js:{...reactionVals(this, '{{.Code}}')}" hx-swap="none" hx-disabled-elt="this" aria-label="Reaction {{.Hint}}">{{.Emoji}}{{if gt .Count 1}}<span class="reaction-count">{{.Count}}</span>{{end}}</button>
+  {{end}}
+</span>

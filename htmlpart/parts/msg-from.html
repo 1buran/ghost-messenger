@@ -1,7 +1,8 @@
-<div class="msg-chat is-in" data-msg-id="{{.ID}}">
+<div id="msg-{{.ID}}" class="msg-chat is-in" data-msg-id="{{.ID}}" data-peer="{{.Peer}}">
   <div>
     <span class="ts">{{.Time}}</span>
     <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
     <span class="txt">{{.Text}}</span>
   </div>
+  {{.Reactions}}
 </div>

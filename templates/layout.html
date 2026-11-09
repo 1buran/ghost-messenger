@@ -90,9 +90,7 @@
     <!-- MAIN CONTENT (Takes full width now) -->
     <main id="main-content" class="flex-grow min-w-0 h-full relative bg-black/5 overflow-hidden">
       <!-- Roster Section -->
-      <div id="section-roster" x-show="section === 'roster'" class="flex min-h-0 flex-col h-full w-full px-2 py-1 overflow-hidden">
-        {{template "header" .}} {{template "connections" .}}
-      </div>
+      <div id="section-roster" x-show="section === 'roster'" class="flex min-h-0 flex-col h-full w-full px-2 py-1 overflow-hidden">{{template "header" .}} {{template "connections" .}}</div>
 
       <!-- Chat Section -->
       <div x-show="section === 'chat'" class="relative flex flex-col h-full w-full p-1 overflow-hidden">
@@ -100,14 +98,7 @@
           <div id="tab-messages" :data-spec="peer.spec" class="min-h-0 flex-grow overflow-y-auto">{{template "chat" .}}</div>
 
           <!-- Unread counter: jumps to the first message that arrived while the user was not at the bottom -->
-          <button
-            id="chat-unread"
-            type="button"
-            class="chat-unread"
-            x-show="unread > 0"
-            @click="scrollToFirstUnread()"
-            :title="`Jump to the first unread message (${unread})`"
-          >
+          <button id="chat-unread" type="button" class="chat-unread" x-show="unread > 0" @click="scrollToFirstUnread()" :title="`Jump to the first unread message (${unread})`">
             <i data-lucide="message-square"></i>
             <span x-text="unread > 99 ? '99+' : unread"></span>
           </button>
@@ -177,23 +168,130 @@
       </div>
 
       <!-- Settings Section -->
-      <div x-show="section === 'settings'" class="flex flex-col h-full w-full px-2 py-1 overflow-y-auto">
-        {{template "settings" .}}
-      </div>
+      <div x-show="section === 'settings'" class="flex flex-col h-full w-full px-2 py-1 overflow-y-auto">{{template "settings" .}}</div>
     </main>
+
+    <!-- Quick reactions of the clicked message. The menu is a native popover
+         outside the chat scroll areas; CSS anchors it to the row, so the
+         browser positions and light-dismisses it, and tapping the same row
+         again hides it. The full palette opens in the emoji-picker dialog
+         below. -->
+    <div id="msg-menu" popover x-ref="msgMenu" @click.stop class="gap-1 rounded border border-ghost-purple/50 bg-[#1a0a2e]/95 p-1 shadow-[0_8px_24px_rgba(0,0,0,0.65)] backdrop-blur-md">
+      <form
+        x-show="!messageMenu.own"
+        hx-post="/react"
+        hx-swap="none"
+        hx-disabled-elt="find button"
+        hx-on::after-request="window.Alpine?.$data(document.body)?.closeMessageMenu?.()"
+        class="grid grid-cols-4 gap-1"
+      >
+        <input type="hidden" name="messageID" :value="messageMenu.id" />
+        <input type="hidden" name="targetID" :value="messageMenu.peer" />
+        <div id="msg-menu-quick" class="contents">{{template "quick-menu-buttons" .QuickReactions}}</div>
+      </form>
+
+      <div class="flex items-center gap-1">
+        <button
+          type="button"
+          x-show="!messageMenu.own"
+          @click="openEmojiPicker()"
+          class="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-ghost-neon/80 transition-colors hover:bg-ghost-purple/30 hover:text-ghost-neon"
+          aria-label="More reactions"
+          title="More reactions"
+        >
+          <i data-lucide="face-slightly-smiling-plus" class="h-4 w-4"></i>
+        </button>
+        <button type="button" disabled class="flex h-7 w-7 cursor-not-allowed items-center justify-center rounded text-ghost-neon/80 opacity-30" aria-label="Edit" title="Edit">
+          <i data-lucide="pencil-line" class="h-4 w-4"></i>
+        </button>
+        <button type="button" disabled class="flex h-7 w-7 cursor-not-allowed items-center justify-center rounded text-ghost-neon/80 opacity-30" aria-label="Delete" title="Delete">
+          <i data-lucide="trash" class="h-4 w-4"></i>
+        </button>
+        <button
+          type="button"
+          disabled
+          class="flex h-7 w-7 cursor-not-allowed items-center justify-center rounded text-ghost-neon/80 opacity-30"
+          aria-label="Quote message (coming soon)"
+          title="Quote message (coming soon)"
+        >
+          <i data-lucide="message-square-quote" class="h-4 w-4"></i>
+        </button>
+      </div>
+    </div>
 
     <!-- Full-screen image viewer: a native <dialog> lives in the top layer, so
          the browser handles Esc and the focus trap and the same page works in
          the Android WebView. The picture keeps its intrinsic size when it fits
          and is only scaled down, never up; tap anywhere to close. -->
-    <dialog
-      id="image-viewer"
-      x-ref="imageViewer"
-      @click="closeImage()"
-      class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none cursor-zoom-out bg-black/95 p-0"
-    >
+    <dialog id="image-viewer" x-ref="imageViewer" @click="closeImage()" class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none cursor-zoom-out bg-black/95 p-0">
       <div class="pointer-events-none flex h-full w-full items-center justify-center">
         <img x-ref="imageFull" alt="" class="max-h-full max-w-full object-contain" />
+      </div>
+    </dialog>
+
+    <!-- Full reaction palette: the message menu keeps only quick reactions,
+         and this dialog holds every face and heart group. -->
+    <dialog id="emoji-picker" x-ref="emojiPicker" class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none bg-black/80 p-0">
+      <div class="flex h-full w-full items-end justify-center sm:items-center" @click.self="closeEmojiPicker()">
+        <div class="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-xl border border-ghost-purple/40 bg-[#1a0a2e] shadow-[0_10px_40px_rgba(0,0,0,0.8)] sm:rounded-xl">
+          <div class="flex flex-none items-center justify-between border-b border-ghost-purple/30 px-3 py-2">
+            <span class="text-[0.65rem] uppercase tracking-[0.2em] text-cyan-300">Reactions</span>
+            <button
+              type="button"
+              @click="closeEmojiPicker()"
+              class="flex-none cursor-pointer p-1 text-purple-300/70 transition-colors hover:text-rose-400"
+              aria-label="Close reactions"
+              title="Close reactions"
+            >
+              <i data-lucide="x" class="h-4 w-4"></i>
+            </button>
+          </div>
+
+          <form hx-post="/react" hx-swap="none" hx-disabled-elt="find button" hx-on::after-request="window.Alpine?.$data(document.body)?.closeEmojiPicker?.()" class="flex min-h-0 flex-1 flex-col">
+            <input type="hidden" name="messageID" :value="messageMenu.id" />
+            <input type="hidden" name="targetID" :value="messageMenu.peer" />
+
+            <div class="flex-none border-b border-ghost-purple/30 p-2">
+              <div class="mb-1 text-[0.5rem] uppercase tracking-[0.2em] text-cyan-400/80">Quick</div>
+              <div id="reaction-quick" class="grid grid-cols-8 gap-1">{{template "quick-picker-buttons" .QuickReactions}}</div>
+            </div>
+
+            <div id="emoji-list" class="min-h-0 flex-1 overflow-y-auto p-2">{{template "reaction-groups" .ReactionGroups}}</div>
+          </form>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Settings quick reaction picker: the same palette, but a click replaces
+         one slot of the quick row instead of reacting to a message. -->
+    <dialog id="quick-picker" x-ref="quickPicker" class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none bg-black/80 p-0">
+      <div class="flex h-full w-full items-end justify-center sm:items-center" @click.self="closeQuickPicker()">
+        <div class="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-xl border border-ghost-purple/40 bg-[#1a0a2e] shadow-[0_10px_40px_rgba(0,0,0,0.8)] sm:rounded-xl">
+          <div class="flex flex-none items-center justify-between border-b border-ghost-purple/30 px-3 py-2">
+            <span class="text-[0.65rem] uppercase tracking-[0.2em] text-cyan-300">Quick reaction</span>
+            <button
+              type="button"
+              @click="closeQuickPicker()"
+              class="flex-none cursor-pointer p-1 text-purple-300/70 transition-colors hover:text-rose-400"
+              aria-label="Close quick reaction"
+              title="Close quick reaction"
+            >
+              <i data-lucide="x" class="h-4 w-4"></i>
+            </button>
+          </div>
+
+          <form
+            hx-post="/settings/quick"
+            hx-target="#settings-quick"
+            hx-swap="innerHTML"
+            hx-disabled-elt="find button"
+            hx-on::after-request="window.Alpine?.$data(document.body)?.closeQuickPicker?.()"
+            class="flex min-h-0 flex-1 flex-col"
+          >
+            <input type="hidden" name="slot" :value="quickSlot" />
+            <div id="quick-picker-list" class="min-h-0 flex-1 overflow-y-auto p-2">{{template "reaction-groups" .QuickPalette}}</div>
+          </form>
+        </div>
       </div>
     </dialog>
 
@@ -202,8 +300,78 @@
          shown while the earlier ones stay pending on the node. -->
     <div id="meet-request" sse-swap="PromptMeet" hx-swap="innerHTML">{{.Pending}}</div>
 
-    {{template "share" .}}
-    {{template "contact-tags" .}}
+    {{template "share" .}} {{template "contact-tags" .}}
   </body>
 </html>
+{{end}}
+
+{{define "reaction-groups"}}
+{{range .}}
+<section class="mb-2 last:mb-0">
+  <div class="mb-1 text-[0.5rem] uppercase tracking-[0.2em] text-cyan-400/80">{{.Name}}</div>
+  <div class="grid grid-cols-8 gap-1">
+    {{range .Items}}
+    <button
+      type="submit"
+      name="code"
+      value="{{.Code}}"
+      class="emoji-pick flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[1.15rem] leading-none transition-colors hover:bg-ghost-purple/30"
+      aria-label="React with {{.Hint}}"
+      title="{{.Hint}}"
+    >
+      {{.Emoji}}
+    </button>
+    {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}
+
+{{define "quick-menu-buttons"}}
+{{range .}}
+<button
+  type="submit"
+  name="code"
+  value="{{.Code}}"
+  class="emoji-pick flex h-7 w-7 cursor-pointer items-center justify-center rounded text-[1rem] leading-none transition-colors hover:bg-ghost-purple/30"
+  aria-label="React with {{.Hint}}"
+  title="{{.Hint}}"
+>
+  {{.Emoji}}
+</button>
+{{end}}
+{{end}}
+
+{{define "quick-picker-buttons"}}
+{{range .}}
+<button
+  type="submit"
+  name="code"
+  value="{{.Code}}"
+  class="emoji-pick flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[1.15rem] leading-none transition-colors hover:bg-ghost-purple/30"
+  aria-label="React with {{.Hint}}"
+  title="{{.Hint}}"
+>
+  {{.Emoji}}
+</button>
+{{end}}
+{{end}}
+
+{{define "quick-settings-buttons"}}
+{{range $slot, $reaction := .}}
+<button
+  type="button"
+  @click="openQuickPicker({{$slot}})"
+  class="emoji-pick flex h-7 w-7 cursor-pointer items-center justify-center rounded text-[1rem] leading-none transition-colors hover:bg-ghost-purple/30"
+  aria-label="Replace {{$reaction.Hint}}"
+  title="Replace {{$reaction.Hint}}"
+>
+  {{$reaction.Emoji}}
+</button>
+{{end}}
+{{end}}
+
+{{define "quick-buttons-oob"}}
+<div id="msg-menu-quick" hx-swap-oob="innerHTML">{{template "quick-menu-buttons" .}}</div>
+<div id="reaction-quick" hx-swap-oob="innerHTML">{{template "quick-picker-buttons" .}}</div>
 {{end}}

@@ -203,6 +203,11 @@ func (h Repo) Delete(peer types.GhostID) error {
 
 		for range maxSaveAttempts {
 			err = h.db.Update(func(txn *badger.Txn) error {
+				for _, key := range reactionKeysByMessages(txn, suffixes) {
+					if err := txn.Delete(key); err != nil {
+						return err
+					}
+				}
 				for _, suffix := range suffixes {
 					if err := txn.Delete(peerKey(peer, suffix)); err != nil {
 						return err
@@ -273,6 +278,11 @@ func (h Repo) page(prefix, before []byte, limit int, prefetchValues bool) ([]msg
 		it := txn.NewIterator(opts)
 		defer it.Close()
 
+		reactionOpts := badger.DefaultIteratorOptions
+		reactionOpts.PrefetchValues = true
+		reactions := txn.NewIterator(reactionOpts)
+		defer reactions.Close()
+
 		seek := seekKey(prefix, before)
 		it.Seek(seek)
 
@@ -320,6 +330,11 @@ func (h Repo) page(prefix, before []byte, limit int, prefetchValues bool) ([]msg
 				return err
 			}
 
+			reactionByAuthor, err := reactionByID(reactions, id)
+			if err != nil {
+				return err
+			}
+
 			items = append(items, msg.Message{
 				Cursor:    suffix,
 				Timestamp: timestamp,
@@ -327,6 +342,7 @@ func (h Repo) page(prefix, before []byte, limit int, prefetchValues bool) ([]msg
 				Direction: m.direction,
 				Status:    m.status,
 				Data:      data,
+				Reactions: reactionByAuthor,
 			})
 			if len(items) == limit {
 				break

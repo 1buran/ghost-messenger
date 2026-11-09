@@ -102,6 +102,42 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	}
 }
 
+func TestHistoryAttachesReactionsToTheirMessage(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, time.October, 20, 12, 34, 0, 0, time.Local)
+	text := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello")
+	textData, err := proto.Marshal(text)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	store := &fakeHistoryStore{
+		items: []messages.Message{
+			{
+				Peer:      "peer-1",
+				Direction: messages.Incoming,
+				Timestamp: at.UnixNano(),
+				Data:      textData,
+				Reactions: map[types.GhostID]string{"peer-1": "heart", "me": "heart"},
+			},
+		},
+	}
+
+	rr := httptest.NewRecorder()
+	History(store, fakeAliasSource{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+
+	body := rr.Body.String()
+	if got := strings.Count(body, "class=\"msg-chat"); got != 1 {
+		t.Fatalf("❌ rendered %d message rows, want 1:\n%s", got, body)
+	}
+	for _, want := range []string{`class="reactions"`, `data-code="heart"`, `<span class="reaction-count">2</span>`, "hello"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("❌ history body does not contain %q:\n%s", want, body)
+		}
+	}
+}
+
 func TestHistoryRendersMoreButton(t *testing.T) {
 	t.Parallel()
 

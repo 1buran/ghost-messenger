@@ -1,8 +1,9 @@
-<div id="msg-{{.ID}}" data-msg-id="{{.ID}}" class="msg-chat is-out{{if .Acked}} ack{{end}}{{if .Failed}} failed{{end}}">
+<div id="msg-{{.ID}}" data-msg-id="{{.ID}}" data-peer="{{.Peer}}" class="msg-chat is-out{{if .Acked}} ack{{end}}{{if .Failed}} failed{{end}}">
   <div>
     <span class="ts">{{.Time}}</span>
     <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
     <span class="txt">{{.Text}}</span>
   </div>
   <div class="ack-status"><i data-lucide="check"></i></div>
+  {{.Reactions}}
 </div>

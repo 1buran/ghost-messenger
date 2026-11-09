@@ -55,6 +55,10 @@ type notifier interface {
 	NotifyMeetRequest(peer types.GhostID, alias string)
 	NotifySubscribe(text string)
 	NotifyUnsubscribe(text string)
+	// NotifyReaction attaches from's reaction code to the message.
+	NotifyReaction(messageID, from, code string)
+	// NotifyReactionDelete removes from's reaction from the message.
+	NotifyReactionDelete(messageID, from string)
 	NotifyAck(messageID string)
 	// NotifySpec publishes the manifest of a bot; a nil payload tells the client
 	// the manifest is gone and drops its menu back to the base one (/start).
@@ -151,6 +155,10 @@ func (r *Router) dispatch(in *protocol.Incoming) core.Effect {
 		return r.handleUnsubscribe(msg)
 	case protocol.GhostMessage_FORWARD:
 		return r.handleForward(msg)
+	case protocol.GhostMessage_REACTION:
+		return r.handleReaction(msg)
+	case protocol.GhostMessage_REACTION_DELETE:
+		return r.handleReactionDelete(msg)
 
 	// todo remove me
 	// Legacy MEET: an old client means a name update for a saved contact and a
@@ -171,6 +179,30 @@ func (r *Router) handleText(msg *protocol.GhostMessage) core.Effect {
 	return func() core.Msg {
 		r.notify.NotifyRecv(msg.GetId(), alias, template.HTML(safeText), from) //nolint:gosec // safeText is escaped with html.EscapeString
 		r.notify.NotifyIncomingMessage(alias, msg.GetText(), from)
+		return nil
+	}
+}
+
+func (r *Router) handleReaction(msg *protocol.GhostMessage) core.Effect {
+	msgID, code := msg.GetText(), string(msg.GetBlob())
+	if !domain.IsUUID(msgID) || !domain.IsReactionCode(code) {
+		return nil
+	}
+	from := msg.SenderID()
+	return func() core.Msg {
+		r.notify.NotifyReaction(msgID, string(from), code)
+		return nil
+	}
+}
+
+func (r *Router) handleReactionDelete(msg *protocol.GhostMessage) core.Effect {
+	msgID := msg.GetText()
+	if !domain.IsUUID(msgID) {
+		return nil
+	}
+	from := msg.SenderID()
+	return func() core.Msg {
+		r.notify.NotifyReactionDelete(msgID, string(from))
 		return nil
 	}
 }

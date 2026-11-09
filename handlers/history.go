@@ -84,9 +84,13 @@ func historyMessage(item messages.Message, alias string) []byte {
 	if err := proto.Unmarshal(item.Data, msg); err != nil {
 		return nil
 	}
+	if msg.GetType() == protocol.GhostMessage_REACTION {
+		return nil
+	}
 	if alias == "" {
 		alias = string(item.Peer)
 	}
+	reactions := htmlpart.ReactionsHTML(item.Reactions)
 
 	ts := time.Unix(0, item.Timestamp)
 	switch item.Direction {
@@ -94,20 +98,20 @@ func historyMessage(item messages.Message, alias string) []byte {
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
 			text := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
-			return htmlpart.MessageFrom(msg.GetId(), template.HTML(text), item.Peer, alias, ts) //nolint:gosec // text is escaped
+			return htmlpart.MessageFrom(msg.GetId(), template.HTML(text), item.Peer, alias, ts, reactions) //nolint:gosec // text is escaped
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
-			return htmlpart.MessageFrom(msg.GetId(), text, item.Peer, alias, ts)
+			return htmlpart.MessageFrom(msg.GetId(), text, item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
-			return htmlpart.MessageImageFrom(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts)
+			return htmlpart.MessageImageFrom(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_FORWARD:
 			inner, err := messages.ForwardInner(msg.GetBlob())
 			if err != nil {
 				return nil
 			}
 			note := messages.NormalizeForwardNote(msg.GetText())
-			return htmlpart.MessageForwardFrom(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts)
+			return htmlpart.MessageForwardFrom(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, reactions)
 		}
 	case messages.Outgoing:
 		acked := item.Status == messages.Delivered
@@ -115,20 +119,20 @@ func historyMessage(item messages.Message, alias string) []byte {
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
 			text := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
-			return htmlpart.MessageTo(msg.GetId(), template.HTML(text), item.Peer, alias, ts, acked, failed) //nolint:gosec // text is escaped
+			return htmlpart.MessageTo(msg.GetId(), template.HTML(text), item.Peer, alias, ts, acked, failed, reactions) //nolint:gosec // text is escaped
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
-			return htmlpart.MessageTo(msg.GetId(), text, item.Peer, alias, ts, acked, failed)
+			return htmlpart.MessageTo(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
-			return htmlpart.MessageImageTo(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, acked, failed)
+			return htmlpart.MessageImageTo(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, acked, failed, reactions)
 		case protocol.GhostMessage_FORWARD:
 			inner, err := messages.ForwardInner(msg.GetBlob())
 			if err != nil {
 				return nil
 			}
 			note := messages.NormalizeForwardNote(msg.GetText())
-			return htmlpart.MessageForwardTo(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, acked, failed)
+			return htmlpart.MessageForwardTo(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, acked, failed, reactions)
 		}
 	}
 	return nil

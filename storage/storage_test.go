@@ -59,6 +59,79 @@ func TestInitStoreAndRoomsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestReactionsRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	msgID := "123e4567-e89b-12d3-a456-426614174001"
+
+	if _, err := store.SaveMessage("peer-1", []byte(msgID), []byte("body"), msg.Received, msg.Incoming); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := store.SaveReaction(msgID, "peer-1", "heart"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := store.SaveReaction(msgID, "me", "joy"); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	got, err := store.LoadMessages("peer-1", nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("❌ loaded %d messages, want 1", len(got))
+	}
+	if got[0].Reactions["peer-1"] != "heart" || got[0].Reactions["me"] != "joy" {
+		t.Fatalf("❌ reactions = %v, want peer-1=heart me=joy", got[0].Reactions)
+	}
+}
+
+func TestReactionLoadAndDelete(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	msgID := "123e4567-e89b-12d3-a456-426614174001"
+
+	if err := store.SaveReaction(msgID, "me", "heart"); err != nil {
+		t.Fatal("❌", err)
+	}
+	code, ok, err := store.Reaction(msgID, "me")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !ok || code != "heart" {
+		t.Fatalf("❌ Reaction = (%q, %v), want (heart, true)", code, ok)
+	}
+
+	if err := store.DeleteReaction(msgID, "me"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if code, ok, err := store.Reaction(msgID, "me"); err != nil {
+		t.Fatal("❌", err)
+	} else if ok || code != "" {
+		t.Fatalf("❌ Reaction after DeleteReaction = (%q, %v), want (\"\", false)", code, ok)
+	}
+}
+
+func TestQuickReactionCodesRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	want := []string{"thumbsup", "heart", "joy", "poop", "hundred", "handshake", "thumbsdown", "heart_on_fire"}
+
+	if err := store.SaveQuickReactionCodes(want); err != nil {
+		t.Fatal("❌", err)
+	}
+	got, ok, err := store.LoadQuickReactionCodes()
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !ok || !slices.Equal(got, want) {
+		t.Fatalf("❌ LoadQuickReactionCodes = (%v, %v), want (%v, true)", got, ok, want)
+	}
+}
+
 func TestPeersRoundTrip(t *testing.T) {
 	t.Parallel()
 

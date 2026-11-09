@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"net/http"
 
+	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/templates"
 	"github.com/1buran/ghost-messenger/types"
@@ -14,18 +15,32 @@ type PendingMeetSource interface {
 	NextIncoming() (id types.GhostID, alias string, ok bool)
 }
 
-// Root renders the client. The alias is read on every request: it changes at
-// runtime, and a value captured when the node started would keep the old name
-// in the name field and on the settings screen. A pending meet request is
-// rendered with the page too, so a request stored before a restart is shown
-// again instead of waiting for the next MEET.
-func Root(myPeerID types.GhostID, alias AliasSource, meet PendingMeetSource) func(http.ResponseWriter, *http.Request) {
+// QuickReactionSource provides the current quick reaction row.
+type QuickReactionSource interface {
+	QuickReactions() []domain.Reaction
+}
+
+// Root renders the client. The alias and quick reactions are read on every
+// request: they change at runtime, and a value captured when the node started
+// would keep the old name in the name field and on the settings screen. A
+// pending meet request is rendered with the page too, so a request stored
+// before a restart is shown again instead of waiting for the next MEET.
+func Root(myPeerID types.GhostID, alias AliasSource, meet PendingMeetSource, quick QuickReactionSource) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := struct {
-			PeerID  types.GhostID
-			Meet    string
-			Pending template.HTML
-		}{PeerID: myPeerID, Meet: alias.Alias(myPeerID)}
+			PeerID         types.GhostID
+			Meet           string
+			Pending        template.HTML
+			QuickReactions []domain.Reaction
+			QuickPalette   []domain.ReactionGroup
+			ReactionGroups []domain.ReactionGroup
+		}{
+			PeerID:         myPeerID,
+			Meet:           alias.Alias(myPeerID),
+			QuickReactions: quick.QuickReactions(),
+			QuickPalette:   domain.QuickPaletteGroups(),
+			ReactionGroups: domain.ReactionGroups,
+		}
 
 		if id, alias, ok := meet.NextIncoming(); ok {
 			// htmlpart.MeetRequest escapes the alias with html/template.

@@ -41,6 +41,12 @@ const (
 	GhostMessage_MEET_UPDATE  GhostMessage_Type = 12
 	// MEET_ACK confirms delivery of MEET_REQUEST; it does not accept it.
 	GhostMessage_MEET_ACK GhostMessage_Type = 13
+	// REACTION carries the target message ID in text and the reaction code in
+	// blob. The client maps the code to its Unicode glyph.
+	GhostMessage_REACTION GhostMessage_Type = 14
+	// REACTION_DELETE carries the target message ID in text and removes the
+	// sender's reaction from it.
+	GhostMessage_REACTION_DELETE GhostMessage_Type = 15
 )
 
 // Enum value maps for GhostMessage_Type.
@@ -60,22 +66,26 @@ var (
 		11: "MEET_DECLINE",
 		12: "MEET_UPDATE",
 		13: "MEET_ACK",
+		14: "REACTION",
+		15: "REACTION_DELETE",
 	}
 	GhostMessage_Type_value = map[string]int32{
-		"TEXT":         0,
-		"MEET":         1,
-		"IMAGE":        2,
-		"HTML":         3,
-		"ACK":          4,
-		"SUBSCRIBE":    5,
-		"UNSUBSCRIBE":  6,
-		"SPEC":         7,
-		"FORWARD":      8,
-		"MEET_REQUEST": 9,
-		"MEET_ACCEPT":  10,
-		"MEET_DECLINE": 11,
-		"MEET_UPDATE":  12,
-		"MEET_ACK":     13,
+		"TEXT":            0,
+		"MEET":            1,
+		"IMAGE":           2,
+		"HTML":            3,
+		"ACK":             4,
+		"SUBSCRIBE":       5,
+		"UNSUBSCRIBE":     6,
+		"SPEC":            7,
+		"FORWARD":         8,
+		"MEET_REQUEST":    9,
+		"MEET_ACCEPT":     10,
+		"MEET_DECLINE":    11,
+		"MEET_UPDATE":     12,
+		"MEET_ACK":        13,
+		"REACTION":        14,
+		"REACTION_DELETE": 15,
 	}
 )
 
@@ -111,9 +121,9 @@ type GhostMessage struct {
 	Type          GhostMessage_Type      `protobuf:"varint,1,opt,name=type,proto3,enum=protocol.GhostMessage_Type" json:"type,omitempty"`
 	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`                             // UUID (MessageID)
 	SenderId      string                 `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"` // PeerID
-	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`                         // Text, alias, reactionID or other text payload
+	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`                         // Text, alias, target message ID or other text payload
 	Timestamp     int64                  `protobuf:"varint,5,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
-	Blob          []byte                 `protobuf:"bytes,6,opt,name=blob,proto3" json:"blob,omitempty"`
+	Blob          []byte                 `protobuf:"bytes,6,opt,name=blob,proto3" json:"blob,omitempty"` // Binary payload; reaction code for REACTION
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -246,14 +256,14 @@ var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\bprotocol\"\xf8\x02\n" +
+	"\rmessage.proto\x12\bprotocol\"\x9b\x03\n" +
 	"\fGhostMessage\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x12\n" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12\x1c\n" +
 	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\x12\x12\n" +
-	"\x04blob\x18\x06 \x01(\fR\x04blob\"\xc3\x01\n" +
+	"\x04blob\x18\x06 \x01(\fR\x04blob\"\xe6\x01\n" +
 	"\x04Type\x12\b\n" +
 	"\x04TEXT\x10\x00\x12\b\n" +
 	"\x04MEET\x10\x01\x12\t\n" +
@@ -269,7 +279,9 @@ const file_message_proto_rawDesc = "" +
 	"\x12\x10\n" +
 	"\fMEET_DECLINE\x10\v\x12\x0f\n" +
 	"\vMEET_UPDATE\x10\f\x12\f\n" +
-	"\bMEET_ACK\x10\r\"8\n" +
+	"\bMEET_ACK\x10\r\x12\f\n" +
+	"\bREACTION\x10\x0e\x12\x13\n" +
+	"\x0fREACTION_DELETE\x10\x0f\"8\n" +
 	"\bEnvelope\x12\x18\n" +
 	"\apayload\x18\x01 \x01(\fR\apayload\x12\x12\n" +
 	"\x04sign\x18\x02 \x01(\fR\x04signB,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"

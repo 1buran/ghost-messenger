@@ -118,6 +118,84 @@ func TestSendImageDispatchesOutgoingImage(t *testing.T) {
 	}
 }
 
+func TestReactDispatchesReaction(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+	form := url.Values{
+		"messageID": {"123e4567-e89b-12d3-a456-426614174001"},
+		"targetID":  {"peer-1"},
+		"code":      {"heart"},
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/react", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	React(d)(rr, req)
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
+	}
+
+	msg, ok := waitCapture(t, capture.got).(messages.OutgoingReaction)
+	if !ok {
+		t.Fatalf("❌ dispatched message = %T, want messages.OutgoingReaction", msg)
+	}
+	if msg.To != "peer-1" || msg.MsgID != form.Get("messageID") || msg.Code != "heart" {
+		t.Fatalf("❌ OutgoingReaction = %+v, want (peer-1, %q, heart)", msg, form.Get("messageID"))
+	}
+}
+
+func TestReactToggleDispatchesToggle(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+	form := url.Values{
+		"messageID": {"123e4567-e89b-12d3-a456-426614174001"},
+		"targetID":  {"peer-1"},
+		"code":      {"heart"},
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/react/toggle", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	ReactToggle(d)(rr, req)
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
+	}
+
+	msg, ok := waitCapture(t, capture.got).(messages.OutgoingReaction)
+	if !ok {
+		t.Fatalf("❌ dispatched message = %T, want messages.OutgoingReaction", msg)
+	}
+	if !msg.Toggle || msg.To != "peer-1" || msg.MsgID != form.Get("messageID") || msg.Code != "heart" {
+		t.Fatalf("❌ OutgoingReaction = %+v, want (peer-1, %q, heart, toggle)", msg, form.Get("messageID"))
+	}
+}
+
+func TestReactRejectsInvalidCode(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+	form := url.Values{
+		"messageID": {"123e4567-e89b-12d3-a456-426614174001"},
+		"targetID":  {"peer-1"},
+		"code":      {"❤️"},
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/react", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	React(d)(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	select {
+	case msg := <-capture.got:
+		t.Fatalf("❌ dispatched message = %T, want none", msg)
+	default:
+	}
+}
+
 func TestSendImageRejectsRequestWithoutFile(t *testing.T) {
 	t.Parallel()
 
@@ -239,15 +317,29 @@ func TestRootRendersLayout(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
-	Root("me", fakeAliasSource{"me": "Alice"}, fakePendingMeets{})(rr, req)
+	Root("me", fakeAliasSource{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions())(rr, req)
 
 	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("❌ Content-Type = %q, want text/html", ct)
 	}
-	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets"} {
+	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets", `id="msg-menu"`, `id="emoji-picker"`, `id="quick-picker"`, `id="settings-quick"`, `hx-post="/react"`, `hx-post="/settings/quick"`, `openQuickPicker(0)`, `name="code"`, "👍", "❤️"} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ Root body does not contain %q: %s", want, rr.Body.String())
 		}
+	}
+	if strings.Contains(rr.Body.String(), `aria-label="Close menu"`) {
+		t.Fatal("❌ the message menu must close by tapping its row again, not by a close button")
+	}
+
+	wantButtons := 2 * len(domain.QuickReactions)
+	for _, group := range domain.ReactionGroups {
+		wantButtons += len(group.Items)
+	}
+	for _, group := range domain.QuickPaletteGroups() {
+		wantButtons += len(group.Items)
+	}
+	if got := strings.Count(rr.Body.String(), `name="code"`); got != wantButtons {
+		t.Fatalf("❌ rendered %d reaction buttons, want %d", got, wantButtons)
 	}
 }
 
@@ -263,7 +355,7 @@ func TestRootReplaysAPendingMeetRequest(t *testing.T) {
 		alias: "Alice",
 		ok:    true,
 	}
-	Root("me", fakeAliasSource{"me": "Me"}, meets)(rr, req)
+	Root("me", fakeAliasSource{"me": "Me"}, meets, newFakeQuickReactions())(rr, req)
 
 	for _, want := range []string{
 		"ghost-AbCdEf12345",

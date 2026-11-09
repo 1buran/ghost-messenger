@@ -23,15 +23,21 @@ message GhostMessage {
     MEET_UPDATE = 12;
     // MEET_ACK confirms delivery of MEET_REQUEST; it does not accept it.
     MEET_ACK = 13;
+    // REACTION carries the target message ID in text and the reaction code in
+    // blob. The client maps the code to its Unicode glyph.
+    REACTION = 14;
+    // REACTION_DELETE carries the target message ID in text and removes the
+    // sender's reaction from it.
+    REACTION_DELETE = 15;
   }
 
   Type type = 1;
 
   string id = 2;          // UUID (MessageID)
   string sender_id = 3;   // PeerID
-  string text = 4;        // Text, alias, reactionID or other text payload
+  string text = 4;        // Text, alias, target message ID or other text payload
   int64 timestamp = 5;
-  bytes blob = 6;
+  bytes blob = 6;         // Binary payload; reaction code for REACTION
 }
 
 message Envelope {

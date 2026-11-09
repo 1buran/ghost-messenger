@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/1buran/ghost-messenger/types"
 )
 
 var testTime = time.Date(2026, time.October, 20, 12, 34, 0, 0, time.Local)
@@ -44,7 +46,7 @@ func TestLoadParts(t *testing.T) {
 		"meet-request.html",
 		"msg-to.html", "msg-from.html",
 		"msg-sys.html", "msg-chat.html", "img-from.html", "img-to.html", "img-body.html",
-		"msg-forward-from.html", "msg-forward-to.html", "msg-log.html",
+		"msg-forward-from.html", "msg-forward-to.html", "msg-log.html", "reactions.html",
 	} {
 		if parts.Lookup(name) == nil {
 			t.Fatalf("❌ template %q was not loaded", name)
@@ -89,9 +91,9 @@ func TestMessageTemplates(t *testing.T) {
 		html []byte
 		want string
 	}{
-		{name: "message to", html: MessageTo("id-1", "hello", "ghost-1", "Alice", testTime, false, false), want: "hello"},
-		{name: "message to failed", html: MessageTo("id-1", "hello", "ghost-1", "Alice", testTime, false, true), want: "failed"},
-		{name: "message from", html: MessageFrom("id-1", "hello", "ghost-1", "Alice", testTime), want: "hello"},
+		{name: "message to", html: MessageTo("id-1", "hello", "ghost-1", "Alice", testTime, false, false, ""), want: "hello"},
+		{name: "message to failed", html: MessageTo("id-1", "hello", "ghost-1", "Alice", testTime, false, true, ""), want: "failed"},
+		{name: "message from", html: MessageFrom("id-1", "hello", "ghost-1", "Alice", testTime, ""), want: "hello"},
 		{name: "message alert", html: MessageAlert("alert"), want: "alert"},
 		{name: "message info", html: MessageInfo("info"), want: "info"},
 		{name: "message meet", html: MessageMeet("meet"), want: "meet"},
@@ -109,6 +111,67 @@ func TestMessageTemplates(t *testing.T) {
 				t.Fatalf("❌ %s = %s, want it to contain %q", tt.name, tt.html, tt.want)
 			}
 		})
+	}
+}
+
+func TestReactionsHTML(t *testing.T) {
+	t.Parallel()
+
+	got := ReactionsHTML(map[types.GhostID]string{"peer-1": "heart", "me": "heart"})
+	for _, want := range []string{
+		`class="reactions"`,
+		`data-reactions="`,
+		`data-code="heart"`,
+		`hx-post="/react/toggle"`,
+		`hx-trigger="click[!this.closest(`,
+		`hx-vals="js:{...reactionVals(this,`,
+		`hx-swap="none"`,
+		`❤️<span class="reaction-count">2</span>`,
+		`aria-label="Reaction red heart"`,
+	} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("❌ ReactionsHTML() = %s, want it to contain %q", got, want)
+		}
+	}
+}
+
+func TestReactionsHTMLEmpty(t *testing.T) {
+	t.Parallel()
+
+	if got := ReactionsHTML(nil); got != "" {
+		t.Fatalf("❌ ReactionsHTML(nil) = %q, want empty", got)
+	}
+}
+
+func TestReactionsHTMLFallback(t *testing.T) {
+	t.Parallel()
+
+	got := ReactionsHTML(map[types.GhostID]string{"peer-1": "retired"})
+	for _, want := range []string{`data-code="retired"`, ":retired:"} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("❌ ReactionsHTML() = %s, want it to contain %q", got, want)
+		}
+	}
+}
+
+func TestMessageFromIncludesReactions(t *testing.T) {
+	t.Parallel()
+
+	reactions := ReactionsHTML(map[types.GhostID]string{"peer-1": "joy"})
+	got := MessageFrom("id-1", "hello", "ghost-1", "Alice", testTime, reactions)
+	for _, want := range []string{
+		"😂",
+		`data-msg-id="id-1"`,
+		`data-peer="ghost-1"`,
+	} {
+		if !strings.Contains(string(got), want) {
+			t.Fatalf("❌ MessageFrom() = %s, want %q", got, want)
+		}
+	}
+	for _, unwanted := range []string{`name="messageID"`, `name="targetID"`} {
+		if strings.Contains(string(got), unwanted) {
+			t.Fatalf("❌ MessageFrom() = %s, want no %q", got, unwanted)
+		}
 	}
 }
 
@@ -140,12 +203,12 @@ func TestTechnicalMessagesHaveTimestamp(t *testing.T) {
 func TestMessageImageTemplates(t *testing.T) {
 	t.Parallel()
 
-	from := MessageImageFrom("id-1", "AQID", "pic", "ghost-1", "Alice", testTime)
+	from := MessageImageFrom("id-1", "AQID", "pic", "ghost-1", "Alice", testTime, "")
 	if !bytes.Contains(from, []byte("AQID")) || !bytes.Contains(from, []byte("Alice")) {
 		t.Fatalf("❌ MessageImageFrom = %s, want it to contain the image data and alias", from)
 	}
 
-	to := MessageImageTo("id-1", "AQID", "pic", "ghost-1", "Alice", testTime, false, false)
+	to := MessageImageTo("id-1", "AQID", "pic", "ghost-1", "Alice", testTime, false, false, "")
 	if !bytes.Contains(to, []byte("id-1")) || !bytes.Contains(to, []byte("pic")) {
 		t.Fatalf("❌ MessageImageTo = %s, want it to contain the id and caption", to)
 	}
@@ -157,7 +220,7 @@ func TestForwardTemplates(t *testing.T) {
 	note := "Forwarded from Alice · 15:25"
 	body := template.HTML("<div class=\"post\">digest</div>")
 
-	from := MessageForwardFrom("id-1", note, body, "ghost-1", "Alice", testTime)
+	from := MessageForwardFrom("id-1", note, body, "ghost-1", "Alice", testTime, "")
 	if !bytes.Contains(from, []byte(note)) || !bytes.Contains(from, []byte("digest")) {
 		t.Fatalf("❌ MessageForwardFrom = %s, want the note and the inner body", from)
 	}
@@ -165,7 +228,7 @@ func TestForwardTemplates(t *testing.T) {
 		t.Fatalf("❌ MessageForwardFrom = %s, want the message id", from)
 	}
 
-	to := MessageForwardTo("id-2", note, body, "ghost-1", "Alice", testTime, true, false)
+	to := MessageForwardTo("id-2", note, body, "ghost-1", "Alice", testTime, true, false, "")
 	if !bytes.Contains(to, []byte(note)) || !bytes.Contains(to, []byte("digest")) {
 		t.Fatalf("❌ MessageForwardTo = %s, want the note and the inner body", to)
 	}

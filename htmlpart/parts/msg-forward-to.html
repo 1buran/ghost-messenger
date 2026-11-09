@@ -1,7 +1,8 @@
-<div id="msg-{{.ID}}" data-msg-id="{{.ID}}" class="msg-chat is-out is-forward flex-wrap{{if .Acked}} ack{{end}}{{if .Failed}} failed{{end}}">
+<div id="msg-{{.ID}}" data-msg-id="{{.ID}}" data-peer="{{.Peer}}" class="msg-chat is-out is-forward flex-wrap{{if .Acked}} ack{{end}}{{if .Failed}} failed{{end}}">
   <span class="ts">{{.Time}}</span>
   <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
   <div class="ack-status"><i data-lucide="check"></i></div>
   <div class="forward-note basis-full">{{.Note}}</div>
   <div class="forward-body basis-full">{{.Body}}</div>
+  {{.Reactions}}
 </div>

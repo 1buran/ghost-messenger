@@ -45,7 +45,9 @@ func (m *SaveModel) Update(msg core.Msg) core.Effect {
 	}
 }
 
-// needsSave reports whether a message type is persisted.
+// needsSave reports whether a message type is persisted. Reactions are state
+// attached to a message and are persisted by ReactionModel, not as history
+// messages.
 func needsSave(t protocol.GhostMessage_Type) bool {
 	switch t {
 	case protocol.GhostMessage_TEXT, protocol.GhostMessage_HTML, protocol.GhostMessage_IMAGE,

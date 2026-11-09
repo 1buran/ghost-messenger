@@ -34,6 +34,10 @@ import {
   Users,
   ScanSearch,
   Hourglass,
+  FaceSlightlySmilingPlus,
+  PencilLine,
+  Trash,
+  MessageSquareQuote,
 } from "lucide";
 
 const icons = {
@@ -66,6 +70,10 @@ const icons = {
   Users,
   ScanSearch,
   Hourglass,
+  FaceSlightlySmilingPlus,
+  PencilLine,
+  Trash,
+  MessageSquareQuote,
 };
 
 window.htmx = htmx;
@@ -109,6 +117,15 @@ function chatElement() {
 // itself, so the ID waits here until its element is swapped in.
 const failedMessages = new Set();
 
+// The message menu is shown after the next paint; this token drops a queued
+// show when the menu is hidden or retargeted before the frame fires.
+let messageMenuShow = 0;
+
+// Native popovers light-dismiss on pointerdown, before the click handler can
+// inspect them. Remember the message row that dismissed the menu so a second
+// tap on the same row closes it instead of reopening it.
+let messageMenuPressedRow = null;
+
 /** Marks an outgoing message as failed, or remembers it until it is rendered. */
 function markMessageFailed(id) {
   if (!id) return;
@@ -128,6 +145,124 @@ function applyPendingFailures() {
     el.classList.add("failed");
     failedMessages.delete(id);
   }
+}
+
+/** Returns the reaction box of a message, creating it for a live frame. */
+function reactionBox(row) {
+  let box = row.querySelector(":scope > .reactions");
+  if (!box) {
+    box = document.createElement("span");
+    box.className = "reactions";
+    row.append(box);
+  }
+  return box;
+}
+
+/**
+ * Builds reaction request values from the clicked chip's row. Exposed on
+ * `window` because htmx evaluates the `hx-vals` expression in global scope.
+ */
+window.reactionVals = (chip, code) => {
+  const row = chip.closest(".msg-chat");
+  if (!row) return {};
+  return { messageID: row.dataset.msgId, targetID: row.dataset.peer, code };
+};
+
+/** Reads the per-participant reactions stored on the box. */
+function parseReactions(box) {
+  try {
+    const records = JSON.parse(box.dataset.reactions || "[]");
+    return new Map(
+      records
+        .map((record) => [
+          String(record.from || ""),
+          { code: String(record.code || ""), emoji: String(record.emoji || "") },
+        ])
+        .filter(([from, reaction]) => from && reaction.code && reaction.emoji),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+/** Rebuilds the floating reactions and their per-participant data attribute. */
+function renderReactions(box, byFrom) {
+  if (byFrom.size === 0) {
+    box.remove();
+    return;
+  }
+
+  const counts = new Map();
+  for (const r of byFrom.values()) {
+    const entry = counts.get(r.code) || { emoji: r.emoji, count: 0 };
+    entry.count += 1;
+    counts.set(r.code, entry);
+  }
+
+  const reactions = [...counts.entries()].sort(
+    ([codeA, entryA], [codeB, entryB]) =>
+      entryB.count - entryA.count || (codeA < codeB ? -1 : codeA > codeB ? 1 : 0),
+  );
+  box.replaceChildren(
+    ...reactions.map(([code, entry]) => {
+      const r = document.createElement("button");
+      r.type = "button";
+      r.className = "reaction";
+      r.dataset.code = code;
+      r.textContent = entry.emoji;
+      if (entry.count > 1) {
+        const count = document.createElement("span");
+        count.className = "reaction-count";
+        count.textContent = entry.count;
+        r.append(count);
+      }
+      r.setAttribute("aria-label", entry.count > 1 ? `Reaction ${entry.emoji} ${entry.count}` : `Reaction ${entry.emoji}`);
+      r.setAttribute("hx-post", "/react/toggle");
+      r.setAttribute("hx-trigger", "click[!this.closest('.is-out')]");
+      r.setAttribute("hx-vals", `js:{...reactionVals(this, ${JSON.stringify(code)})}`);
+      r.setAttribute("hx-swap", "none");
+      r.setAttribute("hx-disabled-elt", "this");
+      return r;
+    }),
+  );
+
+  box.dataset.reactions = JSON.stringify(
+    [...byFrom.entries()].map(([from, r]) => ({ from, code: r.code, emoji: r.emoji })),
+  );
+  htmx.process(box);
+}
+
+/**
+ * Applies one live reaction. The sender key keeps a participant to a single
+ * reaction per message: a new reaction from the same sender replaces the old
+ * one. The payload is msgID|from|code|emoji.
+ */
+function applyReaction(data) {
+  const [msgID, from, code, emoji] = String(data || "").split("|");
+  if (!msgID || !from || !code || !emoji) return;
+
+  const row = document.getElementById("msg-" + msgID);
+  if (!row) return;
+
+  const box = reactionBox(row);
+  const byFrom = parseReactions(box);
+  byFrom.set(from, { code, emoji });
+  renderReactions(box, byFrom);
+}
+
+/** Applies one live reaction removal. The payload is msgID|from. */
+function applyReactionDelete(data) {
+  const [msgID, from] = String(data || "").split("|");
+  if (!msgID || !from) return;
+
+  const row = document.getElementById("msg-" + msgID);
+  if (!row) return;
+
+  const box = row.querySelector(":scope > .reactions");
+  if (!box) return;
+  const byFrom = parseReactions(box);
+  byFrom.delete(from);
+  renderReactions(box, byFrom);
 }
 
 // How a chat image is sized against the width of the chat: one that fits is
@@ -203,6 +338,15 @@ document.addEventListener("alpine:init", () => {
     forwardPeers: [],
     forwardTargets: [],
     forwarding: false,
+
+    // The action menu of one message. `id` is the message, `peer` is the
+    // recipient of a reaction and `own` hides reactions on our own messages;
+    // the popover is anchored to the clicked row in CSS, so there are no
+    // coordinates to track here.
+    messageMenu: { id: "", peer: "", own: false },
+
+    // The quick reaction slot the settings palette is replacing.
+    quickSlot: 0,
 
     // Identity sharing: /share returns the invite link and /share/qr its PNG.
     // The title names what is being shared; an empty id is this node.
@@ -409,7 +553,8 @@ document.addEventListener("alpine:init", () => {
       if (!el) return;
 
       // The old page and the old live frames are about to disappear, so a
-      // selection that pointed at them cannot be sent anywhere.
+      // selection or an action menu that pointed at them cannot be used.
+      this.closeMessageMenu();
       this.selecting = false;
       this.clearSelected();
 
@@ -599,8 +744,8 @@ document.addEventListener("alpine:init", () => {
     /**
      * A direct chat accepts only message frames of its peer. Service frames
      * (meet, alert, info) stay global; ACK and Spec target the hidden input and
-     * are filtered elsewhere. The peer comes from the existing data-peer on the
-     * message name, which also drives click-to-direct.
+     * are filtered elsewhere. The peer comes from the data-peer attribute on
+     * the message row.
      */
     framePeer(data) {
       // The peer attribute is near the top; image frames carry a large base64
@@ -633,6 +778,7 @@ document.addEventListener("alpine:init", () => {
       const peer = this.peerData(id, name);
       if (!peer) return;
 
+      this.closeMessageMenu();
       this.direct = false;
       this.peer = peer;
       this.quickReplyOpen = false;
@@ -646,6 +792,7 @@ document.addEventListener("alpine:init", () => {
 
     /** Leaves Quick Reply and returns IRC Mode to its read-only state. */
     clearTarget() {
+      this.closeMessageMenu();
       this.direct = false;
       this.peer = {
         id: "",
@@ -696,6 +843,7 @@ document.addEventListener("alpine:init", () => {
 
     /** Enters or leaves the message selection mode used by forwarding. */
     toggleSelecting() {
+      this.closeMessageMenu();
       this.selecting = !this.selecting;
       if (!this.selecting) this.clearSelected();
     },
@@ -714,8 +862,16 @@ document.addEventListener("alpine:init", () => {
     /** Routes a chat click either to forwarding selection or to the usual actions. */
     handleChatClick(event) {
       if (!this.selecting) {
-        this.pickMessagePeer(event);
-        this.openImage(event);
+        const row = event.target.closest(".msg-chat[data-msg-id]");
+        const pressedRow = messageMenuPressedRow;
+        messageMenuPressedRow = null;
+
+        this.closeMessageMenu();
+        if (this.pickMessagePeer(event)) return;
+        if (this.openImage(event)) return;
+        if (event.target.closest("a, button")) return;
+        if (row && pressedRow === row && row.dataset.msgId === this.messageMenu.id) return;
+        this.openMessageMenu(event);
         return;
       }
 
@@ -732,6 +888,82 @@ document.addEventListener("alpine:init", () => {
       if (this.selectionFull) return;
       this.selected.push(id);
       el.classList.add("selected");
+    },
+
+    /**
+     * Shows the action menu next to one message. The menu is a native popover
+     * anchored to the row: the browser positions and light-dismisses it, and a
+     * second tap on the same row hides it instead of reopening it.
+     */
+    openMessageMenu(event) {
+      const row = event.target.closest(".msg-chat[data-msg-id]");
+      if (!row?.dataset.msgId) return false;
+
+      const peer = row.dataset.peer || "";
+      if (!peer) return false;
+
+      const menu = this.$refs.msgMenu;
+      if (!menu) return false;
+
+      // One anchored row at a time: the CSS anchor name is shared by all rows.
+      document.querySelector(".msg-chat.msg-anchor")?.classList.remove("msg-anchor");
+      row.classList.add("msg-anchor");
+
+      this.messageMenu = { id: row.dataset.msgId, peer, own: row.classList.contains("is-out") };
+      if (menu.matches(":popover-open")) menu.hidePopover();
+
+      // Chromium reuses the previous fallback side when a popover is retargeted
+      // in the same frame, so wait until the hidden state has been painted.
+      const show = ++messageMenuShow;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (show === messageMenuShow) menu.showPopover();
+        }),
+      );
+      return true;
+    },
+
+    /** Hides the quick-reaction menu. */
+    closeMessageMenu() {
+      messageMenuShow += 1;
+
+      const menu = this.$refs.msgMenu;
+      if (menu?.matches(":popover-open")) menu.hidePopover();
+    },
+
+    /**
+     * Opens the full reaction palette for the message selected in the menu.
+     * The native dialog gives the palette its own scroll and keeps Back/Android
+     * Back closing the picker instead of leaving the chat.
+     */
+    openEmojiPicker() {
+      if (this.messageMenu.own || !this.messageMenu.id || !this.messageMenu.peer) return;
+      this.closeMessageMenu();
+
+      const picker = this.$refs.emojiPicker;
+      if (!picker || picker.open) return;
+      picker.showModal();
+      history.pushState({ ghostEmojiPicker: true }, "");
+    },
+
+    /** Closes the full reaction palette. */
+    closeEmojiPicker() {
+      this.$refs.emojiPicker?.close();
+    },
+
+    /** Opens the palette to replace one slot of the quick row. */
+    openQuickPicker(slot) {
+      this.quickSlot = slot;
+
+      const picker = this.$refs.quickPicker;
+      if (!picker || picker.open) return;
+      picker.showModal();
+      history.pushState({ ghostQuickPicker: true }, "");
+    },
+
+    /** Closes the quick reaction palette. */
+    closeQuickPicker() {
+      this.$refs.quickPicker?.close();
     },
 
     /** Opens the multi-recipient picker for the selected messages. */
@@ -795,13 +1027,14 @@ document.addEventListener("alpine:init", () => {
       const el = event.target.closest(".name");
       // A name inside the rendered body belongs to bot HTML, not to the
       // message header that switches the conversation.
-      if (!el || el.closest(".txt, .forward-body")) return;
+      if (!el || el.closest(".txt, .forward-body")) return false;
 
       if (this.direct) {
         this.selectPeer(el.dataset.peer, el.dataset.name);
-        return;
+        return true;
       }
       this.selectTarget(el.dataset.peer, el.dataset.name);
+      return true;
     },
 
     /**
@@ -814,12 +1047,13 @@ document.addEventListener("alpine:init", () => {
      */
     openImage(event) {
       const img = event.target.closest(".msg-image");
-      if (!img) return;
+      if (!img) return false;
 
       this.$refs.imageFull.src = img.src;
       this.$refs.imageFull.alt = img.alt;
       this.$refs.imageViewer.showModal();
       history.pushState({ ghostViewer: true }, "");
+      return true;
     },
 
     closeImage() {
@@ -1171,11 +1405,29 @@ document.addEventListener("alpine:init", () => {
         if (history.state?.ghostTags) history.back();
       });
 
+      // The reaction palette is a native dialog too: Back closes it, and the
+      // extra history entry is popped only when the close did not come from Back.
+      const emojiPicker = this.$refs.emojiPicker;
+      emojiPicker.addEventListener("close", () => {
+        if (history.state?.ghostEmojiPicker) history.back();
+      });
+
+      // The settings quick reaction palette follows the same contract.
+      const quickPicker = this.$refs.quickPicker;
+      quickPicker.addEventListener("close", () => {
+        if (history.state?.ghostQuickPicker) history.back();
+      });
+
       window.addEventListener("popstate", () => {
         if (viewer.open) viewer.close();
         if (shareDialog.open) shareDialog.close();
         if (tagsDialog.open) tagsDialog.close();
+        if (emojiPicker.open) emojiPicker.close();
+        if (quickPicker.open) quickPicker.close();
       });
+
+      // The action menu is a native popover: the browser closes it on a click
+      // outside it, on Escape and when another popover opens.
 
       // The screen, its direct mode and the open peer are part of the fragment.
       this.$watch("screen", () => route.go(this.section, this.direct ? this.peer.id : ""));
@@ -1331,6 +1583,20 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
   ghost?.reconcileRoute?.();
 });
 
+// Native popovers light-dismiss on pointerdown, so the click handler sees an
+// already closed menu. Remember which message row dismissed it; a second tap
+// on that row then stays closed instead of reopening the menu.
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    const menu = document.getElementById("msg-menu");
+    messageMenuPressedRow = menu?.matches(":popover-open")
+      ? event.target.closest(".msg-chat[data-msg-id]")
+      : null;
+  },
+  true,
+);
+
 // The scroll rule needs the chat position from before the swap: after it the
 // container has already grown. Ack and Spec frames target the hidden input,
 // and only the chat frames matter here. An outgoing frame is pinned by
@@ -1357,6 +1623,16 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
   if (e.detail.type === "Ack") {
     const msgEl = document.getElementById("msg-" + e.detail.data);
     if (msgEl) msgEl.classList.add("ack");
+    return;
+  }
+
+  if (e.detail.type === "React") {
+    applyReaction(e.detail.data);
+    return;
+  }
+
+  if (e.detail.type === "ReactDel") {
+    applyReactionDelete(e.detail.data);
     return;
   }
 

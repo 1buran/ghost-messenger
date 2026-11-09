@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/1buran/ghost-messenger/core"
+	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/types"
 )
@@ -67,6 +68,10 @@ const (
 	SpecMsg SSEMessageType = "Spec"
 	// AcknMsg marks a message acknowledgment.
 	AcknMsg SSEMessageType = "Ack"
+	// ReactMsg attaches one participant's reaction code to a message.
+	ReactMsg SSEMessageType = "React"
+	// ReactDelMsg removes one participant's reaction from a message.
+	ReactDelMsg SSEMessageType = "ReactDel"
 	// FailMsg marks an outgoing message whose send attempt failed.
 	FailMsg SSEMessageType = "Failed"
 
@@ -123,17 +128,17 @@ func (m SSEMessage) Bytes() []byte {
 }
 
 func (b *Bus) NotifyRecv(msgID, from string, text any, peer types.GhostID) {
-	b.dispatcher.Dispatch(SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(msgID, text, peer, from, time.Now())})
+	b.dispatcher.Dispatch(SSEMessage{Type: RecvMsg, Text: htmlpart.MessageFrom(msgID, text, peer, from, time.Now(), "")})
 }
 
 func (b *Bus) NotifyRecvHTML(msgID, from, text string, peer types.GhostID) {
 	b.dispatcher.Dispatch(SSEMessage{
-		Type: RecvMsg, Text: htmlpart.MessageFrom(msgID, template.HTML(Sanitize(text)), peer, from, time.Now())}) //nolint:gosec // text is sanitized with bluemonday
+		Type: RecvMsg, Text: htmlpart.MessageFrom(msgID, template.HTML(Sanitize(text)), peer, from, time.Now(), "")}) //nolint:gosec // text is sanitized with bluemonday
 }
 
 func (b *Bus) NotifyImage(msgID, from, bs64, title string, peer types.GhostID) {
 	b.dispatcher.Dispatch(SSEMessage{
-		Type: RecvMsg, Text: htmlpart.MessageImageFrom(msgID, bs64, title, peer, from, time.Now())})
+		Type: RecvMsg, Text: htmlpart.MessageImageFrom(msgID, bs64, title, peer, from, time.Now(), "")})
 }
 
 // NotifyIncomingMessage announces an incoming message to the Android listener
@@ -149,12 +154,12 @@ func (b *Bus) NotifyIncomingMessage(alias, text string, peer types.GhostID) {
 
 func (b *Bus) NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string) {
 	b.dispatcher.Dispatch(SSEMessage{
-		Type: SendMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias, time.Now(), false, false)})
+		Type: SendMsg, Text: htmlpart.MessageImageTo(msgID, bs64, title, to, alias, time.Now(), false, false, "")})
 }
 
 func (b *Bus) NotifySend(msgID string, text any, to types.GhostID, alias string) {
 	b.dispatcher.Dispatch(SSEMessage{
-		Type: SendMsg, Text: htmlpart.MessageTo(msgID, text, to, alias, time.Now(), false, false)})
+		Type: SendMsg, Text: htmlpart.MessageTo(msgID, text, to, alias, time.Now(), false, false, "")})
 }
 
 func (b *Bus) NotifyMeet(text string) {
@@ -193,6 +198,37 @@ func (b *Bus) NotifyInfo(text string) {
 
 func (b *Bus) NotifyAck(messageID string) {
 	b.dispatcher.Dispatch(SSEMessage{Type: AcknMsg, Text: []byte(messageID)})
+}
+
+// NotifyReaction attaches from's reaction code to the message. The payload is
+// msgID|from|code|emoji: code comes from the fixed palette and emoji is its
+// fully-qualified Unicode glyph, so the client needs no copy of the palette to
+// render a live reaction.
+func (b *Bus) NotifyReaction(messageID, from, code string) {
+	reaction, ok := domain.ReactionByCode(code)
+	if !ok {
+		return
+	}
+
+	data := make([]byte, 0, len(messageID)+len(from)+len(code)+len(reaction.Emoji)+3)
+	data = append(data, messageID...)
+	data = append(data, '|')
+	data = append(data, from...)
+	data = append(data, '|')
+	data = append(data, code...)
+	data = append(data, '|')
+	data = append(data, reaction.Emoji...)
+	b.dispatcher.Dispatch(SSEMessage{Type: ReactMsg, Text: data})
+}
+
+// NotifyReactionDelete removes from's reaction from the message. The payload is
+// msgID|from.
+func (b *Bus) NotifyReactionDelete(messageID, from string) {
+	data := make([]byte, 0, len(messageID)+len(from)+1)
+	data = append(data, messageID...)
+	data = append(data, '|')
+	data = append(data, from...)
+	b.dispatcher.Dispatch(SSEMessage{Type: ReactDelMsg, Text: data})
 }
 
 // NotifyFailed marks the outgoing message whose last send attempt failed, so

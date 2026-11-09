@@ -166,6 +166,12 @@ type fakeNotifier struct {
 	forwardNote  string
 	forwardInner *protocol.GhostMessage
 
+	reactionID         string
+	reactionFrom       string
+	reactionCode       string
+	reactionDeleteID   string
+	reactionDeleteFrom string
+
 	incomingAlias string
 	incomingText  string
 	incomingPeer  types.GhostID
@@ -193,6 +199,12 @@ func (f *fakeNotifier) NotifyImage(msgID, from, bs64, title string, peer types.G
 }
 func (f *fakeNotifier) NotifyForwardFrom(msgID, from, note string, inner *protocol.GhostMessage, peer types.GhostID) {
 	f.forwardID, f.forwardFrom, f.forwardNote, f.forwardInner = msgID, from, note, inner
+}
+func (f *fakeNotifier) NotifyReaction(messageID, from, code string) {
+	f.reactionID, f.reactionFrom, f.reactionCode = messageID, from, code
+}
+func (f *fakeNotifier) NotifyReactionDelete(messageID, from string) {
+	f.reactionDeleteID, f.reactionDeleteFrom = messageID, from
 }
 func (f *fakeNotifier) NotifyIncomingMessage(alias, text string, peer types.GhostID) {
 	f.incomingAlias, f.incomingText, f.incomingPeer = alias, text, peer
@@ -252,6 +264,88 @@ func TestRouterDispatchesTextToTextHandler(t *testing.T) {
 	if notifier.incomingAlias != "Alice" || notifier.incomingText != "<b>hi</b>\nline2" || notifier.incomingPeer != "peer-1" {
 		t.Fatalf("❌ NotifyIncomingMessage(%q, %q, %q), want the raw body (Alice, <b>hi</b>\\nline2, peer-1)",
 			notifier.incomingAlias, notifier.incomingText, notifier.incomingPeer)
+	}
+}
+
+func TestRouterDispatchesReaction(t *testing.T) {
+	t.Parallel()
+
+	router, _, notifier := newTestRouter(t)
+	msgID := "123e4567-e89b-12d3-a456-426614174001"
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_REACTION,
+		Id:       testUUID,
+		Text:     msgID,
+		Blob:     []byte("heart"),
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if notifier.reactionID != msgID || notifier.reactionFrom != "peer-1" || notifier.reactionCode != "heart" {
+		t.Fatalf("❌ NotifyReaction(%q, %q, %q), want (%q, peer-1, heart)",
+			notifier.reactionID, notifier.reactionFrom, notifier.reactionCode, msgID)
+	}
+}
+
+func TestRouterDispatchesReactionRemoval(t *testing.T) {
+	t.Parallel()
+
+	router, _, notifier := newTestRouter(t)
+	msgID := "123e4567-e89b-12d3-a456-426614174001"
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_REACTION_DELETE,
+		Id:       testUUID,
+		Text:     msgID,
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if notifier.reactionDeleteID != msgID || notifier.reactionDeleteFrom != "peer-1" {
+		t.Fatalf("❌ NotifyReactionDelete(%q, %q), want (%q, peer-1)",
+			notifier.reactionDeleteID, notifier.reactionDeleteFrom, msgID)
+	}
+}
+
+func TestRouterIgnoresInvalidReaction(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]*protocol.GhostMessage{
+		"bad message ID": {
+			Type:     protocol.GhostMessage_REACTION,
+			Id:       testUUID,
+			Text:     "not-a-uuid",
+			Blob:     []byte("heart"),
+			SenderId: "peer-1",
+		},
+		"bad code": {
+			Type:     protocol.GhostMessage_REACTION,
+			Id:       testUUID,
+			Text:     testUUID,
+			Blob:     []byte("hello"),
+			SenderId: "peer-1",
+		},
+	}
+
+	for name, msg := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			router, _, notifier := newTestRouter(t)
+			if eff := router.Update(incoming(msg)); eff != nil {
+				t.Fatal("❌ expected no effect for an invalid reaction")
+			}
+			if notifier.reactionID != "" {
+				t.Fatalf("❌ NotifyReaction was called with %q", notifier.reactionID)
+			}
+		})
 	}
 }
 

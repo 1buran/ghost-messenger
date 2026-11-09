@@ -8,14 +8,18 @@ import (
 )
 
 type fakeSender struct {
-	textTo     types.GhostID
-	text       string
-	textErr    error
-	imageTo    types.GhostID
-	imageData  []byte
-	imageTtl   string
-	forwardIDs []string
-	forwardTo  []types.GhostID
+	textTo         types.GhostID
+	text           string
+	textErr        error
+	imageTo        types.GhostID
+	imageData      []byte
+	imageTtl       string
+	reactionTo     types.GhostID
+	reactionID     string
+	reactionCode   string
+	reactionToggle bool
+	forwardIDs     []string
+	forwardTo      []types.GhostID
 }
 
 func (f *fakeSender) SendText(text string, to types.GhostID) (string, error) {
@@ -25,6 +29,18 @@ func (f *fakeSender) SendText(text string, to types.GhostID) (string, error) {
 
 func (f *fakeSender) SendImage(data []byte, title string, to types.GhostID) {
 	f.imageData, f.imageTtl, f.imageTo = data, title, to
+}
+
+func (f *fakeSender) SetReaction(msgID, code string, to types.GhostID) (string, error) {
+	f.reactionID, f.reactionCode, f.reactionTo = msgID, code, to
+	f.reactionToggle = false
+	return "reaction-1", nil
+}
+
+func (f *fakeSender) ToggleReaction(msgID, code string, to types.GhostID) (string, error) {
+	f.reactionID, f.reactionCode, f.reactionTo = msgID, code, to
+	f.reactionToggle = true
+	return "reaction-1", nil
 }
 
 func (f *fakeSender) Forward(ids []string, to []types.GhostID) {
@@ -68,6 +84,48 @@ func TestOutboxSendsImageInEffect(t *testing.T) {
 	if sender.imageTo != "peer-1" || sender.imageTtl != "pic" || len(sender.imageData) != 3 {
 		t.Fatalf("❌ SendImage(%q, %q, %v), want (peer-1, pic, 3 bytes)",
 			sender.imageTo, sender.imageTtl, sender.imageData)
+	}
+}
+
+func TestOutboxSendsReactionInEffect(t *testing.T) {
+	t.Parallel()
+	sender := &fakeSender{}
+	outbox, err := NewOutbox(sender)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	msgID := "123e4567-e89b-12d3-a456-426614174001"
+	eff := outbox.Update(OutgoingReaction{To: "peer-1", MsgID: msgID, Code: "heart"})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	eff()
+
+	if sender.reactionTo != "peer-1" || sender.reactionID != msgID || sender.reactionCode != "heart" {
+		t.Fatalf("❌ SetReaction(%q, %q, %q), want (%q, heart, peer-1)",
+			sender.reactionID, sender.reactionCode, sender.reactionTo, msgID)
+	}
+}
+
+func TestOutboxTogglesReactionInEffect(t *testing.T) {
+	t.Parallel()
+	sender := &fakeSender{}
+	outbox, err := NewOutbox(sender)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	msgID := "123e4567-e89b-12d3-a456-426614174001"
+	eff := outbox.Update(OutgoingReaction{To: "peer-1", MsgID: msgID, Code: "heart", Toggle: true})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	eff()
+
+	if !sender.reactionToggle || sender.reactionID != msgID || sender.reactionCode != "heart" || sender.reactionTo != "peer-1" {
+		t.Fatalf("❌ ToggleReaction(%q, %q, %q), want (%q, heart, peer-1, true)",
+			sender.reactionID, sender.reactionCode, sender.reactionTo, msgID)
 	}
 }
 

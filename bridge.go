@@ -25,6 +25,7 @@ import (
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/node"
 	"github.com/1buran/ghost-messenger/protocol"
+	"github.com/1buran/ghost-messenger/settings"
 	"github.com/1buran/ghost-messenger/sse"
 	"github.com/1buran/ghost-messenger/storage"
 	"github.com/1buran/ghost-messenger/storage/migrations"
@@ -128,6 +129,12 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	migrations.Run(store)
 
+	preferences, err := settings.NewService(store)
+	if err != nil {
+		logger.Error("init settings failed", "error", err)
+		return
+	}
+
 	priv, err := node.LoadOrCreateKey(store)
 	if err != nil {
 		logger.Error("load or create key failed", "error", err)
@@ -200,6 +207,13 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		return
 	}
 	dispatcher.RegisterConsumer(saveModel)
+
+	reactionModel, err := messages.NewReactionModel(store)
+	if err != nil {
+		logger.Error("create reaction model failed", "error", err)
+		return
+	}
+	dispatcher.RegisterConsumer(reactionModel)
 
 	router, err := messages.NewRouter(roster, bus, rmbot, meet)
 	if err != nil {
@@ -278,11 +292,14 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	servicePort = ln.Addr().(*net.TCPAddr).Port
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handlers.Root(id, roster, meet))
+	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences))
 	mux.HandleFunc("/ping", handlers.Ping)
 	mux.HandleFunc("/send", handlers.Send(dispatcher))
 	mux.HandleFunc("/send-image", handlers.SendImage(dispatcher))
 	mux.HandleFunc("/forward", handlers.Forward(dispatcher))
+	mux.HandleFunc("POST /react", handlers.React(dispatcher))
+	mux.HandleFunc("POST /react/toggle", handlers.ReactToggle(dispatcher))
+	mux.HandleFunc("POST /settings/quick", handlers.QuickReaction(preferences))
 	mux.HandleFunc("/events", handlers.Events(bus))
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))
