@@ -306,7 +306,9 @@
 
 /* Message Acknowledge (Ack) */
 .ack-status {
-  @apply flex-none ml-auto pl-2 transition-all duration-300 opacity-40;
+  /* `visibility` is intentionally not transitioned: it switches as a discrete
+     step, so `all` kept the flag visible next to a fresh reaction for 300ms. */
+  @apply flex-none ml-auto pl-2 transition-[opacity,color,filter] duration-300 opacity-40;
 
   & i,
   & svg {
