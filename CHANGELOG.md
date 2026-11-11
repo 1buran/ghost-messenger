@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.21.0] - 2026-11-11
+
+### Backward Incompatible Changes
+
+- `chat.Repository` now requires `Saved(id types.GhostID) bool`; custom
+  implementations must report whether the target is a saved contact.
+- `messages.MessagesQueued` now carries `[]SavedMessage` with the peer of each
+  message instead of a flat ID list, so a forward batch can be drained per
+  peer.
+- `/send` and `/set-alias` are POST-only, and the other mutating endpoints
+  accept only their documented HTTP methods.
+
+### Added
+
+- Durable outgoing queue: a message to an offline peer is stored, retried up
+  to three times with a short backoff, and then parked until the peer appears
+  online. Presence drains all parked messages for that peer, so an offline
+  recipient no longer causes endless dial attempts.
+- Delivery state machine `Queued → Sending → WaitForAck → Delivered`, with
+  `Sending` and `WaitForAck` timeouts, startup recovery and a 15-day TTL;
+  expired messages are marked `Failed` and removed from the queue.
+- ACK handling verifies the sender, marks the message delivered and removes
+  its queue entry; permanent send errors fail the message immediately.
+
+### Changed
+
+- The periodic queue sweep now only expires messages and requeues stale
+  `Sending`/`WaitForAck` states; ordinary `Queued` messages wait for a
+  presence event instead of being dialed every minute.
+- Delivery logs are concise by default; the full transport error, including
+  every libp2p dial address, is emitted only at debug level.
+
+### Fixed
+
+- A message is no longer left `Sending` after a restart or a stalled send; it
+  returns to the queue and is retried.
+- Send failures for an offline saved contact no longer produce a chat alert;
+  the message is postponed instead.
+
+### Security
+
+- Outgoing targets are validated in the HTTP handlers and in the chat service:
+  messages and reactions for Ghost IDs that are not saved contacts are
+  rejected.
+- The local HTTP server accepts only the loopback hosts it listens on, and
+  state-changing requests must be same-origin.
+- The `/events` SSE stream no longer sends `Access-Control-Allow-Origin: *`.
+
 ## [v0.20.0] - 2026-11-09
 
 ### Added
