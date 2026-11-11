@@ -71,6 +71,11 @@ type rmbotConfirmer interface {
 	Confirm(id types.GhostID) bool
 }
 
+// delivery applies an acknowledgment to an outgoing message.
+type delivery interface {
+	MarkMessageDelivered(id []byte, from types.GhostID) error
+}
+
 // meeter owns the MEET handshake. Every protocol event has its own method, so
 // neither the router nor the service has to infer a meaning from local state.
 type meeter interface {
@@ -81,18 +86,19 @@ type meeter interface {
 	PeerUpdated(from types.GhostID, alias string) (bool, error)
 }
 
-// Router renders incoming messages; SaveModel persists renderable ones and
-// AckModel acknowledges them. It implements core.Model.
+// Router routes incoming messages to the domain services and the UI. It also
+// applies ACKs to outgoing messages. It implements core.Model.
 type Router struct {
-	roster roster
-	notify notifier
-	rmbot  rmbotConfirmer
-	meet   meeter
+	roster   roster
+	notify   notifier
+	rmbot    rmbotConfirmer
+	meet     meeter
+	delivery delivery
 }
 
 // NewRouter returns a Router with the dependencies the handlers need.
 // All dependencies must be non-nil.
-func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer, meet meeter) (*Router, error) {
+func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer, meet meeter, delivery delivery) (*Router, error) {
 	switch {
 	case roster == nil:
 		return nil, errors.New("roster is nil")
@@ -102,8 +108,16 @@ func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer, meet meeter
 		return nil, errors.New("rmbot is nil")
 	case meet == nil:
 		return nil, errors.New("meet is nil")
+	case delivery == nil:
+		return nil, errors.New("delivery is nil")
 	}
-	return &Router{roster: roster, notify: notify, rmbot: rmbot, meet: meet}, nil
+	return &Router{
+		roster:   roster,
+		notify:   notify,
+		rmbot:    rmbot,
+		meet:     meet,
+		delivery: delivery,
+	}, nil
 }
 
 // Update implements core.Model.
@@ -397,13 +411,26 @@ func (r *Router) handleUnsubscribe(msg *protocol.GhostMessage) core.Effect {
 	}
 }
 
+// handleAck applies a delivery confirmation from the peer. The UI is notified
+// only when the message was actually marked delivered.
 func (r *Router) handleAck(msg *protocol.GhostMessage) core.Effect {
 	if !domain.IsUUID(msg.GetText()) {
 		return nil
 	}
 	messageID := msg.GetText()
+	from := msg.SenderID()
 	return func() core.Msg {
-		r.notify.NotifyAck(messageID)
+		err := r.delivery.MarkMessageDelivered([]byte(messageID), from)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			// The message may have been deleted with its conversation.
+		case errors.Is(err, ErrSenderMismatch):
+			logger.Warn("ignored ack from a wrong peer", "id", messageID, "peer", from)
+		case err != nil:
+			logger.Warn("failed to mark message delivered", "id", messageID, "error", err)
+		default:
+			r.notify.NotifyAck(messageID)
+		}
 		return nil
 	}
 }

@@ -56,10 +56,8 @@ func (h Repo) Save(peer types.GhostID, id, data []byte, status msg.Status, direc
 		return nil, errors.New("outgoing message cannot be received")
 	}
 
-	suffix := make([]byte, 0, nanoWidth+1+len(id))
-	suffix = appendNano(suffix, time.Now().UnixNano())
-	suffix = append(suffix, ':')
-	suffix = append(suffix, id...)
+	nano := appendNano(nil, time.Now().UnixNano())
+	suffix := messageSuffix(nano, id)
 
 	var err error
 	for range maxSaveAttempts {
@@ -78,7 +76,14 @@ func (h Repo) Save(peer types.GhostID, id, data []byte, status msg.Status, direc
 			if err := txn.Set(peerKey(peer, suffix), nil); err != nil {
 				return err
 			}
-			value, err := appendMeta(nil, status, direction, peer, suffix[:nanoWidth])
+			// Every outgoing message is indexed until the peer acknowledges it
+			// or the send fails permanently.
+			if direction == msg.Outgoing {
+				if err := txn.Set(queueKey(peer, suffix), nil); err != nil {
+					return err
+				}
+			}
+			value, err := appendMeta(nil, status, direction, peer, nano)
 			if err != nil {
 				return err
 			}
@@ -210,6 +215,9 @@ func (h Repo) Delete(peer types.GhostID) error {
 				}
 				for _, suffix := range suffixes {
 					if err := txn.Delete(peerKey(peer, suffix)); err != nil {
+						return err
+					}
+					if err := txn.Delete(queueKey(peer, suffix)); err != nil {
 						return err
 					}
 					if err := txn.Delete(bodyKey(suffix)); err != nil {

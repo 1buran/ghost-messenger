@@ -8,6 +8,7 @@ import (
 	"embed"
 	"net"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/node"
+	"github.com/1buran/ghost-messenger/presence"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/settings"
 	"github.com/1buran/ghost-messenger/sse"
@@ -186,6 +188,28 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	alias := roster.Alias(id)
 	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute, bus, store)
+
+	monitor, err := presence.NewMonitor(dis, roster)
+	if err != nil {
+		logger.Error("create presence monitor failed", "error", err)
+		return
+	}
+	dispatcher.RegisterConsumer(monitor)
+
+	presenceView, err := ui.NewPresenceView(roster, bus)
+	if err != nil {
+		logger.Error("create presence view failed", "error", err)
+		return
+	}
+	dispatcher.RegisterConsumer(presenceView)
+
+	worker, err := messages.NewWorker(store, messenger, bus)
+	if err != nil {
+		logger.Error("create message worker failed", "error", err)
+		return
+	}
+	dispatcher.RegisterConsumer(worker)
+
 	ident := identity.NewService(roster, dis, messenger, id)
 	meet, err := handshake.New(roster, messenger, store, dis, id, ident.Alias)
 	if err != nil {
@@ -215,7 +239,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 	dispatcher.RegisterConsumer(reactionModel)
 
-	router, err := messages.NewRouter(roster, bus, rmbot, meet)
+	router, err := messages.NewRouter(roster, bus, rmbot, meet, store)
 	if err != nil {
 		logger.Error("create message router failed", "error", err)
 		return
@@ -229,26 +253,12 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 	dispatcher.RegisterConsumer(ackModel)
 
-	statusModel, err := messages.NewStatusModel(store)
-	if err != nil {
-		logger.Error("create status model failed", "error", err)
-		return
-	}
-	dispatcher.RegisterConsumer(statusModel)
-
 	outbox, err := messages.NewOutbox(messenger)
 	if err != nil {
 		logger.Error("create message outbox failed", "error", err)
 		return
 	}
 	dispatcher.RegisterConsumer(outbox)
-
-	presence, err := ui.NewPresenceMonitor(dis, roster, bus)
-	if err != nil {
-		logger.Error("create presence monitor failed", "error", err)
-		return
-	}
-	dispatcher.RegisterConsumer(presence)
 
 	nearby, err := ui.NewNearbyModel(roster, meet, id, bus)
 	if err != nil {
@@ -269,11 +279,17 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		return
 	}
 
-	presenceTimer := core.NewTimer(ui.PresenceRefreshInterval, 15*time.Second)
+	presenceTimer := core.NewTimer(presence.RefreshInterval, 15*time.Second)
 	dispatcher.RegisterConsumer(presenceTimer)
+
+	queueTimer := core.NewTimer(messages.SweepInterval, time.Minute)
+	dispatcher.RegisterConsumer(queueTimer)
+
 	go dispatcher.Run(ctx)
-	dispatcher.Dispatch(ui.PresenceRefresh{})
+	dispatcher.Dispatch(presence.Refresh{})
 	dispatcher.Dispatch(presenceTimer)
+	dispatcher.Dispatch(messages.RecoverQueue{})
+	dispatcher.Dispatch(queueTimer)
 	// Cold start: run the bot removal sweeper once if runtime keys from a
 	// previous run are left. It does not poll after this.
 	dispatcher.Dispatch(sweeper.Sweep{})
@@ -290,25 +306,29 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 
 	servicePort = ln.Addr().(*net.TCPAddr).Port
+	allowedHosts := []string{
+		ln.Addr().String(),
+		net.JoinHostPort("localhost", strconv.Itoa(servicePort)),
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences))
 	mux.HandleFunc("/ping", handlers.Ping)
-	mux.HandleFunc("/send", handlers.Send(dispatcher))
-	mux.HandleFunc("/send-image", handlers.SendImage(dispatcher))
-	mux.HandleFunc("/forward", handlers.Forward(dispatcher))
-	mux.HandleFunc("POST /react", handlers.React(dispatcher))
-	mux.HandleFunc("POST /react/toggle", handlers.ReactToggle(dispatcher))
+	mux.HandleFunc("POST /send", handlers.Send(dispatcher, roster))
+	mux.HandleFunc("POST /send-image", handlers.SendImage(dispatcher, roster))
+	mux.HandleFunc("POST /forward", handlers.Forward(dispatcher, roster))
+	mux.HandleFunc("POST /react", handlers.React(dispatcher, roster))
+	mux.HandleFunc("POST /react/toggle", handlers.ReactToggle(dispatcher, roster))
 	mux.HandleFunc("POST /settings/quick", handlers.QuickReaction(preferences))
 	mux.HandleFunc("/events", handlers.Events(bus))
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))
 	mux.HandleFunc("/roster/pending", handlers.PendingMeets(pendingView))
 	mux.HandleFunc("/history", handlers.History(store, roster))
-	mux.HandleFunc("/set-alias", handlers.Alias(ident, domain.ValidateAlias))
+	mux.HandleFunc("POST /set-alias", handlers.Alias(ident, domain.ValidateAlias))
 	mux.HandleFunc("/share", handlers.Share(nodeID, id, roster))
 	mux.HandleFunc("/share/qr", handlers.ShareQR(nodeID, id, roster))
-	mux.HandleFunc("/contact", handlers.AddContact(roster, meet, id))
+	mux.HandleFunc("POST /contact", handlers.AddContact(roster, meet, id))
 	mux.HandleFunc("DELETE /contact", handlers.RemoveContact(roster, rmbot, dispatcher))
 	mux.HandleFunc("GET /contacts/tags/{id}", handlers.ContactTags(roster, ui.TagsPanel))
 	mux.HandleFunc("PUT /contacts/tags/{id}", handlers.AddContactTag(roster, ui.TagsPanel))
@@ -320,7 +340,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.Handle("/static/", http.FileServer(http.FS(staticFiles)))
 
 	server := &http.Server{
-		Handler:           mux,
+		Handler:           handlers.Guard(mux, allowedHosts...),
 		ReadHeaderTimeout: 10 * time.Second,
 		// todo: set ReadTimeout, WriteTimeout and IdleTimeout too, and keep a
 		// reference to the server/ln so StopNode can Shutdown it gracefully.

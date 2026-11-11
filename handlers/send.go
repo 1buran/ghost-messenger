@@ -9,24 +9,43 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
+// contactStore reports whether a Ghost ID belongs to a saved contact.
+type contactStore interface {
+	Saved(id types.GhostID) bool
+}
+
 // Send forwards a text message into the dispatcher; the messages.Outbox
 // model performs the actual delivery.
-func Send(dispatcher *core.Dispatcher) func(http.ResponseWriter, *http.Request) {
+func Send(dispatcher *core.Dispatcher, contacts contactStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// todo: check r.Method (GET currently mutates state) and validate
-		// targetID: empty/unknown IDs still spawn a send attempt.
-		text := r.FormValue("msgText")
-		to := r.FormValue("targetID")
-		dispatcher.Dispatch(messages.OutgoingText{To: types.GhostID(to), Text: text})
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+
+		to := types.GhostID(r.FormValue("targetID"))
+		if !contacts.Saved(to) {
+			http.Error(w, "unknown contact", http.StatusBadRequest)
+			return
+		}
+
+		dispatcher.Dispatch(messages.OutgoingText{To: to, Text: r.FormValue("msgText")})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 // SendImage forwards an image message into the dispatcher; the
 // messages.Outbox model performs the actual delivery.
-func SendImage(dispatcher *core.Dispatcher) http.HandlerFunc {
+func SendImage(dispatcher *core.Dispatcher, contacts contactStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+
+		to := types.GhostID(r.FormValue("targetID"))
+		if !contacts.Saved(to) {
+			http.Error(w, "unknown contact", http.StatusBadRequest)
 			return
 		}
 
@@ -44,10 +63,9 @@ func SendImage(dispatcher *core.Dispatcher) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		to := r.FormValue("targetID")
 		caption := r.FormValue("caption")
 
-		dispatcher.Dispatch(messages.OutgoingImage{To: types.GhostID(to), Data: bytes, Title: caption})
+		dispatcher.Dispatch(messages.OutgoingImage{To: to, Data: bytes, Title: caption})
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

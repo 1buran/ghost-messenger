@@ -8,8 +8,14 @@ import (
 	"github.com/1buran/ghost-messenger/identity"
 )
 
-func Alias(ident *identity.Service, validate func(string) error) func(http.ResponseWriter, *http.Request) {
+// Alias changes the local alias and broadcasts it to the saved contacts.
+func Alias(ident *identity.Service, validate func(string) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+
 		b := domain.Policy.SanitizeBytes(
 			htmlpart.ForceOneLine([]byte(r.FormValue("myAlias"))))
 

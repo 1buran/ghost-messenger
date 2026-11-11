@@ -60,9 +60,6 @@ type NearbySource interface {
 	Nearby() (rows []NearbyView, scanned bool)
 }
 
-// PresenceRefresh asks the presence monitor to scan now.
-type PresenceRefresh struct{}
-
 // NearbyUpdate carries one discovery scan result from the node loop to the
 // nearby model.
 type NearbyUpdate struct {
@@ -71,9 +68,6 @@ type NearbyUpdate struct {
 
 // NearbyInvalidate asks the nearby model to re-render the last scan result.
 type NearbyInvalidate struct{}
-
-// PresenceRefreshInterval is the core.Timer label for contact presence.
-const PresenceRefreshInterval = "presence15s"
 
 // NearbyLimit bounds the nearby peers the list shows at once. NEARBY is a
 // discovery surface, not a contact store: the user asks a nearby peer to meet

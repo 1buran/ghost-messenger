@@ -16,12 +16,12 @@ type forwardItem struct {
 	note    string
 }
 
-// Forward sends the stored messages ids as copies to every target. Each target
+// SaveForward stores copies of the messages ids for every target. Each target
 // gets its own outer message ID, while the inner payload is reused. A source
 // forward is flattened, so a forward never nests another FORWARD.
-func (s Service) Forward(ids []string, to []types.GhostID) {
+func (s Service) SaveForward(ids []string, to []types.GhostID) []messages.SavedMessage {
 	if s.store == nil || len(ids) == 0 || len(to) == 0 {
-		return
+		return nil
 	}
 
 	items := make([]forwardItem, 0, len(ids))
@@ -55,15 +55,7 @@ func (s Service) Forward(ids []string, to []types.GhostID) {
 		items = append(items, forwardItem{inner: inner, payload: payload, note: note})
 	}
 
-	// The whole batch runs inside one dispatcher effect, and therefore in one
-	// goroutine: the sends below are sequential, so a slow target delays the
-	// rest. A per-message failure is recorded and the loop continues, so one bad
-	// target does not abort the batch. This is acceptable for the current caps
-	// (20 messages × 20 targets). To speed it up, either dispatch one
-	// OutgoingForward per target (one effect per target), or keep this effect
-	// and fan the targets out through a small bounded worker pool (e.g. four
-	// goroutines); the worker pool is the smaller change and keeps the source
-	// payloads loaded once.
+	saved := make([]messages.SavedMessage, 0, len(to)*len(items))
 	for _, target := range to {
 		for _, item := range items {
 			outer := protocol.NewBlobMessage(
@@ -76,9 +68,20 @@ func (s Service) Forward(ids []string, to []types.GhostID) {
 			if err != nil {
 				continue
 			}
-			s.save(outer, data, target)
+			if err := s.save(outer, data, target); err != nil {
+				continue
+			}
 			s.notify.NotifySendForward(outer.GetId(), item.note, item.inner, target, s.repo.Alias(target))
-			_ = s.sendWithStatus(outer, data, target)
+			saved = append(saved, messages.SavedMessage{Peer: target, ID: outer.GetId()})
 		}
+	}
+	return saved
+}
+
+// Forward stores the forwarded messages and attempts delivery immediately. The
+// outbox uses SaveForward and lets the worker deliver them.
+func (s Service) Forward(ids []string, to []types.GhostID) {
+	for _, item := range s.SaveForward(ids, to) {
+		_ = s.Deliver([]byte(item.ID))
 	}
 }

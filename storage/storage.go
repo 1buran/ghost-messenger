@@ -257,6 +257,41 @@ func (s Storage) UpdateMessageStatus(id []byte, update func(current msg.Status) 
 	return s.messages.UpdateStatus(id, update)
 }
 
+// StartMessageSend atomically moves a queued message to Sending.
+func (s Storage) StartMessageSend(id []byte) (msg.QueuedMessage, bool, error) {
+	return s.messages.StartSend(id)
+}
+
+// LoadQueuedMessageIDs returns the IDs of the peer's queued messages.
+func (s Storage) LoadQueuedMessageIDs(peer types.GhostID) ([][]byte, error) {
+	return s.messages.QueuedIDs(peer)
+}
+
+// AwaitMessageAck marks a message as written and waiting for an ACK.
+func (s Storage) AwaitMessageAck(id []byte) error {
+	return s.messages.MarkWaitForAck(id)
+}
+
+// RequeueMessage returns a message that was not delivered to the queue.
+func (s Storage) RequeueMessage(id []byte) error {
+	return s.messages.Requeue(id)
+}
+
+// FailMessage marks a message as permanently failed.
+func (s Storage) FailMessage(id []byte) error {
+	return s.messages.Fail(id)
+}
+
+// MarkMessageDelivered applies an ACK from the peer and removes the queue index.
+func (s Storage) MarkMessageDelivered(id []byte, from types.GhostID) error {
+	return s.messages.MarkDelivered(id, from)
+}
+
+// SweepMessageQueue expires and requeues outgoing messages whose timeouts elapsed.
+func (s Storage) SweepMessageQueue(now time.Time, ttl, sendingTimeout, ackTimeout time.Duration) (msg.SweepResult, error) {
+	return s.messages.SweepQueue(now, ttl, sendingTimeout, ackTimeout)
+}
+
 // RawMessage returns the stored body of the message with the given protocol ID.
 func (s Storage) RawMessage(id []byte) ([]byte, error) {
 	return s.messages.RawMessage(id)

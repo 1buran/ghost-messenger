@@ -37,21 +37,18 @@ type OutgoingForward struct {
 	To  []types.GhostID
 }
 
-// sender delivers outgoing messages to the network.
+// sender stores outgoing messages and sends control messages. The network
+// delivery of queued messages belongs to Worker.
 type sender interface {
-	SendText(text string, to types.GhostID) (string, error)
-	SendImage(data []byte, title string, to types.GhostID)
+	SaveText(text string, to types.GhostID) (string, error)
+	SaveImage(data []byte, title string, to types.GhostID) (string, error)
 	SetReaction(msgID, code string, to types.GhostID) (string, error)
 	ToggleReaction(msgID, code string, to types.GhostID) (string, error)
-	Forward(ids []string, to []types.GhostID)
+	SaveForward(ids []string, to []types.GhostID) []SavedMessage
 }
 
-// todo: a failed send marks the message over SSE and still raises a blocking
-// alert; a retry action needs a send path for an already stored outgoing
-// message so it reuses the same message ID.
-
-// Outbox handles outgoing messages: the actual network send happens inside
-// the returned effects, so producers never block on delivery. It implements
+// Outbox handles outgoing messages: the actual network send happens in the
+// queue worker, so producers never block on delivery. It implements
 // core.Model.
 type Outbox struct {
 	send sender
@@ -71,13 +68,19 @@ func (o *Outbox) Update(msg core.Msg) core.Effect {
 	switch msg := msg.(type) {
 	case OutgoingText:
 		return func() core.Msg {
-			_, _ = o.send.SendText(msg.Text, msg.To)
-			return nil
+			id, err := o.send.SaveText(msg.Text, msg.To)
+			if err != nil {
+				return nil
+			}
+			return MessageQueued{ID: id}
 		}
 	case OutgoingImage:
 		return func() core.Msg {
-			o.send.SendImage(msg.Data, msg.Title, msg.To)
-			return nil
+			id, err := o.send.SaveImage(msg.Data, msg.Title, msg.To)
+			if err != nil {
+				return nil
+			}
+			return MessageQueued{ID: id}
 		}
 	case OutgoingReaction:
 		return func() core.Msg {
@@ -89,11 +92,12 @@ func (o *Outbox) Update(msg core.Msg) core.Effect {
 			return nil
 		}
 	case OutgoingForward:
-		// One effect for the whole batch; chat.Service.Forward owns the
-		// sequential send loop and documents the options for parallelising it.
 		return func() core.Msg {
-			o.send.Forward(msg.IDs, msg.To)
-			return nil
+			saved := o.send.SaveForward(msg.IDs, msg.To)
+			if len(saved) == 0 {
+				return nil
+			}
+			return MessagesQueued{Messages: saved}
 		}
 	}
 	return nil

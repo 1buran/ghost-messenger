@@ -2,6 +2,7 @@ package messages
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/1buran/ghost-messenger/types"
@@ -22,13 +23,14 @@ type fakeSender struct {
 	forwardTo      []types.GhostID
 }
 
-func (f *fakeSender) SendText(text string, to types.GhostID) (string, error) {
+func (f *fakeSender) SaveText(text string, to types.GhostID) (string, error) {
 	f.text, f.textTo = text, to
 	return "msg-1", f.textErr
 }
 
-func (f *fakeSender) SendImage(data []byte, title string, to types.GhostID) {
+func (f *fakeSender) SaveImage(data []byte, title string, to types.GhostID) (string, error) {
 	f.imageData, f.imageTtl, f.imageTo = data, title, to
+	return "msg-2", nil
 }
 
 func (f *fakeSender) SetReaction(msgID, code string, to types.GhostID) (string, error) {
@@ -43,11 +45,16 @@ func (f *fakeSender) ToggleReaction(msgID, code string, to types.GhostID) (strin
 	return "reaction-1", nil
 }
 
-func (f *fakeSender) Forward(ids []string, to []types.GhostID) {
+func (f *fakeSender) SaveForward(ids []string, to []types.GhostID) []SavedMessage {
 	f.forwardIDs, f.forwardTo = ids, to
+	saved := make([]SavedMessage, 0, len(to))
+	for i, target := range to {
+		saved = append(saved, SavedMessage{Peer: target, ID: "fwd-" + strconv.Itoa(i+1)})
+	}
+	return saved
 }
 
-func TestOutboxSendsTextInEffect(t *testing.T) {
+func TestOutboxSavesTextAndSignals(t *testing.T) {
 	t.Parallel()
 	sender := &fakeSender{}
 	outbox, err := NewOutbox(sender)
@@ -59,14 +66,18 @@ func TestOutboxSendsTextInEffect(t *testing.T) {
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	result := eff()
 
 	if sender.text != "hello" || sender.textTo != "peer-1" {
-		t.Fatalf("❌ SendText(%q, %q), want (hello, peer-1)", sender.text, sender.textTo)
+		t.Fatalf("❌ SaveText(%q, %q), want (hello, peer-1)", sender.text, sender.textTo)
+	}
+	signal, ok := result.(MessageQueued)
+	if !ok || signal.ID != "msg-1" {
+		t.Fatalf("❌ signal = %#v, want MessageQueued{ID: msg-1}", result)
 	}
 }
 
-func TestOutboxSendsImageInEffect(t *testing.T) {
+func TestOutboxSavesImageAndSignals(t *testing.T) {
 	t.Parallel()
 	sender := &fakeSender{}
 	outbox, err := NewOutbox(sender)
@@ -79,11 +90,15 @@ func TestOutboxSendsImageInEffect(t *testing.T) {
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	result := eff()
 
 	if sender.imageTo != "peer-1" || sender.imageTtl != "pic" || len(sender.imageData) != 3 {
-		t.Fatalf("❌ SendImage(%q, %q, %v), want (peer-1, pic, 3 bytes)",
+		t.Fatalf("❌ SaveImage(%q, %q, %v), want (peer-1, pic, 3 bytes)",
 			sender.imageTo, sender.imageTtl, sender.imageData)
+	}
+	signal, ok := result.(MessageQueued)
+	if !ok || signal.ID != "msg-2" {
+		t.Fatalf("❌ signal = %#v, want MessageQueued{ID: msg-2}", result)
 	}
 }
 
@@ -100,7 +115,9 @@ func TestOutboxSendsReactionInEffect(t *testing.T) {
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	if result := eff(); result != nil {
+		t.Fatalf("❌ reaction result = %#v, want nil", result)
+	}
 
 	if sender.reactionTo != "peer-1" || sender.reactionID != msgID || sender.reactionCode != "heart" {
 		t.Fatalf("❌ SetReaction(%q, %q, %q), want (%q, heart, peer-1)",
@@ -129,7 +146,7 @@ func TestOutboxTogglesReactionInEffect(t *testing.T) {
 	}
 }
 
-func TestOutboxForwardsInEffect(t *testing.T) {
+func TestOutboxSavesForwardAndSignals(t *testing.T) {
 	t.Parallel()
 	sender := &fakeSender{}
 	outbox, err := NewOutbox(sender)
@@ -144,7 +161,7 @@ func TestOutboxForwardsInEffect(t *testing.T) {
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	result := eff()
 
 	if len(sender.forwardIDs) != 2 || sender.forwardIDs[0] != "id-1" {
 		t.Fatalf("❌ Forward ids = %v, want [id-1 id-2]", sender.forwardIDs)
@@ -152,10 +169,16 @@ func TestOutboxForwardsInEffect(t *testing.T) {
 	if len(sender.forwardTo) != 2 || sender.forwardTo[1] != "peer-2" {
 		t.Fatalf("❌ Forward targets = %v, want [peer-1 peer-2]", sender.forwardTo)
 	}
+	signal, ok := result.(MessagesQueued)
+	if !ok || len(signal.Messages) != 2 ||
+		signal.Messages[0].ID != "fwd-1" || signal.Messages[1].ID != "fwd-2" {
+		t.Fatalf("❌ signal = %#v, want MessagesQueued{[fwd-1 fwd-2]}", result)
+	}
 }
 
 func TestOutboxRejectsNilSender(t *testing.T) {
 	t.Parallel()
+
 	if _, err := NewOutbox(nil); err == nil {
 		t.Fatal("❌ expected an error for nil sender")
 	}
@@ -163,8 +186,7 @@ func TestOutboxRejectsNilSender(t *testing.T) {
 
 func TestOutboxIgnoresUnknownMessages(t *testing.T) {
 	t.Parallel()
-	sender := &fakeSender{}
-	outbox, err := NewOutbox(sender)
+	outbox, err := NewOutbox(&fakeSender{})
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -174,7 +196,7 @@ func TestOutboxIgnoresUnknownMessages(t *testing.T) {
 	}
 }
 
-func TestOutboxSwallowsSendError(t *testing.T) {
+func TestOutboxDoesNotSignalOnSaveError(t *testing.T) {
 	t.Parallel()
 	sender := &fakeSender{textErr: errors.New("boom")}
 	outbox, err := NewOutbox(sender)
@@ -187,10 +209,10 @@ func TestOutboxSwallowsSendError(t *testing.T) {
 		t.Fatal("❌ expected an effect")
 	}
 	if result := eff(); result != nil {
-		t.Fatalf("❌ effect result = %v, want nil (fire-and-forget)", result)
+		t.Fatalf("❌ effect result = %#v, want nil", result)
 	}
 
 	if sender.text != "hello" || sender.textTo != "peer-1" {
-		t.Fatalf("❌ SendText(%q, %q), want (hello, peer-1)", sender.text, sender.textTo)
+		t.Fatalf("❌ SaveText(%q, %q), want (hello, peer-1)", sender.text, sender.textTo)
 	}
 }

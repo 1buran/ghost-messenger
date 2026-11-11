@@ -54,14 +54,18 @@ func waitCapture(t *testing.T, ch chan core.Msg) core.Msg {
 	}
 }
 
+type savedContacts map[types.GhostID]bool
+
+func (f savedContacts) Saved(id types.GhostID) bool { return f[id] }
+
 func TestSendDispatchesOutgoingText(t *testing.T) {
 	t.Parallel()
 
 	d, capture := newCaptureDispatcher(t)
 
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/send?msgText=hello&targetID=peer-1", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/send?msgText=hello&targetID=peer-1", nil)
 	rr := httptest.NewRecorder()
-	Send(d)(rr, req)
+	Send(d, savedContacts{"peer-1": true})(rr, req)
 
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
@@ -73,6 +77,44 @@ func TestSendDispatchesOutgoingText(t *testing.T) {
 	}
 	if msg.To != "peer-1" || msg.Text != "hello" {
 		t.Fatalf("❌ OutgoingText = %+v, want (peer-1, hello)", msg)
+	}
+}
+
+func TestSendRejectsGet(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/send?msgText=hello&targetID=peer-1", nil)
+	rr := httptest.NewRecorder()
+	Send(d, savedContacts{"peer-1": true})(rr, req)
+
+	if rr.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)
+	}
+	select {
+	case msg := <-capture.got:
+		t.Fatalf("❌ dispatched message = %T, want none", msg)
+	default:
+	}
+}
+
+func TestSendRejectsUnknownContact(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/send?msgText=hello&targetID=unknown", nil)
+	rr := httptest.NewRecorder()
+	Send(d, savedContacts{"peer-1": true})(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	select {
+	case msg := <-capture.got:
+		t.Fatalf("❌ dispatched message = %T, want none", msg)
+	default:
 	}
 }
 
@@ -103,7 +145,7 @@ func TestSendImageDispatchesOutgoingImage(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/send-image", &body)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	rr := httptest.NewRecorder()
-	SendImage(d)(rr, req)
+	SendImage(d, savedContacts{"peer-1": true})(rr, req)
 
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
@@ -130,7 +172,7 @@ func TestReactDispatchesReaction(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/react", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rr := httptest.NewRecorder()
-	React(d)(rr, req)
+	React(d, savedContacts{"peer-1": true})(rr, req)
 
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
@@ -157,7 +199,7 @@ func TestReactToggleDispatchesToggle(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/react/toggle", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rr := httptest.NewRecorder()
-	ReactToggle(d)(rr, req)
+	ReactToggle(d, savedContacts{"peer-1": true})(rr, req)
 
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
@@ -184,7 +226,67 @@ func TestReactRejectsInvalidCode(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/react", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rr := httptest.NewRecorder()
-	React(d)(rr, req)
+	React(d, savedContacts{"peer-1": true})(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	select {
+	case msg := <-capture.got:
+		t.Fatalf("❌ dispatched message = %T, want none", msg)
+	default:
+	}
+}
+
+func TestReactRejectsUnknownContact(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+	form := url.Values{
+		"messageID": {"123e4567-e89b-12d3-a456-426614174001"},
+		"targetID":  {"unknown"},
+		"code":      {"heart"},
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/react", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	React(d, savedContacts{"peer-1": true})(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	select {
+	case msg := <-capture.got:
+		t.Fatalf("❌ dispatched message = %T, want none", msg)
+	default:
+	}
+}
+
+func TestSendImageRejectsUnknownContact(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	file, err := mw.CreateFormFile("file", "pic.png")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := file.Write([]byte{1, 2, 3}); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := mw.WriteField("targetID", "unknown"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/send-image", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rr := httptest.NewRecorder()
+	SendImage(d, savedContacts{"peer-1": true})(rr, req)
 
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
@@ -201,9 +303,9 @@ func TestSendImageRejectsRequestWithoutFile(t *testing.T) {
 
 	d, _ := newCaptureDispatcher(t)
 
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/send-image", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/send-image?targetID=peer-1", nil)
 	rr := httptest.NewRecorder()
-	SendImage(d)(rr, req)
+	SendImage(d, savedContacts{"peer-1": true})(rr, req)
 
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
@@ -267,7 +369,7 @@ func TestAliasSetsAndBroadcastsValidAlias(t *testing.T) {
 	chat := &aliasTestChat{}
 	ident := identity.NewService(roster, &aliasTestNetwork{}, chat, "me")
 
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/alias?myAlias=Alice", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/set-alias?myAlias=Alice", nil)
 	rr := httptest.NewRecorder()
 	Alias(ident, domain.ValidateAlias)(rr, req)
 
@@ -288,12 +390,30 @@ func TestAliasRejectsInvalidAlias(t *testing.T) {
 	roster := &aliasTestRoster{}
 	ident := identity.NewService(roster, &aliasTestNetwork{}, &aliasTestChat{}, "me")
 
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/alias?myAlias=abcd", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/set-alias?myAlias=abcd", nil)
 	rr := httptest.NewRecorder()
 	Alias(ident, domain.ValidateAlias)(rr, req)
 
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	if roster.setName != "" {
+		t.Fatalf("❌ SetAlias was called with %q, want no calls", roster.setName)
+	}
+}
+
+func TestAliasRejectsGet(t *testing.T) {
+	t.Parallel()
+
+	roster := &aliasTestRoster{}
+	ident := identity.NewService(roster, &aliasTestNetwork{}, &aliasTestChat{}, "me")
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/set-alias?myAlias=Alice", nil)
+	rr := httptest.NewRecorder()
+	Alias(ident, domain.ValidateAlias)(rr, req)
+
+	if rr.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)
 	}
 	if roster.setName != "" {
 		t.Fatalf("❌ SetAlias was called with %q, want no calls", roster.setName)
@@ -404,7 +524,7 @@ func TestForwardDispatchesSelectedMessages(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/forward", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rr := httptest.NewRecorder()
-	Forward(d)(rr, req)
+	Forward(d, savedContacts{"peer-1": true, "peer-2": true})(rr, req)
 
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
@@ -429,10 +549,33 @@ func TestForwardRejectsEmptySelection(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/forward", strings.NewReader("messageID=not-a-uuid"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rr := httptest.NewRecorder()
-	Forward(d)(rr, req)
+	Forward(d, savedContacts{"peer-1": true})(rr, req)
 
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+}
+
+func TestForwardRejectsUnknownContact(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+	form := url.Values{
+		"messageID": {"123e4567-e89b-12d3-a456-426614174000"},
+		"targetID":  {"unknown"},
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/forward", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	Forward(d, savedContacts{"peer-1": true})(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	select {
+	case msg := <-capture.got:
+		t.Fatalf("❌ dispatched message = %T, want none", msg)
+	default:
 	}
 }
 
@@ -465,6 +608,9 @@ func TestEventsSetsHeadersAndNotifies(t *testing.T) {
 
 	if ct := rr.Header().Get("Content-Type"); ct != "text/event-stream" {
 		t.Fatalf("❌ Content-Type = %q, want text/event-stream", ct)
+	}
+	if acao := rr.Header().Get("Access-Control-Allow-Origin"); acao != "" {
+		t.Fatalf("❌ Access-Control-Allow-Origin = %q, want none", acao)
 	}
 
 	cancel()

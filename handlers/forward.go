@@ -17,8 +17,8 @@ const (
 
 // Forward accepts the messages a client has selected and the contacts to send
 // them to. The bodies are loaded inside the outbox effect, so the handler only
-// validates the IDs and dispatcheres the request.
-func Forward(dispatcher *core.Dispatcher) http.HandlerFunc {
+// validates the IDs and dispatches the request.
+func Forward(dispatcher *core.Dispatcher, contacts contactStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -34,6 +34,12 @@ func Forward(dispatcher *core.Dispatcher) http.HandlerFunc {
 		if len(ids) == 0 || len(targets) == 0 {
 			http.Error(w, "no messages or recipients selected", http.StatusBadRequest)
 			return
+		}
+		for _, target := range targets {
+			if !contacts.Saved(target) {
+				http.Error(w, "unknown contact", http.StatusBadRequest)
+				return
+			}
 		}
 
 		dispatcher.Dispatch(messages.OutgoingForward{IDs: ids, To: targets})

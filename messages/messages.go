@@ -33,37 +33,48 @@ type Status uint8
 const (
 	// Unknown is the zero value; it is not a valid stored status.
 	Unknown Status = 0
-	// Pending is an outgoing message recorded before the send attempt finished.
-	Pending Status = 1
-	// Sent means the transport wrote the message; delivery is not confirmed.
-	Sent Status = 2
-	// Failed means the last send attempt failed; the message can be retried and
-	// the UI paints its left rail with the alert red.
+	// Queued is an outgoing message waiting for the sender worker. The numeric
+	// value is the former Pending value, so old records are read as queued.
+	Queued Status = 1
+	// Pending is a deprecated alias for Queued. It is kept for old call sites;
+	// new code uses Queued.
+	Pending = Queued
+	// WaitForAck means the transport wrote the message; delivery is not
+	// confirmed yet. The numeric value is the former Sent value.
+	WaitForAck Status = 2
+	// Sent is a deprecated alias for WaitForAck.
+	Sent = WaitForAck
+	// Failed means the last send attempt failed permanently or the queue entry
+	// expired; the UI paints its left rail with the alert red.
 	Failed Status = 3
 	// Delivered means the peer acknowledged the message. It is terminal.
 	Delivered Status = 4
 	// Received is an incoming message.
 	Received Status = 5
+	// Sending means a worker claimed the message and is writing it.
+	Sending Status = 6
 )
 
 // Valid reports whether s is a known status.
-func (s Status) Valid() bool { return s >= Pending && s <= Received }
+func (s Status) Valid() bool { return s >= Queued && s <= Sending }
 
 // String returns the status name.
 func (s Status) String() string {
 	switch s {
 	case Unknown:
 		return "unknown"
-	case Pending:
-		return "pending"
-	case Sent:
-		return "sent"
+	case Queued:
+		return "queued"
+	case WaitForAck:
+		return "waiting_for_ack"
 	case Failed:
 		return "failed"
 	case Delivered:
 		return "delivered"
 	case Received:
 		return "received"
+	case Sending:
+		return "sending"
 	default:
 		return fmt.Sprintf("status(%d)", s)
 	}

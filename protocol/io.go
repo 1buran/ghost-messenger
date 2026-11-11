@@ -18,6 +18,7 @@ import (
 var (
 	ErrVerificationFailed = errors.New("signature verification failed")
 	ErrSenderIDMismatch   = errors.New("sender ID does not match network peer")
+	ErrMessageTooLarge    = errors.New("message too large")
 )
 
 // ReadTimeout is the time a peer may stay silent in the middle of a message:
@@ -148,7 +149,7 @@ func WritePayload(w io.Writer, payload []byte, priv crypto.PrivKey) (int, error)
 	}
 
 	if uint64(len(data)) > uint64(^uint32(0)) {
-		return 0, fmt.Errorf("message too large: %d bytes", len(data))
+		return 0, fmt.Errorf("%w: %d bytes", ErrMessageTooLarge, len(data))
 	}
 
 	lengthBuf := make([]byte, 4)

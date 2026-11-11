@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/1buran/ghost-messenger/contacts"
-	"github.com/1buran/ghost-messenger/core"
+	"github.com/1buran/ghost-messenger/presence"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -143,16 +143,6 @@ func mustRosterView(t *testing.T, peers peerSource, roster *contacts.Service, ig
 	return view
 }
 
-func mustPresence(t *testing.T, peers peerSource, roster *contacts.Service, notify PresenceNotifier) *PresenceMonitor {
-	t.Helper()
-
-	monitor, err := NewPresenceMonitor(peers, roster, notify)
-	if err != nil {
-		t.Fatal("❌", err)
-	}
-	return monitor
-}
-
 func mustNearby(
 	t *testing.T,
 	roster *contacts.Service,
@@ -167,23 +157,6 @@ func mustNearby(
 		t.Fatal("❌", err)
 	}
 	return model
-}
-
-func scanPresence(t *testing.T, m *PresenceMonitor) {
-	t.Helper()
-
-	eff := m.Update(core.Timer{Label: PresenceRefreshInterval})
-	if eff == nil {
-		t.Fatal("❌ expected a presence scan effect")
-	}
-	msg := eff()
-	if msg == nil {
-		return
-	}
-	eff = m.Update(msg)
-	if eff != nil {
-		eff()
-	}
 }
 
 func updateNearby(t *testing.T, m *NearbyModel, peers []types.PeerID) {
@@ -334,18 +307,24 @@ func TestNearbyListRendersRequestedNearbys(t *testing.T) {
 	}
 }
 
-func TestPresenceMonitorEmitsOnlyChanges(t *testing.T) {
+func TestPresenceViewRendersChanges(t *testing.T) {
 	t.Parallel()
 
 	store := newFakeStore()
 	if err := store.SavePeer("peer-1", false); err != nil {
 		t.Fatal("❌", err)
 	}
-	peers := &fakePeers{peers: []types.PeerID{"peer-1"}}
 	sink := &htmlSink{}
-	monitor := mustPresence(t, peers, contacts.NewService(store), sink)
+	view, err := NewPresenceView(contacts.NewService(store), sink)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
 
-	scanPresence(t, monitor)
+	eff := view.Update(presence.Changes{{Peer: "peer-1", Online: true}})
+	if eff == nil {
+		t.Fatal("❌ expected an online presence effect")
+	}
+	eff()
 	if len(sink.presence) != 1 {
 		t.Fatalf("❌ presence frames = %d, want 1", len(sink.presence))
 	}
@@ -354,13 +333,11 @@ func TestPresenceMonitorEmitsOnlyChanges(t *testing.T) {
 		t.Fatalf("❌ online presence row = %s", online)
 	}
 
-	scanPresence(t, monitor)
-	if len(sink.presence) != 1 {
-		t.Fatalf("❌ duplicate presence frame for an unchanged state: %d", len(sink.presence))
+	eff = view.Update(presence.Changes{{Peer: "peer-1", Online: false}})
+	if eff == nil {
+		t.Fatal("❌ expected an offline presence effect")
 	}
-
-	peers.peers = nil
-	scanPresence(t, monitor)
+	eff()
 	if len(sink.presence) != 2 {
 		t.Fatalf("❌ presence frames = %d, want an offline frame", len(sink.presence))
 	}
@@ -440,14 +417,11 @@ func TestNewRosterModelsRejectNilDependencies(t *testing.T) {
 	if _, err := NewRosterView(store, nil, nil, "me"); err == nil {
 		t.Fatal("❌ NewRosterView accepted a nil peer source")
 	}
-	if _, err := NewPresenceMonitor(nil, store, sink); err == nil {
-		t.Fatal("❌ NewPresenceMonitor accepted a nil peer source")
+	if _, err := NewPresenceView(nil, sink); err == nil {
+		t.Fatal("❌ NewPresenceView accepted a nil roster")
 	}
-	if _, err := NewPresenceMonitor(fakePeers{}, nil, sink); err == nil {
-		t.Fatal("❌ NewPresenceMonitor accepted a nil roster")
-	}
-	if _, err := NewPresenceMonitor(fakePeers{}, store, nil); err == nil {
-		t.Fatal("❌ NewPresenceMonitor accepted a nil notifier")
+	if _, err := NewPresenceView(store, nil); err == nil {
+		t.Fatal("❌ NewPresenceView accepted a nil notifier")
 	}
 	if _, err := NewNearbyModel(nil, fakeMeet{}, "me", sink); err == nil {
 		t.Fatal("❌ NewNearbyModel accepted a nil roster")
