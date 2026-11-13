@@ -728,15 +728,16 @@ document.addEventListener("alpine:init", () => {
 
     /**
      * The roster is rendered by the server while the open chat keeps its own copy
-     * of the peer, so a peer that only turns out to be a bot later — the
-     * specification arrived, the roster was refreshed — would keep the plain send
-     * button until it is picked in the roster again. Follow the roster entry, which
-     * is where the bot flag and the specification live.
+     * of the peer, so a peer that turns out to be a bot later or goes online and
+     * offline — the specification arrived, the roster was refreshed — would keep
+     * the stale header and send button until it is picked in the roster again.
+     * Follow the roster entry, which is where all of that state lives.
      */
     syncPeerWithRoster() {
       const peerEl = document.getElementById("peer-" + this.peer.id);
       if (!peerEl) return;
 
+      this.peer.isOnline = peerEl.classList.contains("online");
       this.peer.isBot = peerEl.classList.contains("is-bot");
       this.peer.spec = this.b64ToUtf8(peerEl.dataset.spec || "");
     },
@@ -1679,6 +1680,19 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
   // PENDING MEETS fragment as well, so a closed prompt remains reachable.
   if (e.detail.type === "PromptMeet") {
     document.body.dispatchEvent(new CustomEvent("pendingMeetsChanged", { bubbles: true }));
+  }
+
+  // Presence carries the fresh contact row, including its online class. The
+  // open chat keeps its own copy of the peer, so take the status straight from
+  // the frame instead of waiting for the out-of-band swap to land in the DOM.
+  // Frames are emitted on transitions only, and most of them name another
+  // contact: skip those before paying for the HTML parse.
+  if (e.detail.type === "Presence" && ghost?.direct && ghost.peer?.id) {
+    const id = "peer-" + ghost.peer.id;
+    if (e.detail.data.includes(`id="${id}"`)) {
+      const row = new DOMParser().parseFromString(e.detail.data, "text/html").getElementById(id);
+      if (row) ghost.peer.isOnline = row.classList.contains("online");
+    }
   }
 
   if (e.target?.id !== "chat-messages") return;

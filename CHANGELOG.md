@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The chat layout is split into reusable partials for the message menu, deletion
   dialog, emoji pickers and forward dialog.
 
+### Fixed
+
+- The direct-chat header now follows the contact's presence: `Presence` frames
+  update the open peer straight from the frame, so the online indicator no
+  longer stays stuck on the previous state.
+
 ### Security
 
 - A received `DELETE` is applied only when its sender is the original message
