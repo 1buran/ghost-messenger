@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.22.0] - 2026-11-13
+
 ### Backward Incompatible Changes
 
 - `chat.Notifier` now includes `NotifyDeleted`; custom notifier implementations
