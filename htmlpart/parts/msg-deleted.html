@@ -1,0 +1,13 @@
+<div
+  id="msg-{{.ID}}"
+  data-msg-id="{{.ID}}"
+  data-peer="{{.Peer}}"
+  class="msg-chat {{if .Out}}is-out{{else}}is-in{{end}} deleted"
+  {{if .OOB}}hx-swap-oob="outerHTML" x-init="if (messageMenu.id === '{{.ID}}') { closeMessageMenu(); closeDeleteDialog(); }"{{end}}
+>
+  <div>
+    <span class="ts">{{.Time}}</span>
+    <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
+    <span class="txt">message deleted</span>
+  </div>
+</div>

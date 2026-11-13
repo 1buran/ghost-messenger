@@ -9,6 +9,7 @@ import (
 	"html"
 	"html/template"
 	"strings"
+	"time"
 
 	"github.com/microcosm-cc/bluemonday"
 
@@ -59,6 +60,8 @@ type notifier interface {
 	NotifyReaction(messageID, from, code string)
 	// NotifyReactionDelete removes from's reaction from the message.
 	NotifyReactionDelete(messageID, from string)
+	// NotifyDeleted replaces the message row with the deleted placeholder.
+	NotifyDeleted(msgID string, peer types.GhostID, alias string, ts time.Time, outgoing bool)
 	NotifyAck(messageID string)
 	// NotifySpec publishes the manifest of a bot; a nil payload tells the client
 	// the manifest is gone and drops its menu back to the base one (/start).
@@ -71,8 +74,11 @@ type rmbotConfirmer interface {
 	Confirm(id types.GhostID) bool
 }
 
-// delivery applies an acknowledgment to an outgoing message.
-type delivery interface {
+// messageState is the stored state the router changes: it loads and wipes
+// deleted messages and marks outgoing messages delivered.
+type messageState interface {
+	RawMessage(id []byte) ([]byte, error)
+	MarkMessageDeleted(id, data []byte) error
 	MarkMessageDelivered(id []byte, from types.GhostID) error
 }
 
@@ -89,16 +95,16 @@ type meeter interface {
 // Router routes incoming messages to the domain services and the UI. It also
 // applies ACKs to outgoing messages. It implements core.Model.
 type Router struct {
-	roster   roster
-	notify   notifier
-	rmbot    rmbotConfirmer
-	meet     meeter
-	delivery delivery
+	roster roster
+	notify notifier
+	rmbot  rmbotConfirmer
+	meet   meeter
+	state  messageState
 }
 
 // NewRouter returns a Router with the dependencies the handlers need.
 // All dependencies must be non-nil.
-func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer, meet meeter, delivery delivery) (*Router, error) {
+func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer, meet meeter, state messageState) (*Router, error) {
 	switch {
 	case roster == nil:
 		return nil, errors.New("roster is nil")
@@ -108,15 +114,15 @@ func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer, meet meeter
 		return nil, errors.New("rmbot is nil")
 	case meet == nil:
 		return nil, errors.New("meet is nil")
-	case delivery == nil:
-		return nil, errors.New("delivery is nil")
+	case state == nil:
+		return nil, errors.New("message state is nil")
 	}
 	return &Router{
-		roster:   roster,
-		notify:   notify,
-		rmbot:    rmbot,
-		meet:     meet,
-		delivery: delivery,
+		roster: roster,
+		notify: notify,
+		rmbot:  rmbot,
+		meet:   meet,
+		state:  state,
 	}, nil
 }
 
@@ -173,6 +179,8 @@ func (r *Router) dispatch(in *protocol.Incoming) core.Effect {
 		return r.handleReaction(msg)
 	case protocol.GhostMessage_REACTION_DELETE:
 		return r.handleReactionDelete(msg)
+	case protocol.GhostMessage_DELETE:
+		return r.handleDelete(msg)
 
 	// todo remove me
 	// Legacy MEET: an old client means a name update for a saved contact and a
@@ -217,6 +225,40 @@ func (r *Router) handleReactionDelete(msg *protocol.GhostMessage) core.Effect {
 	from := msg.SenderID()
 	return func() core.Msg {
 		r.notify.NotifyReactionDelete(msgID, string(from))
+		return nil
+	}
+}
+
+// handleDelete wipes a message at its author's request. A missing target is
+// ignored: the peer may delete before this node stored the original.
+func (r *Router) handleDelete(msg *protocol.GhostMessage) core.Effect {
+	msgID := msg.GetText()
+	if !domain.IsUUID(msgID) {
+		return nil
+	}
+	from := msg.SenderID()
+	return func() core.Msg {
+		deletion, err := Delete(r.state, msgID, &from)
+		if err == nil || errors.Is(err, ErrNotSent) {
+			alias := r.roster.Alias(from)
+			if alias == "" {
+				alias = string(from)
+			}
+			// A peer deletes only its own message, so the row is incoming.
+			r.notify.NotifyDeleted(deletion.MessageID, from, alias, deletion.Timestamp, false)
+			return nil
+		}
+
+		switch {
+		case errors.Is(err, ErrDeleted):
+			// A duplicate DELETE is already applied.
+		case errors.Is(err, ErrNotFound):
+			logger.Debug("deleted message is not stored", "id", msgID, "peer", from)
+		case errors.Is(err, ErrSenderMismatch):
+			logger.Warn("ignored delete from a wrong peer", "id", msgID, "peer", from)
+		default:
+			logger.Warn("failed to delete message", "id", msgID, "error", err)
+		}
 		return nil
 	}
 }
@@ -420,7 +462,7 @@ func (r *Router) handleAck(msg *protocol.GhostMessage) core.Effect {
 	messageID := msg.GetText()
 	from := msg.SenderID()
 	return func() core.Msg {
-		err := r.delivery.MarkMessageDelivered([]byte(messageID), from)
+		err := r.state.MarkMessageDelivered([]byte(messageID), from)
 		switch {
 		case errors.Is(err, ErrNotFound):
 			// The message may have been deleted with its conversation.

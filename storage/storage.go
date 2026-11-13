@@ -257,6 +257,12 @@ func (s Storage) UpdateMessageStatus(id []byte, update func(current msg.Status) 
 	return s.messages.UpdateStatus(id, update)
 }
 
+// MarkMessageDeleted wipes the message payload and marks it deleted. It returns
+// messages.ErrNotSent when the peer cannot hold a copy.
+func (s Storage) MarkMessageDeleted(id, data []byte) error {
+	return s.messages.MarkDeleted(id, data)
+}
+
 // StartMessageSend atomically moves a queued message to Sending.
 func (s Storage) StartMessageSend(id []byte) (msg.QueuedMessage, bool, error) {
 	return s.messages.StartSend(id)

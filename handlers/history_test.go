@@ -58,12 +58,31 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	if err != nil {
 		t.Fatal("❌", err)
 	}
+	deletedIn, err := proto.Marshal(&protocol.GhostMessage{
+		Id: "id-deleted-in", SenderId: "peer-1", Timestamp: at.Unix(),
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	deletedOut, err := proto.Marshal(&protocol.GhostMessage{
+		Id: "id-deleted-out", SenderId: "me", Timestamp: at.Unix(),
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	deleteControl, err := proto.Marshal(protocol.NewTextMessage("me", protocol.GhostMessage_DELETE, "control-payload"))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
 
 	store := &fakeHistoryStore{items: []messages.Message{
 		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Data: incoming},
 		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: at.UnixNano(), Data: outgoing},
 		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Failed, Timestamp: at.UnixNano(), Data: outgoing},
 		{Peer: "peer-1", Direction: messages.Outgoing, Timestamp: at.UnixNano(), Data: image},
+		{Peer: "peer-1", Direction: messages.Incoming, Status: messages.Deleted, Timestamp: at.UnixNano(), Data: deletedIn},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Deleted, Timestamp: at.UnixNano(), Data: deletedOut},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: at.UnixNano(), Data: deleteControl},
 		{Peer: "peer-1", Direction: messages.Incoming, Data: []byte("not a message")},
 	}}
 	roster := fakeAliasSource{"peer-1": "Alice"}
@@ -91,14 +110,21 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 		`<b>hi</b>`,
 		`AQID`,
 		`pic`,
+		`class="msg-chat is-in deleted"`,
+		`class="msg-chat is-out deleted"`,
+		`id="msg-id-deleted-in"`,
+		`id="msg-id-deleted-out"`,
+		`message deleted`,
 		at.Format(time.TimeOnly),
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("❌ history body does not contain %q:\n%s", want, body)
 		}
 	}
-	if strings.Contains(body, "not a message") {
-		t.Fatal("❌ invalid stored payload was rendered")
+	for _, unwanted := range []string{"not a message", "control-payload"} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("❌ history body contains %q:\n%s", unwanted, body)
+		}
 	}
 }
 

@@ -49,6 +49,7 @@ type Notifier interface {
 	NotifySendForward(msgID, note string, inner *protocol.GhostMessage, to types.GhostID, alias string)
 	NotifyReaction(messageID, from, code string)
 	NotifyReactionDelete(messageID, from string)
+	NotifyDeleted(msgID string, peer types.GhostID, alias string, ts time.Time, outgoing bool)
 	NotifyFailed(msgID string)
 	NotifyAlert(text string)
 }
@@ -62,6 +63,7 @@ type messageStore interface {
 	RequeueMessage(id []byte) error
 	FailMessage(id []byte) error
 	RawMessage(id []byte) ([]byte, error)
+	MarkMessageDeleted(id, data []byte) error
 	Reaction(msgID string, from types.GhostID) (string, bool, error)
 	SaveReaction(msgID string, from types.GhostID, code string) error
 	DeleteReaction(msgID string, from types.GhostID) error
@@ -167,6 +169,11 @@ func (s Service) Deliver(id []byte) error {
 	}
 
 	data, err := s.store.RawMessage(id)
+	if errors.Is(err, messages.ErrDeleted) {
+		// The message was deleted after the worker claimed it; its payload is
+		// already wiped and must not reach the peer.
+		return nil
+	}
 	if err != nil {
 		logger.Fail("failed to load queued message", "id", string(item.ID), "peer", item.Peer, "error", err)
 		if ferr := s.store.FailMessage(id); ferr != nil {
@@ -332,6 +339,58 @@ func (s Service) removeReaction(msgID string, to types.GhostID) (string, error) 
 	}
 	s.notify.NotifyReactionDelete(msgID, string(s.fromID))
 	return msg.GetId(), s.sendData(data, to)
+}
+
+// DeleteMessage wipes a locally stored message. An outgoing message that may
+// already have reached the peer also queues a DELETE control message; a message
+// that never left the outgoing queue, and any incoming message removed locally,
+// is wiped without network traffic. The returned ID is the DELETE message ID, or
+// empty when nothing has to be sent.
+func (s Service) DeleteMessage(msgID string, to types.GhostID) (string, error) {
+	if s.store == nil {
+		return "", errors.New("message store is nil")
+	}
+	if err := s.checkContact(to); err != nil {
+		return "", err
+	}
+
+	deletion, err := messages.Delete(s.store, msgID, nil)
+	switch {
+	case errors.Is(err, messages.ErrDeleted):
+		return "", nil
+	case errors.Is(err, messages.ErrNotSent):
+		s.notifyDeleted(deletion, to)
+		return "", nil
+	case err != nil:
+		logger.Warn("failed to delete message", "msgID", msgID, "to", s.repo.Alias(to), "error", err)
+		return "", fmt.Errorf("failed to delete message: %w", err)
+	}
+	s.notifyDeleted(deletion, to)
+
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_DELETE, msgID)
+	data, err := s.marshal(msg, to)
+	if err != nil {
+		return msg.GetId(), err
+	}
+	if err := s.save(msg, data, to); err != nil {
+		return msg.GetId(), err
+	}
+	return msg.GetId(), nil
+}
+
+// notifyDeleted replaces the wiped row in the open chat.
+func (s Service) notifyDeleted(deletion messages.Deletion, to types.GhostID) {
+	alias := s.repo.Alias(to)
+	if alias == "" {
+		alias = string(to)
+	}
+	s.notify.NotifyDeleted(
+		deletion.MessageID,
+		to,
+		alias,
+		deletion.Timestamp,
+		deletion.SenderID == s.fromID,
+	)
 }
 
 // SaveRawHTML stores an HTML message in the outgoing queue.

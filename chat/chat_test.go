@@ -83,6 +83,12 @@ type fakeNotifier struct {
 
 	alertText string
 	failedID  string
+
+	deletedID       string
+	deletedPeer     types.GhostID
+	deletedAlias    string
+	deletedTime     time.Time
+	deletedOutgoing bool
 }
 
 func (f *fakeNotifier) NotifySend(msgID string, text any, to types.GhostID, alias string) {
@@ -109,6 +115,17 @@ func (f *fakeNotifier) NotifyAlert(text string) { f.alertText = text }
 
 func (f *fakeNotifier) NotifyFailed(msgID string) { f.failedID = msgID }
 
+func (f *fakeNotifier) NotifyDeleted(
+	msgID string,
+	peer types.GhostID,
+	alias string,
+	ts time.Time,
+	outgoing bool,
+) {
+	f.deletedID, f.deletedPeer, f.deletedAlias, f.deletedTime, f.deletedOutgoing =
+		msgID, peer, alias, ts, outgoing
+}
+
 type savedMessage struct {
 	peer      types.GhostID
 	direction messages.Direction
@@ -134,7 +151,8 @@ type fakeStore struct {
 	peers     map[string]types.GhostID
 	statusErr error
 
-	raw map[string][]byte
+	attempted map[string]bool
+	raw       map[string][]byte
 }
 
 func (f *fakeStore) SaveMessage(peer types.GhostID, id, data []byte, status messages.Status, direction messages.Direction) ([]byte, error) {
@@ -156,11 +174,40 @@ func (f *fakeStore) SaveMessage(peer types.GhostID, id, data []byte, status mess
 }
 
 func (f *fakeStore) RawMessage(id []byte) ([]byte, error) {
+	if f.statuses[string(id)] == messages.Deleted {
+		return nil, messages.ErrDeleted
+	}
 	body, ok := f.raw[string(id)]
 	if !ok {
 		return nil, errors.New("message not found")
 	}
 	return body, nil
+}
+
+func (f *fakeStore) MarkMessageDeleted(id, data []byte) error {
+	key := string(id)
+	if f.statuses == nil {
+		f.statuses = make(map[string]messages.Status)
+	}
+	if f.statuses[key] == messages.Deleted {
+		return messages.ErrDeleted
+	}
+	if _, ok := f.raw[key]; !ok {
+		return messages.ErrNotFound
+	}
+	needsRemote := true
+	switch f.statuses[key] {
+	case messages.Received:
+		needsRemote = false
+	case messages.Queued:
+		needsRemote = f.attempted[key]
+	}
+	f.statuses[key] = messages.Deleted
+	f.raw[key] = data
+	if needsRemote {
+		return nil
+	}
+	return messages.ErrNotSent
 }
 
 func (f *fakeStore) StartMessageSend(id []byte) (messages.QueuedMessage, bool, error) {
@@ -172,6 +219,10 @@ func (f *fakeStore) StartMessageSend(id []byte) (messages.QueuedMessage, bool, e
 		return messages.QueuedMessage{}, false, nil
 	}
 	f.statuses[key] = messages.Sending
+	if f.attempted == nil {
+		f.attempted = make(map[string]bool)
+	}
+	f.attempted[key] = true
 	return messages.QueuedMessage{ID: append([]byte(nil), id...), Peer: f.peers[key]}, true, nil
 }
 
@@ -900,5 +951,116 @@ func TestServiceSetReactionRejectsUnknownContact(t *testing.T) {
 	}
 	if notify.reactionID != "" {
 		t.Fatalf("❌ NotifyReaction(%q), want none", notify.reactionID)
+	}
+}
+
+func TestServiceDeletesQueuedMessageLocally(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	target := protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "secret")
+	body, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[target.GetId()] = body
+	rec.statuses = map[string]messages.Status{target.GetId(): messages.Queued}
+	rec.peers = map[string]types.GhostID{target.GetId(): "ghost-1"}
+
+	id, err := svc.DeleteMessage(target.GetId(), "ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if id != "" {
+		t.Fatalf("❌ DeleteMessage returned %q, want no DELETE for a never-sent message", id)
+	}
+	if rec.statuses[target.GetId()] != messages.Deleted {
+		t.Fatalf("❌ status = %v, want Deleted", rec.statuses[target.GetId()])
+	}
+	if notify.deletedID != target.GetId() ||
+		notify.deletedPeer != "ghost-1" ||
+		notify.deletedAlias != "Alice" ||
+		!notify.deletedOutgoing ||
+		!notify.deletedTime.Equal(time.Unix(target.GetTimestamp(), 0)) {
+		t.Fatalf("❌ NotifyDeleted(%+v), want the outgoing row data", notify)
+	}
+	if len(rec.records) != 0 || channel.msg != nil {
+		t.Fatal("❌ a local deletion reached storage or the network")
+	}
+}
+
+func TestServiceQueuesDeleteForDeliveredMessage(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	target := protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "secret")
+	body, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[target.GetId()] = body
+	rec.statuses = map[string]messages.Status{target.GetId(): messages.Delivered}
+	rec.peers = map[string]types.GhostID{target.GetId(): "ghost-1"}
+
+	id, err := svc.DeleteMessage(target.GetId(), "ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if id == "" {
+		t.Fatal("❌ DeleteMessage returned no DELETE for a delivered message")
+	}
+	if len(rec.records) != 1 {
+		t.Fatalf("❌ saved %d messages, want the DELETE only", len(rec.records))
+	}
+	deletion := rec.records[0]
+	if deletion.msg.GetType() != protocol.GhostMessage_DELETE || deletion.msg.GetText() != target.GetId() {
+		t.Fatalf("❌ queued %v with text %q, want DELETE of %q", deletion.msg.GetType(), deletion.msg.GetText(), target.GetId())
+	}
+	if deletion.status != messages.Queued || deletion.direction != messages.Outgoing || deletion.peer != "ghost-1" {
+		t.Fatalf("❌ queued %+v, want a queued outgoing DELETE for ghost-1", deletion)
+	}
+	if id != deletion.msg.GetId() {
+		t.Fatalf("❌ DeleteMessage returned %q, want %q", id, deletion.msg.GetId())
+	}
+	if notify.deletedID != target.GetId() ||
+		notify.deletedPeer != "ghost-1" ||
+		notify.deletedAlias != "Alice" ||
+		!notify.deletedOutgoing ||
+		!notify.deletedTime.Equal(time.Unix(target.GetTimestamp(), 0)) {
+		t.Fatalf("❌ NotifyDeleted(%+v), want the outgoing row data", notify)
+	}
+	if channel.msg != nil {
+		t.Fatal("❌ the delete was sent synchronously, want the queue worker to do it")
+	}
+}
+
+func TestServiceDeletesIncomingMessageLocally(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "secret")
+	body, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[target.GetId()] = body
+	rec.statuses = map[string]messages.Status{target.GetId(): messages.Received}
+	rec.peers = map[string]types.GhostID{target.GetId(): "peer-1"}
+
+	id, err := svc.DeleteMessage(target.GetId(), "ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if id != "" || len(rec.records) != 0 || channel.msg != nil {
+		t.Fatal("❌ a locally removed incoming message reached the network")
+	}
+	if rec.statuses[target.GetId()] != messages.Deleted {
+		t.Fatalf("❌ status = %v, want Deleted", rec.statuses[target.GetId()])
+	}
+	if notify.deletedID != target.GetId() ||
+		notify.deletedPeer != "ghost-1" ||
+		notify.deletedAlias != "Alice" ||
+		notify.deletedOutgoing {
+		t.Fatalf("❌ NotifyDeleted(%+v), want the incoming row data", notify)
 	}
 }

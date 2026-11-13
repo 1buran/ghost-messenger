@@ -119,6 +119,9 @@ func (h Repo) UpdateStatus(id []byte, update func(current msg.Status) msg.Status
 		if err != nil {
 			return err
 		}
+		if current.status == msg.Deleted {
+			return nil
+		}
 		next := update(current.status)
 		if next == current.status {
 			return nil
@@ -252,6 +255,9 @@ func (h Repo) RawMessage(id []byte) ([]byte, error) {
 		m, err := metaByID(txn, id)
 		if err != nil {
 			return err
+		}
+		if m.status == msg.Deleted {
+			return msg.ErrDeleted
 		}
 		suffix := make([]byte, 0, nanoWidth+1+len(id))
 		suffix = append(suffix, m.nano...)

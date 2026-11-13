@@ -29,6 +29,13 @@ type OutgoingReaction struct {
 	Toggle bool
 }
 
+// OutgoingDelete asks the outbox to wipe a stored message. Own outgoing
+// messages also queue a DELETE for the peer when they may already be there.
+type OutgoingDelete struct {
+	To    types.GhostID
+	MsgID string
+}
+
 // OutgoingForward asks the outbox to forward the stored messages to every
 // target. The messages are read and copied inside the effect, not in the HTTP
 // handler.
@@ -42,6 +49,7 @@ type OutgoingForward struct {
 type sender interface {
 	SaveText(text string, to types.GhostID) (string, error)
 	SaveImage(data []byte, title string, to types.GhostID) (string, error)
+	DeleteMessage(msgID string, to types.GhostID) (string, error)
 	SetReaction(msgID, code string, to types.GhostID) (string, error)
 	ToggleReaction(msgID, code string, to types.GhostID) (string, error)
 	SaveForward(ids []string, to []types.GhostID) []SavedMessage
@@ -90,6 +98,14 @@ func (o *Outbox) Update(msg core.Msg) core.Effect {
 				_, _ = o.send.SetReaction(msg.MsgID, msg.Code, msg.To)
 			}
 			return nil
+		}
+	case OutgoingDelete:
+		return func() core.Msg {
+			id, err := o.send.DeleteMessage(msg.MsgID, msg.To)
+			if err != nil || id == "" {
+				return nil
+			}
+			return MessageQueued{ID: id}
 		}
 	case OutgoingForward:
 		return func() core.Msg {

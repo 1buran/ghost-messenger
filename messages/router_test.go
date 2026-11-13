@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -124,6 +125,9 @@ type fakeStore struct {
 	statuses  map[string]Status
 	peers     map[string]types.GhostID
 	statusErr error
+
+	attempted map[string]bool
+	raw       map[string][]byte
 }
 
 func (f *fakeStore) SaveMessage(peer types.GhostID, id, data []byte, status Status, direction Direction) ([]byte, error) {
@@ -131,8 +135,57 @@ func (f *fakeStore) SaveMessage(peer types.GhostID, id, data []byte, status Stat
 	if err := proto.Unmarshal(data, msg); err != nil {
 		return nil, err
 	}
+	if f.statuses == nil {
+		f.statuses = make(map[string]Status)
+	}
+	if f.peers == nil {
+		f.peers = make(map[string]types.GhostID)
+	}
+	if f.raw == nil {
+		f.raw = make(map[string][]byte)
+	}
 	f.records = append(f.records, savedMessage{peer: peer, direction: direction, status: status, data: data, msg: msg})
+	f.statuses[msg.GetId()] = status
+	f.peers[msg.GetId()] = peer
+	f.raw[msg.GetId()] = data
 	return []byte("suffix"), f.err
+}
+
+func (f *fakeStore) RawMessage(id []byte) ([]byte, error) {
+	if f.statuses[string(id)] == Deleted {
+		return nil, ErrDeleted
+	}
+	body, ok := f.raw[string(id)]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return body, nil
+}
+
+func (f *fakeStore) MarkMessageDeleted(id, data []byte) error {
+	key := string(id)
+	if f.statuses == nil {
+		f.statuses = make(map[string]Status)
+	}
+	if f.statuses[key] == Deleted {
+		return ErrDeleted
+	}
+	if _, ok := f.raw[key]; !ok {
+		return ErrNotFound
+	}
+	needsRemote := true
+	switch f.statuses[key] {
+	case Received:
+		needsRemote = false
+	case Queued:
+		needsRemote = f.attempted[key]
+	}
+	f.statuses[key] = Deleted
+	f.raw[key] = data
+	if needsRemote {
+		return nil
+	}
+	return ErrNotSent
 }
 
 func (f *fakeStore) MarkMessageDelivered(id []byte, from types.GhostID) error {
@@ -189,10 +242,17 @@ type fakeNotifier struct {
 	subText   string
 	unsubText string
 	ackID     string
-	spec      []byte
-	specPeer  types.GhostID
-	specSet   bool
-	infoText  string
+	deletedID string
+
+	deletedPeer     types.GhostID
+	deletedAlias    string
+	deletedTime     time.Time
+	deletedOutgoing bool
+
+	spec     []byte
+	specPeer types.GhostID
+	specSet  bool
+	infoText string
 }
 
 func (f *fakeNotifier) NotifyRecv(msgID, from string, text any, peer types.GhostID) {
@@ -225,6 +285,16 @@ func (f *fakeNotifier) NotifyUnsubscribe(text string) {
 	f.unsubText = text
 }
 func (f *fakeNotifier) NotifyAck(messageID string) { f.ackID = messageID }
+func (f *fakeNotifier) NotifyDeleted(
+	messageID string,
+	peer types.GhostID,
+	alias string,
+	ts time.Time,
+	outgoing bool,
+) {
+	f.deletedID, f.deletedPeer, f.deletedAlias, f.deletedTime, f.deletedOutgoing =
+		messageID, peer, alias, ts, outgoing
+}
 func (f *fakeNotifier) NotifySpec(peer types.GhostID, bs64 []byte) {
 	f.spec, f.specPeer, f.specSet = bs64, peer, true
 }
@@ -318,6 +388,131 @@ func TestRouterDispatchesReactionRemoval(t *testing.T) {
 	if notifier.reactionDeleteID != msgID || notifier.reactionDeleteFrom != "peer-1" {
 		t.Fatalf("❌ NotifyReactionDelete(%q, %q), want (%q, peer-1)",
 			notifier.reactionDeleteID, notifier.reactionDeleteFrom, msgID)
+	}
+}
+
+func TestRouterDeletesMessageFromItsAuthor(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "Alice"},
+		saved:   map[types.GhostID]bool{"peer-1": true},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	notifier := &fakeNotifier{}
+	store := &fakeStore{}
+	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "secret")
+	data, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := store.SaveMessage("peer-1", []byte(target.GetId()), data, Received, Incoming); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_DELETE,
+		Id:       testUUID,
+		Text:     target.GetId(),
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if got := store.statuses[target.GetId()]; got != Deleted {
+		t.Fatalf("❌ stored status = %v, want Deleted", got)
+	}
+	if notifier.deletedID != target.GetId() ||
+		notifier.deletedPeer != "peer-1" ||
+		notifier.deletedAlias != "Alice" ||
+		notifier.deletedOutgoing ||
+		!notifier.deletedTime.Equal(time.Unix(target.GetTimestamp(), 0)) {
+		t.Fatalf("❌ NotifyDeleted(%+v), want the incoming row data", notifier)
+	}
+}
+
+func TestRouterRejectsDeleteFromAnotherAuthor(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "Alice", "peer-2": "Bob"},
+		saved:   map[types.GhostID]bool{"peer-1": true, "peer-2": true},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	notifier := &fakeNotifier{}
+	store := &fakeStore{}
+	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "secret")
+	data, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := store.SaveMessage("peer-1", []byte(target.GetId()), data, Received, Incoming); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_DELETE,
+		Id:       testUUID,
+		Text:     target.GetId(),
+		SenderId: "peer-2",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if got := store.statuses[target.GetId()]; got != Received {
+		t.Fatalf("❌ stored status = %v, want Received", got)
+	}
+	if notifier.deletedID != "" {
+		t.Fatalf("❌ NotifyDeleted(%q), want no notification", notifier.deletedID)
+	}
+}
+
+func TestRouterIgnoresDeleteOfUnknownMessage(t *testing.T) {
+	t.Parallel()
+
+	router, _, notifier := newTestRouter(t)
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_DELETE,
+		Id:       testUUID,
+		Text:     "123e4567-e89b-12d3-a456-426614174099",
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if notifier.deletedID != "" {
+		t.Fatalf("❌ NotifyDeleted(%q), want no notification", notifier.deletedID)
+	}
+}
+
+func TestRouterIgnoresDeleteWithInvalidID(t *testing.T) {
+	t.Parallel()
+
+	router, _, notifier := newTestRouter(t)
+	if eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_DELETE,
+		Id:       testUUID,
+		Text:     "not-a-uuid",
+		SenderId: "peer-1",
+	})); eff != nil {
+		t.Fatal("❌ expected no effect for an invalid target ID")
+	}
+	if notifier.deletedID != "" {
+		t.Fatal("❌ NotifyDeleted was called for an invalid target ID")
 	}
 }
 
@@ -632,7 +827,7 @@ func TestNewRouterRejectsNilDependencies(t *testing.T) {
 		t.Fatal("❌ NewRouter(nil meet) succeeded, want error")
 	}
 	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, &fakeRmbot{}, &fakeMeeter{}, nil); err == nil {
-		t.Fatal("❌ NewRouter(nil delivery) succeeded, want error")
+		t.Fatal("❌ NewRouter(nil message state) succeeded, want error")
 	}
 }
 

@@ -19,6 +19,9 @@ type fakeSender struct {
 	reactionID     string
 	reactionCode   string
 	reactionToggle bool
+	deleteID       string
+	deleteTo       types.GhostID
+	deleteOpID     string
 	forwardIDs     []string
 	forwardTo      []types.GhostID
 }
@@ -31,6 +34,11 @@ func (f *fakeSender) SaveText(text string, to types.GhostID) (string, error) {
 func (f *fakeSender) SaveImage(data []byte, title string, to types.GhostID) (string, error) {
 	f.imageData, f.imageTtl, f.imageTo = data, title, to
 	return "msg-2", nil
+}
+
+func (f *fakeSender) DeleteMessage(msgID string, to types.GhostID) (string, error) {
+	f.deleteID, f.deleteTo = msgID, to
+	return f.deleteOpID, nil
 }
 
 func (f *fakeSender) SetReaction(msgID, code string, to types.GhostID) (string, error) {
@@ -173,6 +181,47 @@ func TestOutboxSavesForwardAndSignals(t *testing.T) {
 	if !ok || len(signal.Messages) != 2 ||
 		signal.Messages[0].ID != "fwd-1" || signal.Messages[1].ID != "fwd-2" {
 		t.Fatalf("❌ signal = %#v, want MessagesQueued{[fwd-1 fwd-2]}", result)
+	}
+}
+
+func TestOutboxQueuesDeletionAndSignals(t *testing.T) {
+	t.Parallel()
+
+	sender := &fakeSender{deleteOpID: "delete-1"}
+	outbox, err := NewOutbox(sender)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := outbox.Update(OutgoingDelete{To: "peer-1", MsgID: "msg-1"})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	result := eff()
+
+	if sender.deleteID != "msg-1" || sender.deleteTo != "peer-1" {
+		t.Fatalf("❌ DeleteMessage(%q, %q), want (msg-1, peer-1)", sender.deleteID, sender.deleteTo)
+	}
+	signal, ok := result.(MessageQueued)
+	if !ok || signal.ID != "delete-1" {
+		t.Fatalf("❌ signal = %#v, want MessageQueued{ID: delete-1}", result)
+	}
+}
+
+func TestOutboxStaysSilentForLocalDeletion(t *testing.T) {
+	t.Parallel()
+
+	outbox, err := NewOutbox(&fakeSender{})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := outbox.Update(OutgoingDelete{To: "peer-1", MsgID: "msg-1"})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	if result := eff(); result != nil {
+		t.Fatalf("❌ effect result = %#v, want nil for a local-only deletion", result)
 	}
 }
 

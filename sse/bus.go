@@ -74,6 +74,8 @@ const (
 	ReactDelMsg SSEMessageType = "ReactDel"
 	// FailMsg marks an outgoing message whose send attempt failed.
 	FailMsg SSEMessageType = "Failed"
+	// DeleteMsg asks the client to wipe the rendered payload of a message.
+	DeleteMsg SSEMessageType = "Delete"
 
 	// PresenceMsg carries one rendered contact row; the row uses an htmx
 	// out-of-band swap to replace its existing #peer-<id> element.
@@ -235,6 +237,15 @@ func (b *Bus) NotifyReactionDelete(messageID, from string) {
 // the UI can paint its left rail with the alert red.
 func (b *Bus) NotifyFailed(messageID string) {
 	b.dispatcher.Dispatch(SSEMessage{Type: FailMsg, Text: []byte(messageID)})
+}
+
+// NotifyDeleted replaces the rendered message row with the deleted placeholder;
+// the row uses an htmx out-of-band swap to replace its existing #msg-<id>.
+func (b *Bus) NotifyDeleted(messageID string, peer types.GhostID, alias string, ts time.Time, outgoing bool) {
+	b.dispatcher.Dispatch(SSEMessage{
+		Type: DeleteMsg,
+		Text: htmlpart.MessageDeletedOOB(messageID, peer, alias, ts, outgoing),
+	})
 }
 
 // NotifySpec publishes the manifest of a bot to the open chat. A nil payload

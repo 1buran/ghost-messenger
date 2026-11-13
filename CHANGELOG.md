@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- `chat.Notifier` now includes `NotifyDeleted`; custom notifier implementations
+  must handle the deleted message row.
+
+### Added
+
+- Message deletion: the author can delete a message for both sides, or remove any
+  message locally; the payload and reactions are wiped and replaced with a
+  `message deleted` placeholder. A `DELETE` control message uses the durable
+  outgoing queue, while a message that never left the queue is removed without
+  network traffic. Deleting asks for confirmation first.
+- `DELETE` protocol message and `Deleted` message status.
+- SSE `Delete` frame carrying an out-of-band rendered row for the live chat.
+
+### Changed
+
+- The chat layout is split into reusable partials for the message menu, deletion
+  dialog, emoji pickers and forward dialog.
+
+### Security
+
+- A received `DELETE` is applied only when its sender is the original message
+  author; mismatched and unknown targets are ignored.
+
 ## [v0.21.0] - 2026-11-11
 
 ### Backward Incompatible Changes

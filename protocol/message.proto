@@ -29,6 +29,10 @@ message GhostMessage {
     // REACTION_DELETE carries the target message ID in text and removes the
     // sender's reaction from it.
     REACTION_DELETE = 15;
+    // DELETE carries the target message ID in text and asks its recipient to
+    // remove the message. Only the author of the target may delete it remotely;
+    // a local-only removal never leaves the device.
+    DELETE = 16;
   }
 
   Type type = 1;

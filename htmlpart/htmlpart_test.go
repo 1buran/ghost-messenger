@@ -46,7 +46,8 @@ func TestLoadParts(t *testing.T) {
 		"meet-request.html",
 		"msg-to.html", "msg-from.html",
 		"msg-sys.html", "msg-chat.html", "img-from.html", "img-to.html", "img-body.html",
-		"msg-forward-from.html", "msg-forward-to.html", "msg-log.html", "reactions.html",
+		"msg-forward-from.html", "msg-forward-to.html", "msg-deleted.html",
+		"msg-log.html", "reactions.html",
 	} {
 		if parts.Lookup(name) == nil {
 			t.Fatalf("❌ template %q was not loaded", name)
@@ -211,6 +212,44 @@ func TestMessageImageTemplates(t *testing.T) {
 	to := MessageImageTo("id-1", "AQID", "pic", "ghost-1", "Alice", testTime, false, false, "")
 	if !bytes.Contains(to, []byte("id-1")) || !bytes.Contains(to, []byte("pic")) {
 		t.Fatalf("❌ MessageImageTo = %s, want it to contain the id and caption", to)
+	}
+}
+
+func TestMessageDeletedTemplate(t *testing.T) {
+	t.Parallel()
+
+	incoming := MessageDeleted("id-1", "ghost-1", "Alice", testTime, false)
+	for _, want := range []string{
+		`class="msg-chat is-in deleted"`,
+		`data-msg-id="id-1"`,
+		`data-peer="ghost-1"`,
+		"Alice",
+		"message deleted",
+	} {
+		if !bytes.Contains(incoming, []byte(want)) {
+			t.Errorf("❌ incoming deleted row = %s, want %q", incoming, want)
+		}
+	}
+	for _, unwanted := range []string{"ack-status", "reactions", "hx-swap-oob", "x-init"} {
+		if bytes.Contains(incoming, []byte(unwanted)) {
+			t.Fatalf("❌ incoming deleted row = %s, want no %q", incoming, unwanted)
+		}
+	}
+
+	outgoing := MessageDeleted("id-2", "ghost-1", "Alice", testTime, true)
+	if !bytes.Contains(outgoing, []byte(`class="msg-chat is-out deleted"`)) {
+		t.Fatalf("❌ outgoing deleted row = %s, want the is-out class", outgoing)
+	}
+
+	oob := MessageDeletedOOB("id-3", "ghost-1", "Alice", testTime, false)
+	for _, want := range []string{
+		`hx-swap-oob="outerHTML"`,
+		`x-init="if (messageMenu.id === 'id-3')`,
+		`id="msg-id-3"`,
+	} {
+		if !bytes.Contains(oob, []byte(want)) {
+			t.Errorf("❌ OOB deleted row = %s, want %q", oob, want)
+		}
 	}
 }
 

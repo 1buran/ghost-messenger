@@ -197,6 +197,20 @@ a group, `DM` is a direct conversation, `read-only` is IRC Mode without a
 composer, and `Quick Reply` is the IRC Mode target badge, not a separate
 conversation.
 
+## Message deletion
+
+`POST /delete` takes `messageID` and `targetID` and wipes the stored message.
+The payload is removed from the history, the row is rendered as `message
+deleted`, and its reactions are dropped. A message of the peer can be removed
+only on this device; the peer keeps its copy.
+
+Deleting an own message that may already be on the peer also queues a `DELETE`
+control message with the target UUID in `text`. It uses the same durable queue
+as regular messages, so an offline peer receives it when it appears online. A
+message that never left the outgoing queue is cancelled locally without sending
+a `DELETE`. The receiver wipes a target only when its author matches the sender
+of the `DELETE`.
+
 ## Sharing identity
 
 The Settings screen shows the local name and Ghost ID and offers a share action.

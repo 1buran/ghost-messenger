@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/1buran/ghost-messenger/core"
+	"github.com/1buran/ghost-messenger/types"
 )
 
 func TestSSEMessageModelForwardsToBus(t *testing.T) {
@@ -71,6 +72,34 @@ func TestBusNotifyFailedGoesThroughDispatcher(t *testing.T) {
 	case frame := <-SSEMEssageBus:
 		got := string(frame.Bytes())
 		if !strings.Contains(got, "event: Failed") || !strings.Contains(got, "msg-1") {
+			t.Fatalf("❌ unexpected frame: %s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the forwarded frame")
+	}
+}
+
+func TestBusNotifyDeletedGoesThroughDispatcher(t *testing.T) {
+	// Serial: the test consumes from the shared package-level SSEMEssageBus.
+	for len(SSEMEssageBus) > 0 {
+		<-SSEMEssageBus
+	}
+
+	ctx := t.Context()
+
+	d := core.NewDispatcher()
+	d.RegisterConsumer(&SSEMessage{})
+	go d.Run(ctx)
+
+	bus := NewBus(d)
+	bus.NotifyDeleted("msg-1", types.GhostID("peer-1"), "Alice", time.Unix(1, 0), false)
+
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		if !strings.Contains(got, "event: Delete") ||
+			!strings.Contains(got, `hx-swap-oob="outerHTML"`) ||
+			!strings.Contains(got, "message deleted") {
 			t.Fatalf("❌ unexpected frame: %s", got)
 		}
 	case <-time.After(2 * time.Second):

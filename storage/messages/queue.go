@@ -233,15 +233,13 @@ func (h Repo) MarkWaitForAck(id []byte) error {
 	return nil
 }
 
-// Requeue returns a message that was not delivered to the queue.
+// Requeue returns a message that was not delivered to the queue. The queue
+// value keeps the last attempt time: a later deletion uses it to tell a message
+// that never left the device from one that may already be on the peer.
 func (h Repo) Requeue(id []byte) error {
-	err := h.updateMeta(id, func(txn *badger.Txn, m meta) (msg.Status, bool, error) {
+	err := h.updateMeta(id, func(_ *badger.Txn, m meta) (msg.Status, bool, error) {
 		if m.status != msg.Sending && m.status != msg.WaitForAck {
 			return m.status, false, nil
-		}
-		key := queueKey(m.peer, messageSuffix(m.nano, id))
-		if err := txn.Set(key, nil); err != nil {
-			return m.status, false, err
 		}
 		return msg.Queued, true, nil
 	})
@@ -262,7 +260,8 @@ func (h Repo) fail(id []byte) (bool, error) {
 	changed := false
 	err := h.updateMeta(id, func(txn *badger.Txn, m meta) (msg.Status, bool, error) {
 		changed = false
-		if m.status == msg.Delivered || m.status == msg.Received || m.status == msg.Failed {
+		if m.status == msg.Delivered || m.status == msg.Received ||
+			m.status == msg.Failed || m.status == msg.Deleted {
 			return m.status, false, nil
 		}
 		if err := txn.Delete(queueKey(m.peer, messageSuffix(m.nano, id))); err != nil {
@@ -288,7 +287,7 @@ func (h Repo) MarkDelivered(id []byte, from types.GhostID) error {
 		if m.peer != from {
 			return m.status, false, msg.ErrSenderMismatch
 		}
-		if m.direction == msg.Incoming || m.status == msg.Received {
+		if m.direction == msg.Incoming || m.status == msg.Received || m.status == msg.Deleted {
 			return m.status, false, nil
 		}
 		if err := txn.Delete(queueKey(m.peer, messageSuffix(m.nano, id))); err != nil {
@@ -329,8 +328,8 @@ func (h Repo) updateMeta(id []byte, fn func(txn *badger.Txn, m meta) (msg.Status
 		if !next.Valid() {
 			return fmt.Errorf("message status %d is unknown", next)
 		}
-		if m.direction == msg.Incoming && next != msg.Received {
-			return errors.New("incoming message must be received")
+		if m.direction == msg.Incoming && next != msg.Received && next != msg.Deleted {
+			return errors.New("incoming message must be received or deleted")
 		}
 		if m.direction == msg.Outgoing && next == msg.Received {
 			return errors.New("outgoing message cannot be received")

@@ -83,6 +83,25 @@ func TestReactionDeleteMessageRoundTrip(t *testing.T) {
 	}
 }
 
+func TestDeleteMessageRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	target := "123e4567-e89b-12d3-a456-426614174001"
+	msg := NewTextMessage("ghost-1", GhostMessage_DELETE, target)
+
+	payload, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	got := new(GhostMessage)
+	if err := proto.Unmarshal(payload, got); err != nil {
+		t.Fatal("❌", err)
+	}
+	if got.GetType() != GhostMessage_DELETE || got.GetText() != target || len(got.GetBlob()) != 0 {
+		t.Fatalf("❌ got type %v, text %q, blob %q", got.GetType(), got.GetText(), got.GetBlob())
+	}
+}
+
 func TestNewBlobMessage(t *testing.T) {
 	t.Parallel()
 

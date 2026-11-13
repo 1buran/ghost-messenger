@@ -84,15 +84,20 @@ func historyMessage(item messages.Message, alias string) []byte {
 	if err := proto.Unmarshal(item.Data, msg); err != nil {
 		return nil
 	}
-	if msg.GetType() == protocol.GhostMessage_REACTION {
+	if msg.GetType() == protocol.GhostMessage_REACTION ||
+		msg.GetType() == protocol.GhostMessage_DELETE {
 		return nil
 	}
 	if alias == "" {
 		alias = string(item.Peer)
 	}
-	reactions := htmlpart.ReactionsHTML(item.Reactions)
 
 	ts := time.Unix(0, item.Timestamp)
+	if item.Status == messages.Deleted {
+		return htmlpart.MessageDeleted(msg.GetId(), item.Peer, alias, ts, item.Direction == messages.Outgoing)
+	}
+	reactions := htmlpart.ReactionsHTML(item.Reactions)
+
 	switch item.Direction {
 	case messages.Incoming:
 		switch msg.GetType() {

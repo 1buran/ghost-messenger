@@ -58,7 +58,8 @@ func needsAck(msg *protocol.GhostMessage) bool {
 		return domain.IsRoomName(msg.GetText())
 	case protocol.GhostMessage_REACTION:
 		return domain.IsUUID(msg.GetText()) && domain.IsReactionCode(string(msg.GetBlob()))
-	case protocol.GhostMessage_REACTION_DELETE:
+	case protocol.GhostMessage_REACTION_DELETE,
+		protocol.GhostMessage_DELETE:
 		return domain.IsUUID(msg.GetText())
 	default:
 		return false

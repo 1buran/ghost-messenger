@@ -110,6 +110,24 @@ func MessageFrom(msgID string, text any, peer types.GhostID, alias any, ts time.
 	})
 }
 
+// MessageDeleted renders a row whose payload was wiped. The direction decides
+// the color: own messages use purple, the peer's messages use rose.
+func MessageDeleted(msgID string, peer types.GhostID, alias string, ts time.Time, outgoing bool) []byte {
+	return messageDeleted(msgID, peer, alias, ts, outgoing, false)
+}
+
+// MessageDeletedOOB renders the deleted row for an out-of-band swap over SSE.
+func MessageDeletedOOB(msgID string, peer types.GhostID, alias string, ts time.Time, outgoing bool) []byte {
+	return messageDeleted(msgID, peer, alias, ts, outgoing, true)
+}
+
+func messageDeleted(msgID string, peer types.GhostID, alias string, ts time.Time, outgoing, oob bool) []byte {
+	return renderTemplate("msg-deleted.html", map[string]any{
+		"ID": msgID, "Peer": peer, "Alias": alias,
+		"Time": ts.Format(time.TimeOnly), "Out": outgoing, "OOB": oob,
+	})
+}
+
 func MessageAlert(text string) []byte {
 	return renderTemplate("msg-sys.html", map[string]any{"Type": "alert", "Text": text})
 }

@@ -66,8 +66,8 @@ func parseMeta(value, id []byte) (meta, error) {
 		return meta{}, errors.New("message meta has an empty peer")
 	}
 	nano := value[len(value)-nanoWidth:]
-	if direction == msg.Incoming && status != msg.Received {
-		return meta{}, errors.New("incoming message must be received")
+	if direction == msg.Incoming && status != msg.Received && status != msg.Deleted {
+		return meta{}, errors.New("incoming message must be received or deleted")
 	}
 	if direction == msg.Outgoing && status == msg.Received {
 		return meta{}, errors.New("outgoing message cannot be received")
