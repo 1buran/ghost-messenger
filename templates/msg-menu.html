@@ -1,0 +1,55 @@
+{{define "msg-menu"}}
+<!-- Quick reactions of the clicked message. The menu is a native popover
+     outside the chat scroll areas; CSS anchors it to the row, so the
+     browser positions and light-dismisses it, and tapping the same row
+     again hides it. The full palette opens in the emoji-picker dialog
+     below. -->
+<div id="msg-menu" popover x-ref="msgMenu" @click.stop class="gap-1 rounded border border-ghost-purple/50 bg-[#1a0a2e]/95 p-1 shadow-[0_8px_24px_rgba(0,0,0,0.65)] backdrop-blur-md">
+  <form
+    x-show="!messageMenu.own"
+    hx-post="/react"
+    hx-swap="none"
+    hx-disabled-elt="find button"
+    hx-on::after-request="window.Alpine?.$data(document.body)?.closeMessageMenu?.()"
+    class="grid grid-cols-4 gap-1"
+  >
+    <input type="hidden" name="messageID" :value="messageMenu.id" />
+    <input type="hidden" name="targetID" :value="messageMenu.peer" />
+    <div id="msg-menu-quick" class="contents">{{template "quick-menu-buttons" .QuickReactions}}</div>
+  </form>
+
+  <div class="flex items-center gap-1">
+    <button
+      type="button"
+      x-show="!messageMenu.own"
+      @click="openEmojiPicker()"
+      class="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-ghost-neon/80 transition-colors hover:bg-ghost-purple/30 hover:text-ghost-neon"
+      aria-label="More reactions"
+      title="More reactions"
+    >
+      <i data-lucide="face-slightly-smiling-plus" class="h-4 w-4"></i>
+    </button>
+    <button type="button" disabled class="flex h-7 w-7 cursor-not-allowed items-center justify-center rounded text-ghost-neon/80 opacity-30" aria-label="Edit" title="Edit">
+      <i data-lucide="pencil-line" class="h-4 w-4"></i>
+    </button>
+    <button
+      type="button"
+      @click="openDeleteDialog()"
+      class="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-ghost-neon/80 transition-colors hover:bg-ghost-purple/30 hover:text-rose-400"
+      aria-label="Delete"
+      title="Delete"
+    >
+      <i data-lucide="trash" class="h-4 w-4"></i>
+    </button>
+    <button
+      type="button"
+      disabled
+      class="flex h-7 w-7 cursor-not-allowed items-center justify-center rounded text-ghost-neon/80 opacity-30"
+      aria-label="Quote message (coming soon)"
+      title="Quote message (coming soon)"
+    >
+      <i data-lucide="message-square-quote" class="h-4 w-4"></i>
+    </button>
+  </div>
+</div>
+{{end}}

@@ -13,6 +13,9 @@
       <div class="text-[0.5rem] opacity-20 italic tracking-[0.4em] mb-6 border-b border-purple-900/20 pb-2">--- SECURE_SESSION_ESTABLISHED ---</div>
     </div>
   </div>
-  <div sse-swap="Ack,Spec,Failed,React,ReactDel" hx-swap="none" class="hidden"></div>
+  <!-- State events carry no visible payload. Delete carries an OOB row that
+       replaces #msg-<id>; hx-swap="none" suppresses the normal swap into this
+       listener, so it stays in the DOM for the next event. -->
+  <div sse-swap="Ack,Spec,Failed,React,ReactDel,Delete" hx-swap="none" class="hidden"></div>
 </div>
 {{end}}

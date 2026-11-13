@@ -1,0 +1,35 @@
+{{define "delete-dialog"}}
+<!-- Deleting a message is irreversible, so the action asks first. The
+     dialog is a native modal and keeps its own history entry, so Back and
+     Esc close only the question. -->
+<dialog id="delete-confirm" x-ref="deleteDialog" class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none bg-black/80 p-0">
+  <div class="flex h-full w-full items-center justify-center p-6" @click.self="closeDeleteDialog()">
+    <div class="w-fit max-w-xs rounded border border-ghost-purple/40 bg-[#1a0a2e] p-4 shadow-[0_10px_30px_rgba(0,0,0,0.7)]">
+      <p class="text-center text-[0.7rem] leading-relaxed text-rose-300">Delete this message?</p>
+      <form
+        hx-post="/delete"
+        hx-swap="none"
+        hx-disabled-elt="find button"
+        hx-on::after-request="window.Alpine?.$data(document.body)?.closeDeleteDialog?.()"
+        class="mt-5 flex justify-center gap-3"
+      >
+        <input type="hidden" name="messageID" :value="messageMenu.id" />
+        <input type="hidden" name="targetID" :value="messageMenu.peer" />
+        <button
+          type="button"
+          @click="closeDeleteDialog()"
+          class="cursor-pointer rounded border border-cyan-500/40 px-5 py-2 text-[0.65rem] uppercase tracking-[0.15em] text-cyan-300 transition-colors hover:bg-cyan-500/10 disabled:opacity-30"
+        >
+          cancel
+        </button>
+        <button
+          type="submit"
+          class="cursor-pointer rounded border border-rose-500/60 px-5 py-2 text-[0.65rem] uppercase tracking-[0.15em] text-rose-400 transition-colors hover:bg-rose-500/20 disabled:opacity-30"
+        >
+          delete
+        </button>
+      </form>
+    </div>
+  </div>
+</dialog>
+{{end}}

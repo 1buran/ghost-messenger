@@ -1,0 +1,34 @@
+{{define "quick-emoji-picker"}}
+<!-- Settings quick reaction picker: the same palette, but a click replaces
+     one slot of the quick row instead of reacting to a message. -->
+<dialog id="quick-picker" x-ref="quickPicker" class="fixed inset-0 m-0 h-full max-h-none w-full max-w-none bg-black/80 p-0">
+  <div class="flex h-full w-full items-end justify-center sm:items-center" @click.self="closeQuickPicker()">
+    <div class="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-xl border border-ghost-purple/40 bg-[#1a0a2e] shadow-[0_10px_40px_rgba(0,0,0,0.8)] sm:rounded-xl">
+      <div class="flex flex-none items-center justify-between border-b border-ghost-purple/30 px-3 py-2">
+        <span class="text-[0.65rem] uppercase tracking-[0.2em] text-cyan-300">Quick reaction</span>
+        <button
+          type="button"
+          @click="closeQuickPicker()"
+          class="flex-none cursor-pointer p-1 text-purple-300/70 transition-colors hover:text-rose-400"
+          aria-label="Close quick reaction"
+          title="Close quick reaction"
+        >
+          <i data-lucide="x" class="h-4 w-4"></i>
+        </button>
+      </div>
+
+      <form
+        hx-post="/settings/quick"
+        hx-target="#settings-quick"
+        hx-swap="innerHTML"
+        hx-disabled-elt="find button"
+        hx-on::after-request="window.Alpine?.$data(document.body)?.closeQuickPicker?.()"
+        class="flex min-h-0 flex-1 flex-col"
+      >
+        <input type="hidden" name="slot" :value="quickSlot" />
+        <div id="quick-picker-list" class="min-h-0 flex-1 overflow-y-auto p-2">{{template "reaction-groups" .QuickPalette}}</div>
+      </form>
+    </div>
+  </div>
+</dialog>
+{{end}}

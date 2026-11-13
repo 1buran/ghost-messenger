@@ -207,6 +207,21 @@
   --chat-color: var(--color-purple-300);
 }
 
+/* A deleted row keeps the author's side: own messages are purple, the peer's
+   messages are rose. The payload is gone, so the placeholder is all that is
+   left to read. */
+.msg-chat.deleted .txt {
+  @apply italic;
+}
+
+.msg-chat.deleted.is-out .txt {
+  color: var(--color-purple-600);
+}
+
+.msg-chat.deleted.is-in .txt {
+  color: var(--color-rose-600);
+}
+
 /* A failed delivery paints the reserved left rail with the alert red. */
 .msg-chat.failed {
   border-left-color: var(--color-ghost-alert);

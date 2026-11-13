@@ -340,8 +340,8 @@ document.addEventListener("alpine:init", () => {
     forwarding: false,
 
     // The action menu of one message. `id` is the message, `peer` is the
-    // recipient of a reaction and `own` hides reactions on our own messages;
-    // the popover is anchored to the clicked row in CSS, so there are no
+    // recipient of a reaction and `own` hides reactions on our own messages.
+    // The popover is anchored to the clicked row in CSS, so there are no
     // coordinates to track here.
     messageMenu: { id: "", peer: "", own: false },
 
@@ -876,7 +876,7 @@ document.addEventListener("alpine:init", () => {
       }
 
       const el = event.target.closest(".msg-chat[data-msg-id]");
-      if (!el?.dataset.msgId) return;
+      if (!el?.dataset.msgId || el.classList.contains("deleted")) return;
 
       const id = el.dataset.msgId;
       const index = this.selected.indexOf(id);
@@ -897,7 +897,7 @@ document.addEventListener("alpine:init", () => {
      */
     openMessageMenu(event) {
       const row = event.target.closest(".msg-chat[data-msg-id]");
-      if (!row?.dataset.msgId) return false;
+      if (!row?.dataset.msgId || row.classList.contains("deleted")) return false;
 
       const peer = row.dataset.peer || "";
       if (!peer) return false;
@@ -909,7 +909,11 @@ document.addEventListener("alpine:init", () => {
       document.querySelector(".msg-chat.msg-anchor")?.classList.remove("msg-anchor");
       row.classList.add("msg-anchor");
 
-      this.messageMenu = { id: row.dataset.msgId, peer, own: row.classList.contains("is-out") };
+      this.messageMenu = {
+        id: row.dataset.msgId,
+        peer,
+        own: row.classList.contains("is-out"),
+      };
       if (menu.matches(":popover-open")) menu.hidePopover();
 
       // Chromium reuses the previous fallback side when a popover is retargeted
@@ -929,6 +933,26 @@ document.addEventListener("alpine:init", () => {
 
       const menu = this.$refs.msgMenu;
       if (menu?.matches(":popover-open")) menu.hidePopover();
+    },
+
+    /**
+     * Asks for confirmation before deleting the message selected in the menu.
+     * The native dialog keeps Back/Esc from leaving the chat behind the
+     * question.
+     */
+    openDeleteDialog() {
+      if (!this.messageMenu.id || !this.messageMenu.peer) return;
+      this.closeMessageMenu();
+
+      const dialog = this.$refs.deleteDialog;
+      if (!dialog || dialog.open) return;
+      dialog.showModal();
+      history.pushState({ ghostDelete: true }, "");
+    },
+
+    /** Closes the delete confirmation dialog. */
+    closeDeleteDialog() {
+      this.$refs.deleteDialog?.close();
     },
 
     /**
@@ -1418,12 +1442,21 @@ document.addEventListener("alpine:init", () => {
         if (history.state?.ghostQuickPicker) history.back();
       });
 
+      // The delete confirmation is a native dialog too: Back closes only the
+      // question, and the extra history entry is popped when the close did not
+      // come from Back.
+      const deleteDialog = this.$refs.deleteDialog;
+      deleteDialog.addEventListener("close", () => {
+        if (history.state?.ghostDelete) history.back();
+      });
+
       window.addEventListener("popstate", () => {
         if (viewer.open) viewer.close();
         if (shareDialog.open) shareDialog.close();
         if (tagsDialog.open) tagsDialog.close();
         if (emojiPicker.open) emojiPicker.close();
         if (quickPicker.open) quickPicker.close();
+        if (deleteDialog.open) deleteDialog.close();
       });
 
       // The action menu is a native popover: the browser closes it on a click
