@@ -30,14 +30,18 @@
   .bot-mist-200 {
     @apply text-mist-200;
   }
-  /* The edit marker closes the right-side message meta, next to the delivery
-     flag; its 12px box centers the 10px SVG in the flag column. */
+  /* The deleted/edit marker closes the right-side message meta, next to the
+     delivery flag. The 12px box centers the 10px edit glyph; the delete X
+     matches the 12px delivery flag. */
   .note {
     @apply flex w-3 flex-none items-center justify-center text-orange-500;
 
     & svg {
       @apply inline-block h-2.5 w-2.5;
     }
+  }
+  .note-deleted svg {
+    @apply h-3 w-3;
   }
   .post-container {
     @apply flex flex-col sm:flex-row gap-4;
@@ -173,9 +177,10 @@
   }
 }
 
-/* The right side of a message row is one ordered strip: reactions, the edit
-   marker, then the delivery flag. The meta takes the free space, so the flag
-   stays at the right edge; without reactions the marker sits next to it. */
+/* The right side of a message row is one ordered strip: reactions, the
+   deleted/edit marker, then the delivery flag. The meta takes the free space,
+   so the flag stays at the right edge; without reactions the marker sits next
+   to it. */
 .msg-meta {
   @apply ml-auto flex flex-none items-center gap-2 self-center;
 }
@@ -227,19 +232,10 @@
   --chat-color: var(--color-purple-300);
 }
 
-/* A deleted row keeps the author's side: own messages are purple, the peer's
-   messages are rose. The payload is gone, so the placeholder is all that is
-   left to read. */
+/* The deleted placeholder is neutral: orange like its marker and smaller than
+   regular message text, regardless of the row direction. */
 .msg-chat.deleted .txt {
-  @apply italic;
-}
-
-.msg-chat.deleted.is-out .txt {
-  color: var(--color-purple-600);
-}
-
-.msg-chat.deleted.is-in .txt {
-  color: var(--color-rose-600);
+  @apply text-[0.6rem] italic text-orange-500;
 }
 
 /* A failed delivery paints the reserved left rail with the alert red. */

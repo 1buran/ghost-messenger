@@ -225,14 +225,16 @@ func TestMessageDeletedTemplate(t *testing.T) {
 		`class="msg-chat is-in deleted"`,
 		`data-msg-id="id-1"`,
 		`data-peer="ghost-1"`,
+		`class="msg-meta"`,
+		`data-lucide="x"`,
 		"Alice",
-		"message deleted",
+		"This message was deleted",
 	} {
 		if !bytes.Contains(incoming, []byte(want)) {
 			t.Errorf("❌ incoming deleted row = %s, want %q", incoming, want)
 		}
 	}
-	for _, unwanted := range []string{"ack-status", "reactions", "hx-swap-oob", "x-init"} {
+	for _, unwanted := range []string{"ack-status", "reactions", "pencil-line", "hx-swap-oob", "x-init"} {
 		if bytes.Contains(incoming, []byte(unwanted)) {
 			t.Fatalf("❌ incoming deleted row = %s, want no %q", incoming, unwanted)
 		}

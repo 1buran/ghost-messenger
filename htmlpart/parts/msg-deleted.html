@@ -8,6 +8,7 @@
   <div>
     <span class="ts">{{.Time}}</span>
     <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
-    <span class="txt">message deleted</span>
+    <span class="txt">This message was deleted</span>
   </div>
+  {{template "msg-meta.html" .}}
 </div>

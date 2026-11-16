@@ -15,10 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The right side of a message row is one ordered strip: reactions, the edit
-  marker and the delivery flag. The flag keeps the right edge, the marker sits
-  next to it, and incoming edited rows align the marker with the peer's
-  delivery column.
+- The right side of a message row is one ordered strip: reactions, the
+  deleted/edit marker and the delivery flag. The flag keeps the right edge, the
+  marker sits next to it, and incoming edited rows align the marker with the
+  peer's delivery column.
+- Deleted rows show the canonical `This message was deleted` text in smaller
+  orange type with an `X` marker sized like the delivery flag; the redacted
+  pencil marker keeps its smaller size.
 
 ## [v0.22.0] - 2026-11-13
 

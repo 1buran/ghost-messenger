@@ -159,6 +159,7 @@ func messageDeleted(msgID string, peer types.GhostID, alias string, ts time.Time
 	return renderTemplate("msg-deleted.html", map[string]any{
 		"ID": msgID, "Peer": peer, "Alias": alias,
 		"Time": ts.Format(time.TimeOnly), "Out": outgoing, "OOB": oob,
+		"Reactions": template.HTML(""), "Deleted": true,
 	})
 }
 

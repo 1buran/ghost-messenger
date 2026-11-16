@@ -103,7 +103,8 @@ func TestBusNotifyDeletedGoesThroughDispatcher(t *testing.T) {
 		got := string(frame.Bytes())
 		if !strings.Contains(got, "event: Delete") ||
 			!strings.Contains(got, `hx-swap-oob="outerHTML"`) ||
-			!strings.Contains(got, "message deleted") {
+			!strings.Contains(got, `data-lucide="x"`) ||
+			!strings.Contains(got, "This message was deleted") {
 			t.Fatalf("❌ unexpected frame: %s", got)
 		}
 	case <-time.After(2 * time.Second):
