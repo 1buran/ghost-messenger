@@ -149,11 +149,13 @@ function applyPendingFailures() {
 
 /** Returns the reaction box of a message, creating it for a live frame. */
 function reactionBox(row) {
-  let box = row.querySelector(":scope > .reactions");
+  const meta = row.querySelector(":scope > .msg-meta") ?? row;
+  let box = meta.querySelector(":scope > .reactions");
   if (!box) {
     box = document.createElement("span");
     box.className = "reactions";
-    row.append(box);
+    // Reactions lead the meta, before the edit marker.
+    meta.prepend(box);
   }
   return box;
 }
@@ -185,7 +187,7 @@ function parseReactions(box) {
   }
 }
 
-/** Rebuilds the floating reactions and their per-participant data attribute. */
+/** Rebuilds the reaction chips and their per-participant data attribute. */
 function renderReactions(box, byFrom) {
   if (byFrom.size === 0) {
     box.remove();
@@ -258,7 +260,9 @@ function applyReactionDelete(data) {
   const row = document.getElementById("msg-" + msgID);
   if (!row) return;
 
-  const box = row.querySelector(":scope > .reactions");
+  const box =
+    row.querySelector(":scope > .msg-meta > .reactions") ||
+    row.querySelector(":scope > .reactions");
   if (!box) return;
   const byFrom = parseReactions(box);
   byFrom.delete(from);
@@ -910,9 +914,13 @@ document.addEventListener("alpine:init", () => {
       document.querySelector(".msg-chat.msg-anchor")?.classList.remove("msg-anchor");
       row.classList.add("msg-anchor");
 
-      // Only a plain text row of our own can be edited for now: an image or a
-      // forward has no textarea value to seed, an HTML row would lose its markup,
-      // and a deleted row has no payload.
+      // TODO: edit images, forwards and formatted HTML. The domain already
+      // accepts IMAGE, FORWARD and HTML replacements, but this dialog is a
+      // textarea and POST /edit always submits TEXT. An image needs either
+      // caption-only editing (keep Blob and type) or a file-picker flow; a
+      // forward needs a composite editor, and an HTML row would lose its markup.
+      // Until then only a plain text row of our own is editable; a deleted row
+      // has no payload.
       const txt =
         row.querySelector(":scope > div > span.txt") || row.querySelector(":scope > span.txt");
       const formatted = txt

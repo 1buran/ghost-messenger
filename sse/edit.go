@@ -15,9 +15,10 @@ import (
 )
 
 // NotifyEdited replaces the rendered message row with its edited payload. The
-// row uses an out-of-band swap; a redacted status also adds the marker after
-// the author's name. An edit that never left the queue keeps its queued status
-// and is rendered without the marker.
+// row uses an out-of-band swap; a redacted status also adds the marker to the
+// right-side meta, after the reactions and next to the delivery flag. An edit
+// that never left the queue keeps its queued status and is rendered without the
+// marker.
 func (b *Bus) NotifyEdited(msg messages.Message, alias string) {
 	payload := new(protocol.GhostMessage)
 	if err := proto.Unmarshal(msg.Data, payload); err != nil {

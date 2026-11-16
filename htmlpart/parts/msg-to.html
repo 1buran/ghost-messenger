@@ -12,11 +12,8 @@
   <div>
     <span class="ts">{{.Time}}</span>
     <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
-    {{if .Redacted}}
-    <sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>
-    {{end}}
     <span class="txt">{{.Text}}</span>
   </div>
+  {{template "msg-meta.html" .}}
   <div class="ack-status"><i data-lucide="check"></i></div>
-  {{.Reactions}}
 </div>

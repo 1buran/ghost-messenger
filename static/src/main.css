@@ -30,9 +30,10 @@
   .bot-mist-200 {
     @apply text-mist-200;
   }
-  /* A secondary note next to text; <sup> supplies the small size. */
+  /* The edit marker closes the right-side message meta, next to the delivery
+     flag; its 12px box centers the 10px SVG in the flag column. */
   .note {
-    @apply text-orange-500;
+    @apply flex w-3 flex-none items-center justify-center text-orange-500;
 
     & svg {
       @apply inline-block h-2.5 w-2.5;
@@ -172,12 +173,23 @@
   }
 }
 
-/* Reactions are drawn over the delivery flag at the end of the first line. The
-   flag stays in the layout underneath, so it shows again as soon as the
-   reaction is gone. */
+/* The right side of a message row is one ordered strip: reactions, the edit
+   marker, then the delivery flag. The meta takes the free space, so the flag
+   stays at the right edge; without reactions the marker sits next to it. */
+.msg-meta {
+  @apply ml-auto flex flex-none items-center gap-2 self-center;
+}
+
 .reactions {
-  @apply absolute right-1.5 top-0 z-10 flex items-center gap-0.5;
+  @apply flex flex-none items-center gap-0.5;
   height: 1.5em;
+}
+
+/* On an incoming row the edit marker occupies the flag column, so the reaction
+   block is pulled 3px right to center its chips under that marker column. The
+   whole block moves, so multiple emoji keep their spacing. */
+.msg-chat:not(:has(> .ack-status)) .reactions {
+  margin-right: -3px;
 }
 
 .reaction {
@@ -327,11 +339,10 @@
   --sys-bg: rgba(220, 38, 38, 0.05);
 }
 
-/* Message Acknowledge (Ack) */
+/* Message Acknowledge (Ack). The right-side meta owns the free space, so the
+   flag always sits at the end of the row. */
 .ack-status {
-  /* `visibility` is intentionally not transitioned: it switches as a discrete
-     step, so `all` kept the flag visible next to a fresh reaction for 300ms. */
-  @apply flex-none ml-auto pl-2 transition-[opacity,color,filter] duration-300 opacity-40;
+  @apply flex flex-none items-center self-center pl-2 transition-[opacity,color,filter] duration-300 opacity-40;
 
   & i,
   & svg {
@@ -346,13 +357,6 @@
   @apply opacity-100 text-ghost-neon;
   color: var(--color-ghost-neon);
   filter: drop-shadow(0 0 2px var(--color-ghost-neon));
-}
-
-/* A reaction takes the place of the delivery flag. The flag keeps its width so
-   the text does not slide under the reaction, but it is never visible next to a
-   reaction. */
-.msg-chat:has(> .reactions) > .ack-status {
-  visibility: hidden;
 }
 
 .history-more {

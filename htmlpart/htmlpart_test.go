@@ -13,7 +13,7 @@ import (
 
 var testTime = time.Date(2026, time.October, 20, 12, 34, 0, 0, time.Local)
 
-const editedMarker = `<sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>`
+const editedMarker = `<span class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></span>`
 
 func TestForceOneLine(t *testing.T) {
 	t.Parallel()
@@ -49,7 +49,7 @@ func TestLoadParts(t *testing.T) {
 		"msg-to.html", "msg-from.html",
 		"msg-sys.html", "msg-chat.html", "img-from.html", "img-to.html", "img-body.html",
 		"msg-forward-from.html", "msg-forward-to.html", "msg-deleted.html",
-		"msg-log.html", "reactions.html",
+		"msg-log.html", "msg-meta.html", "reactions.html",
 	} {
 		if parts.Lookup(name) == nil {
 			t.Fatalf("❌ template %q was not loaded", name)
@@ -315,6 +315,32 @@ func TestEditedMessageTemplates(t *testing.T) {
 	if !bytes.Contains(forward, []byte(editedMarker)) ||
 		!bytes.Contains(forward, []byte("<b>body</b>")) {
 		t.Fatalf("❌ edited forward row = %s, want the edit marker and body", forward)
+	}
+}
+
+func TestEditedMetaOrder(t *testing.T) {
+	t.Parallel()
+
+	reactions := ReactionsHTML(map[types.GhostID]string{"peer-1": "heart"})
+	row := MessageToEdited("id-1", template.HTML("new"), "ghost-1", "Alice", testTime, true, false, reactions, true, false)
+
+	note := bytes.Index(row, []byte(editedMarker))
+	reaction := bytes.Index(row, []byte(`class="reactions"`))
+	ack := bytes.Index(row, []byte(`class="ack-status"`))
+	if note < 0 || reaction < 0 || ack < 0 {
+		t.Fatalf("❌ edited row = %s, want marker, reactions and ack", row)
+	}
+	if reaction > note || note > ack {
+		t.Fatalf("❌ edited row order reactions=%d note=%d ack=%d, want reactions < note < ack: %s",
+			reaction, note, ack, row)
+	}
+
+	noReactions := MessageToEdited("id-2", template.HTML("new"), "ghost-1", "Alice", testTime, true, false, "", true, false)
+	note = bytes.Index(noReactions, []byte(editedMarker))
+	ack = bytes.Index(noReactions, []byte(`class="ack-status"`))
+	if note < 0 || ack < 0 || note > ack {
+		t.Fatalf("❌ edited row order note=%d ack=%d, want the marker before ack: %s",
+			note, ack, noReactions)
 	}
 }
 

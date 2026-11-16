@@ -138,14 +138,14 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 		`id="msg-id-redacted-out"`,
 		`redacted incoming`,
 		`redacted outgoing`,
-		`<sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>`,
+		`<span class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></span>`,
 		at.Format(time.TimeOnly),
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("❌ history body does not contain %q:\n%s", want, body)
 		}
 	}
-	if got := strings.Count(body, `<sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>`); got != 2 {
+	if got := strings.Count(body, `<span class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></span>`); got != 2 {
 		t.Fatalf("❌ rendered %d edit markers, want 2", got)
 	}
 	if !strings.Contains(body, `<div id="msg-id-redacted-out" data-msg-id="id-redacted-out" data-peer="peer-1" class="msg-chat is-out ack"`) {

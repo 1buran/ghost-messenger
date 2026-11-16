@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Message editing: an author can replace the payload of an own message. The
+  edit is stored locally, delivered through the durable queue and marked with a
+  pencil; `EDIT` and `EDIT_ACK` carry the control and its confirmation.
+
+### Changed
+
+- The right side of a message row is one ordered strip: reactions, the edit
+  marker and the delivery flag. The flag keeps the right edge, the marker sits
+  next to it, and incoming edited rows align the marker with the peer's
+  delivery column.
+
 ## [v0.22.0] - 2026-11-13
 
 ### Backward Incompatible Changes

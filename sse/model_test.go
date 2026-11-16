@@ -147,7 +147,7 @@ func TestBusNotifyEditedGoesThroughDispatcher(t *testing.T) {
 		got := string(frame.Bytes())
 		if !strings.Contains(got, "event: Edit") ||
 			!strings.Contains(got, `hx-swap-oob="outerHTML"`) ||
-			!strings.Contains(got, `<sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>`) ||
+			!strings.Contains(got, `<span class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></span>`) ||
 			!strings.Contains(got, "fixed") {
 			t.Fatalf("❌ unexpected frame: %s", got)
 		}

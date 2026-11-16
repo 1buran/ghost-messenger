@@ -11,9 +11,6 @@
 >
   <span class="ts">{{.Time}}</span>
   <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
-  {{if .Redacted}}
-  <sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>
-  {{end}}
+  {{template "msg-meta.html" .}}
   <div class="txt basis-full">{{template "img-body.html" .}}</div>
-  {{.Reactions}}
 </div>
