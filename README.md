@@ -310,10 +310,12 @@ opens only the history and live frames of its peer.
 Known gaps as they are found. The Android app keeps its own list in
 [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android).
 
-- **Audit the ACK paths of DELETE and REACTION.** They still use the generic
-  ACK, so the sender has to inspect stored state to tell a control ACK from a
-  message ACK. The edit path now has `EDIT_ACK`; review whether deletion and
-  reactions need `DELETE_ACK` and `REACTION_ACK` too.
+- **Audit the ACK path of REACTION.** Reactions still use the generic ACK, but
+  the reaction control is not stored as a message, so its ACK cannot mark
+  anything delivered. DELETE was reviewed and intentionally keeps the generic
+  ACK: it releases the hidden DELETE control's queue entry and needs no target
+  row. Decide whether reactions need `REACTION_ACK` or should not be ACKed at
+  all.
 - **Quick Reply has one recipient.** The `To:` badge targets one peer;
   multi-recipient send and groups are not implemented. Delivery status and
   unread counts are still tracked per DM peer.
