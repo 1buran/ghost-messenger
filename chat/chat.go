@@ -5,13 +5,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"html"
-	"html/template"
 	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
@@ -222,7 +221,6 @@ func (s Service) handleSendError(item messages.QueuedMessage, err error) error {
 // SaveText stores a text message in the outgoing queue and publishes it to the
 // UI. Delivery is performed later by the queue worker.
 func (s Service) SaveText(text string, to types.GhostID) (string, error) {
-	safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
 	data, err := s.marshal(msg, to)
 	if err != nil {
@@ -231,7 +229,7 @@ func (s Service) SaveText(text string, to types.GhostID) (string, error) {
 	if err := s.save(msg, data, to); err != nil {
 		return msg.GetId(), err
 	}
-	s.notify.NotifySend(msg.GetId(), template.HTML(safeText), to, s.repo.Alias(to)) //nolint:gosec // safeText is escaped with html.EscapeString
+	s.notify.NotifySend(msg.GetId(), htmlpart.TextHTML(text), to, s.repo.Alias(to))
 	return msg.GetId(), nil
 }
 
@@ -239,7 +237,6 @@ func (s Service) SaveText(text string, to types.GhostID) (string, error) {
 // uses SaveText and lets the worker deliver the message.
 func (s Service) SendText(text string, to types.GhostID) (string, error) {
 	if s.store == nil {
-		safeText := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
 		msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
 		data, err := s.marshal(msg, to)
 		if err != nil {
@@ -248,7 +245,7 @@ func (s Service) SendText(text string, to types.GhostID) (string, error) {
 		if err := s.checkContact(to); err != nil {
 			return msg.GetId(), err
 		}
-		s.notify.NotifySend(msg.GetId(), template.HTML(safeText), to, s.repo.Alias(to)) //nolint:gosec // safeText is escaped with html.EscapeString
+		s.notify.NotifySend(msg.GetId(), htmlpart.TextHTML(text), to, s.repo.Alias(to))
 		return msg.GetId(), s.sendData(data, to)
 	}
 

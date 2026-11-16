@@ -6,8 +6,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"html"
-	"html/template"
 	"strings"
 	"time"
 
@@ -18,6 +16,7 @@ import (
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/handshake"
+	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
@@ -207,11 +206,10 @@ func (r *Router) dispatch(in *protocol.Incoming) core.Effect {
 }
 
 func (r *Router) handleText(msg *protocol.GhostMessage) core.Effect {
-	safeText := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
 	from := msg.SenderID()
 	alias := r.roster.Alias(from)
 	return func() core.Msg {
-		r.notify.NotifyRecv(msg.GetId(), alias, template.HTML(safeText), from) //nolint:gosec // safeText is escaped with html.EscapeString
+		r.notify.NotifyRecv(msg.GetId(), alias, htmlpart.TextHTML(msg.GetText()), from)
 		r.notify.NotifyIncomingMessage(alias, msg.GetText(), from)
 		return nil
 	}

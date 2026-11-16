@@ -54,6 +54,16 @@ type OutgoingForward struct {
 	To  []types.GhostID
 }
 
+// OutgoingQuickForward asks the outbox to forward one stored message back to
+// the conversation it belongs to and, when Text is not empty, to send the text
+// as a comment right after the forward. If the source is already gone, the
+// comment is sent to To instead.
+type OutgoingQuickForward struct {
+	MsgID string
+	To    types.GhostID
+	Text  string
+}
+
 // sender stores outgoing messages and sends control messages. The network
 // delivery of queued messages belongs to Worker.
 type sender interface {
@@ -64,6 +74,7 @@ type sender interface {
 	SetReaction(msgID, code string, to types.GhostID) (string, error)
 	ToggleReaction(msgID, code string, to types.GhostID) (string, error)
 	SaveForward(ids []string, to []types.GhostID) []SavedMessage
+	SaveQuickForward(msgID, text string, to types.GhostID) []SavedMessage
 }
 
 // Outbox handles outgoing messages: the actual network send happens in the
@@ -136,6 +147,14 @@ func (o *Outbox) Update(msg core.Msg) core.Effect {
 	case OutgoingForward:
 		return func() core.Msg {
 			saved := o.send.SaveForward(msg.IDs, msg.To)
+			if len(saved) == 0 {
+				return nil
+			}
+			return MessagesQueued{Messages: saved}
+		}
+	case OutgoingQuickForward:
+		return func() core.Msg {
+			saved := o.send.SaveQuickForward(msg.MsgID, msg.Text, msg.To)
 			if len(saved) == 0 {
 				return nil
 			}

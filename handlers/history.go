@@ -8,7 +8,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -111,11 +110,11 @@ func historyMessage(item messages.Message, alias string) []byte {
 	case messages.Incoming:
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
-			text := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
+			text := htmlpart.TextHTML(msg.GetText())
 			if redacted {
-				return htmlpart.MessageFromEdited(msg.GetId(), template.HTML(text), item.Peer, alias, ts, reactions, true, false) //nolint:gosec // text is escaped
+				return htmlpart.MessageFromEdited(msg.GetId(), text, item.Peer, alias, ts, reactions, true, false)
 			}
-			return htmlpart.MessageFrom(msg.GetId(), template.HTML(text), item.Peer, alias, ts, reactions) //nolint:gosec // text is escaped
+			return htmlpart.MessageFrom(msg.GetId(), text, item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
 			if redacted {
@@ -144,11 +143,11 @@ func historyMessage(item messages.Message, alias string) []byte {
 		failed := item.Status == messages.Failed
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
-			text := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
+			text := htmlpart.TextHTML(msg.GetText())
 			if redacted {
-				return htmlpart.MessageToEdited(msg.GetId(), template.HTML(text), item.Peer, alias, ts, acked, failed, reactions, true, false) //nolint:gosec // text is escaped
+				return htmlpart.MessageToEdited(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions, true, false)
 			}
-			return htmlpart.MessageTo(msg.GetId(), template.HTML(text), item.Peer, alias, ts, acked, failed, reactions) //nolint:gosec // text is escaped
+			return htmlpart.MessageTo(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions)
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
 			if redacted {

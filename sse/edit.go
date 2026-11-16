@@ -2,9 +2,7 @@ package sse
 
 import (
 	"encoding/base64"
-	"html"
 	"html/template"
-	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -44,11 +42,11 @@ func editedRow(payload *protocol.GhostMessage, msg messages.Message, alias strin
 
 	switch payload.GetType() {
 	case protocol.GhostMessage_TEXT:
-		text := strings.ReplaceAll(html.EscapeString(payload.GetText()), "\n", "<br>")
+		text := htmlpart.TextHTML(payload.GetText())
 		if outgoing {
-			return htmlpart.MessageToEdited(payload.GetId(), template.HTML(text), msg.Peer, alias, ts, acked, false, reactions, redacted, true) //nolint:gosec // text is escaped
+			return htmlpart.MessageToEdited(payload.GetId(), text, msg.Peer, alias, ts, acked, false, reactions, redacted, true)
 		}
-		return htmlpart.MessageFromEdited(payload.GetId(), template.HTML(text), msg.Peer, alias, ts, reactions, redacted, true) //nolint:gosec // text is escaped
+		return htmlpart.MessageFromEdited(payload.GetId(), text, msg.Peer, alias, ts, reactions, redacted, true)
 	case protocol.GhostMessage_HTML:
 		text := template.HTML(Sanitize(payload.GetText())) //nolint:gosec // text is sanitized with bluemonday
 		if outgoing {

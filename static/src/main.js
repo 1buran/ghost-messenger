@@ -113,6 +113,27 @@ function chatElement() {
   return (chatScroll.el ??= document.getElementById("chat-messages"));
 }
 
+/**
+ * Rebuilds the composer text of a plain message row. Manual ">" quotes keep
+ * their markers, so editing a quoted message does not turn the quote into an
+ * ordinary line. Any other element means the row is not plain text.
+ */
+function composerText(txt) {
+  let text = "";
+  for (const node of txt.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      text += node.nodeValue;
+    } else if (node.nodeName === "BR") {
+      text += "\n";
+    } else if (node.nodeName === "BLOCKQUOTE" && node.classList.contains("msg-quote")) {
+      text += node.innerText.split("\n").map((line) => "> " + line).join("\n") + "\n";
+    } else {
+      return null;
+    }
+  }
+  return text;
+}
+
 // Failed frames carry the message ID. A frame can arrive before the message
 // itself, so the ID waits here until its element is swapped in.
 const failedMessages = new Set();
@@ -334,6 +355,12 @@ document.addEventListener("alpine:init", () => {
     quickReplyOpen: false,
     targetPeers: [],
 
+    // The one message attached to the composer by the quick forward action:
+    // { id, name, time, preview }. It is sent as a regular FORWARD to the
+    // conversation the source message belongs to, followed by the composer text
+    // as a separate comment.
+    forwardPending: null,
+
     // Forwarding: while selecting is on, a click on a message toggles its ID in
     // selected; the bar above the composer then opens the recipient picker.
     selecting: false,
@@ -344,10 +371,19 @@ document.addEventListener("alpine:init", () => {
     forwarding: false,
 
     // The action menu of one message. `id` is the message, `peer` is the
-    // recipient of a reaction, `own` hides reactions on our own messages, and
-    // `editable`/`text` feed the edit dialog. The popover is anchored to the
-    // clicked row in CSS, so there are no coordinates to track here.
-    messageMenu: { id: "", peer: "", own: false, editable: false, text: "" },
+    // recipient of a reaction, `own` hides reactions on our own messages,
+    // `editable`/`text` feed the edit dialog, and `quoteText`/`forward` feed the
+    // quote and quick-forward actions. The popover is anchored to the clicked
+    // row in CSS, so there are no coordinates to track here.
+    messageMenu: {
+      id: "",
+      peer: "",
+      own: false,
+      editable: false,
+      text: "",
+      quoteText: "",
+      forward: null,
+    },
 
     // The quick reaction slot the settings palette is replacing.
     quickSlot: 0,
@@ -397,6 +433,8 @@ document.addEventListener("alpine:init", () => {
     },
 
     get currentAction() {
+      // A pending quick forward is itself a message, even without a comment.
+      if (this.forwardPending) return "SEND";
       if (this.msgText.length > 0) {
         if (this.peer.isBot && this.msgText.startsWith("/")) return "COMMANDS";
         return "SEND";
@@ -559,6 +597,7 @@ document.addEventListener("alpine:init", () => {
       // The old page and the old live frames are about to disappear, so a
       // selection or an action menu that pointed at them cannot be used.
       this.closeMessageMenu();
+      this.clearForward();
       this.selecting = false;
       this.clearSelected();
 
@@ -671,6 +710,7 @@ document.addEventListener("alpine:init", () => {
       window.htmx.trigger(this.$refs.chatForm, "confirmed");
 
       this.msgText = "";
+      this.clearForward();
 
       this.$nextTick(() => {
         if (tx) {
@@ -784,6 +824,7 @@ document.addEventListener("alpine:init", () => {
       if (!peer) return;
 
       this.closeMessageMenu();
+      this.clearForward();
       this.direct = false;
       this.peer = peer;
       this.quickReplyOpen = false;
@@ -798,6 +839,7 @@ document.addEventListener("alpine:init", () => {
     /** Leaves Quick Reply and returns IRC Mode to its read-only state. */
     clearTarget() {
       this.closeMessageMenu();
+      this.clearForward();
       this.direct = false;
       this.peer = {
         id: "",
@@ -923,22 +965,40 @@ document.addEventListener("alpine:init", () => {
       // has no payload.
       const txt =
         row.querySelector(":scope > div > span.txt") || row.querySelector(":scope > span.txt");
-      const formatted = txt
-        ? Array.from(txt.children).some((child) => child.tagName !== "BR")
-        : true;
+      const raw = txt ? composerText(txt) : null;
       const editable =
         row.classList.contains("is-out") &&
         !row.classList.contains("is-forward") &&
         !row.querySelector(".msg-image-box") &&
-        txt !== null &&
-        !formatted;
+        raw !== null;
+
+      // The quote copies the visible body; the quick forward previews the same
+      // text but sends the full stored message by ID. For a captionless image
+      // or a forward without text the fallback keeps both actions meaningful.
+      const body = row.querySelector(".txt, .forward-body");
+      const visible = (body?.innerText || "").trim();
+      const image = row.querySelector(".msg-image-box");
+      const forwarded = row.classList.contains("is-forward");
+      const fallback = image ? "Photo" : forwarded ? "Forwarded message" : "Message";
+      const peerName = row.querySelector(".name")?.textContent?.trim() || "";
+      const author = row.classList.contains("is-out")
+        ? document.getElementById("myAlias")?.value.trim() || "You"
+        : peerName;
+      const time = row.querySelector(".ts")?.textContent?.trim() || "";
 
       this.messageMenu = {
         id: row.dataset.msgId,
         peer,
         own: row.classList.contains("is-out"),
         editable,
-        text: editable ? txt.innerText : "",
+        text: editable ? raw : "",
+        quoteText: visible || fallback,
+        forward: {
+          name: peerName,
+          author,
+          time,
+          preview: (visible || fallback).replace(/\s+/g, " ").trim(),
+        },
       };
       if (menu.matches(":popover-open")) menu.hidePopover();
 
@@ -959,6 +1019,63 @@ document.addEventListener("alpine:init", () => {
 
       const menu = this.$refs.msgMenu;
       if (menu?.matches(":popover-open")) menu.hidePopover();
+    },
+
+    /** Inserts the selected message as a manual "> " quote into the draft. */
+    quoteMessage() {
+      const { id, peer, quoteText, forward } = this.messageMenu;
+      if (!id || !peer || !quoteText || !forward) return;
+
+      if (this.direct) {
+        if (this.peer.id !== peer) return;
+      } else if (this.peer.id !== peer) {
+        this.selectTarget(peer, forward.name);
+        if (this.peer.id !== peer) return;
+      }
+
+      this.closeMessageMenu();
+      const quote = quoteText.split("\n").map((line) => "> " + line).join("\n") + "\n\n";
+      const draft = this.msgText;
+      this.msgText = quote + draft;
+      this.showCommands = false;
+      this.quickReplyOpen = false;
+
+      this.$nextTick(() => {
+        const tx = this.$refs.textarea;
+        if (!tx) return;
+        tx.focus();
+        // An empty draft leaves the caret right after the quote; a non-empty
+        // one stays at its end, so the quote is inserted above it.
+        const caret = draft.trim() ? this.msgText.length : quote.length;
+        tx.setSelectionRange(caret, caret);
+      });
+    },
+
+    /** Attaches the selected message to the composer for a quick forward. */
+    forwardMessage() {
+      const { id, peer, forward } = this.messageMenu;
+      if (!id || !peer || !forward) return;
+
+      if (this.direct) {
+        if (this.peer.id !== peer) return;
+      } else if (this.peer.id !== peer) {
+        this.selectTarget(peer, forward.name);
+        if (this.peer.id !== peer) return;
+      }
+
+      this.forwardPending = {
+        id,
+        name: forward.author,
+        time: forward.time,
+        preview: forward.preview,
+      };
+      this.closeMessageMenu();
+      this.$nextTick(() => this.$refs.textarea?.focus());
+    },
+
+    /** Drops the pending quick forward, keeping the composer text. */
+    clearForward() {
+      this.forwardPending = null;
     },
 
     /**
@@ -1253,6 +1370,12 @@ document.addEventListener("alpine:init", () => {
     },
 
     async handleFileSelect(e) {
+      // The quick forward owns the composer; the user must cancel it before
+      // attaching an image, otherwise the image would silently lose the forward.
+      if (this.forwardPending) {
+        e.target.value = "";
+        return "";
+      }
       const file = e.target.files[0];
       if (!file) return "";
       if (file.size > 5 * 1024 * 1024) return "File too large (max 5MB)";

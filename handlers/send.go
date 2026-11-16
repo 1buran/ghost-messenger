@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/1buran/ghost-messenger/core"
+	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/types"
 )
@@ -14,8 +15,9 @@ type contactStore interface {
 	Saved(id types.GhostID) bool
 }
 
-// Send forwards a text message into the dispatcher; the messages.Outbox
-// model performs the actual delivery.
+// Send accepts the composer text. With forwardID it asks the outbox to forward
+// that stored message back to its conversation peer and to send the text as a
+// comment; without it the text is a regular message.
 func Send(dispatcher *core.Dispatcher, contacts contactStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -24,6 +26,24 @@ func Send(dispatcher *core.Dispatcher, contacts contactStore) http.HandlerFunc {
 		}
 
 		to := types.GhostID(r.FormValue("targetID"))
+
+		// The quick forward resolves its recipient from the stored source. The
+		// composer target is only a fallback for the comment when that source has
+		// been deleted between the click and the send.
+		if forwardID := r.FormValue("forwardID"); forwardID != "" {
+			if !domain.IsUUID(forwardID) {
+				http.Error(w, "invalid forward", http.StatusBadRequest)
+				return
+			}
+			dispatcher.Dispatch(messages.OutgoingQuickForward{
+				MsgID: forwardID,
+				To:    to,
+				Text:  r.FormValue("msgText"),
+			})
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
 		if !contacts.Saved(to) {
 			http.Error(w, "unknown contact", http.StatusBadRequest)
 			return

@@ -2,9 +2,7 @@ package sse
 
 import (
 	"encoding/base64"
-	"html"
 	"html/template"
-	"strings"
 	"time"
 
 	"github.com/1buran/ghost-messenger/htmlpart"
@@ -19,8 +17,7 @@ import (
 func ForwardBody(inner *protocol.GhostMessage) template.HTML {
 	switch inner.GetType() {
 	case protocol.GhostMessage_TEXT:
-		text := strings.ReplaceAll(html.EscapeString(inner.GetText()), "\n", "<br>")
-		return template.HTML(text) //nolint:gosec // text is escaped with html.EscapeString
+		return htmlpart.TextHTML(inner.GetText())
 	case protocol.GhostMessage_HTML:
 		return template.HTML(Sanitize(inner.GetText())) //nolint:gosec // text is sanitized with bluemonday
 	case protocol.GhostMessage_IMAGE:

@@ -81,6 +81,58 @@ func TestSendDispatchesOutgoingText(t *testing.T) {
 	}
 }
 
+func TestSendDispatchesQuickForward(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+
+	const forwardID = "123e4567-e89b-12d3-a456-426614174000"
+	req := httptest.NewRequestWithContext(
+		context.Background(),
+		http.MethodPost,
+		"/send?forwardID="+forwardID+"&msgText=comment&targetID=peer-1",
+		nil,
+	)
+	rr := httptest.NewRecorder()
+	Send(d, savedContacts{})(rr, req)
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
+	}
+
+	msg, ok := waitCapture(t, capture.got).(messages.OutgoingQuickForward)
+	if !ok {
+		t.Fatalf("❌ dispatched message = %T, want messages.OutgoingQuickForward", msg)
+	}
+	if msg.MsgID != forwardID || msg.To != "peer-1" || msg.Text != "comment" {
+		t.Fatalf("❌ OutgoingQuickForward = %+v, want (%s, peer-1, comment)", msg, forwardID)
+	}
+}
+
+func TestSendRejectsInvalidForward(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+
+	req := httptest.NewRequestWithContext(
+		context.Background(),
+		http.MethodPost,
+		"/send?forwardID=bad&msgText=comment&targetID=peer-1",
+		nil,
+	)
+	rr := httptest.NewRecorder()
+	Send(d, savedContacts{"peer-1": true})(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	select {
+	case msg := <-capture.got:
+		t.Fatalf("❌ dispatched message = %T, want none", msg)
+	default:
+	}
+}
+
 func TestSendRejectsGet(t *testing.T) {
 	t.Parallel()
 

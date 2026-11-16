@@ -153,6 +153,15 @@
   }
 }
 
+/* A manual "> " quote: just the left rail, with text a notch smaller and
+   dimmer than the reply. The body after it is a sibling block. */
+.msg-chat blockquote.msg-quote {
+  @apply my-1 border-l-2 py-0.5 pl-2;
+  font-size: 0.9em;
+  border-color: color-mix(in oklab, var(--chat-color) 55%, transparent);
+  color: color-mix(in oklab, var(--chat-color) 72%, transparent);
+}
+
 /* The quick message menu is a native popover anchored to the clicked row.
    The browser keeps it above the row and flips it below near the top of the
    viewport; without anchor positioning the popover uses the centered fallback. */
@@ -256,13 +265,14 @@
 }
 
 .msg-chat.is-forward .forward-note {
-  @apply mb-1 text-[0.6rem] uppercase tracking-[0.15em] opacity-70;
-  color: var(--color-ghost-neon);
+  @apply -mb-1.5 text-[0.6rem] uppercase tracking-[0.15em] opacity-70 text-orange-500;
 }
 
 .msg-chat.is-forward .forward-body {
-  @apply w-full min-w-0 break-words;
+  @apply my-1 w-full min-w-0 break-words border-l-2 py-0.5 pl-2;
   color: var(--chat-color);
+  border-color: var(--color-orange-500);
+  font-size: 0.9em;
 }
 
 /* In a direct conversation an outgoing line names the local user: the frame

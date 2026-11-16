@@ -924,6 +924,106 @@ func TestServiceForwardsText(t *testing.T) {
 	}
 }
 
+func TestServiceSaveQuickForwardSendsForwardThenComment(t *testing.T) {
+	t.Parallel()
+
+	const sourceID = "123e4567-e89b-12d3-a456-426614174000"
+
+	svc, _, _, notify, rec := newTestService()
+	at := time.Date(2026, time.October, 20, 15, 25, 0, 0, time.Local)
+	raw, err := proto.Marshal(&protocol.GhostMessage{
+		Type:      protocol.GhostMessage_TEXT,
+		Id:        sourceID,
+		Text:      "hello",
+		SenderId:  "peer-1",
+		Timestamp: at.Unix(),
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[sourceID] = raw
+	rec.peers = map[string]types.GhostID{sourceID: "ghost-1"}
+	rec.statuses = map[string]messages.Status{sourceID: messages.Received}
+
+	saved := svc.SaveQuickForward(sourceID, "comment", "ghost-1")
+	if len(saved) != 2 {
+		t.Fatalf("❌ SaveQuickForward returned %d messages, want forward and comment", len(saved))
+	}
+	if len(rec.records) != 2 {
+		t.Fatalf("❌ stored %d messages, want forward and comment", len(rec.records))
+	}
+	if rec.records[0].msg.GetType() != protocol.GhostMessage_FORWARD {
+		t.Fatalf("❌ first stored message = %v, want FORWARD", rec.records[0].msg.GetType())
+	}
+	if rec.records[1].msg.GetType() != protocol.GhostMessage_TEXT || rec.records[1].msg.GetText() != "comment" {
+		t.Fatalf("❌ second stored message = %v %q, want TEXT comment", rec.records[1].msg.GetType(), rec.records[1].msg.GetText())
+	}
+	inner := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(rec.records[0].msg.GetBlob(), inner); err != nil {
+		t.Fatal("❌", err)
+	}
+	if inner.GetType() != protocol.GhostMessage_TEXT || inner.GetText() != "hello" {
+		t.Fatalf("❌ inner = %v %q, want TEXT hello", inner.GetType(), inner.GetText())
+	}
+	if notify.forwardTo != "ghost-1" || notify.sendTo != "ghost-1" {
+		t.Fatalf("❌ notifications = (%q, %q), want ghost-1 for both", notify.forwardTo, notify.sendTo)
+	}
+	for _, item := range saved {
+		if item.Peer != "ghost-1" {
+			t.Fatalf("❌ SavedMessage peer = %q, want ghost-1", item.Peer)
+		}
+	}
+}
+
+func TestServiceSaveQuickForwardWithoutComment(t *testing.T) {
+	t.Parallel()
+
+	const sourceID = "123e4567-e89b-12d3-a456-426614174000"
+
+	svc, _, _, _, rec := newTestService()
+	raw, err := proto.Marshal(&protocol.GhostMessage{
+		Type: protocol.GhostMessage_TEXT,
+		Id:   sourceID,
+		Text: "hello",
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[sourceID] = raw
+	rec.peers = map[string]types.GhostID{sourceID: "ghost-1"}
+	rec.statuses = map[string]messages.Status{sourceID: messages.Received}
+
+	saved := svc.SaveQuickForward(sourceID, "   ", "ghost-1")
+	if len(saved) != 1 {
+		t.Fatalf("❌ SaveQuickForward returned %d messages, want one forward", len(saved))
+	}
+	if len(rec.records) != 1 || rec.records[0].msg.GetType() != protocol.GhostMessage_FORWARD {
+		t.Fatalf("❌ records = %+v, want one FORWARD", rec.records)
+	}
+}
+
+func TestServiceSaveQuickForwardFallsBackToComment(t *testing.T) {
+	t.Parallel()
+
+	const missingID = "123e4567-e89b-12d3-a456-426614174001"
+
+	svc, _, _, notify, rec := newTestService()
+	saved := svc.SaveQuickForward(missingID, "comment", "ghost-1")
+	if len(saved) != 1 || saved[0].Peer != "ghost-1" {
+		t.Fatalf("❌ SaveQuickForward = %+v, want one comment for ghost-1", saved)
+	}
+	if len(rec.records) != 1 || rec.records[0].msg.GetType() != protocol.GhostMessage_TEXT ||
+		rec.records[0].msg.GetText() != "comment" {
+		t.Fatalf("❌ records = %+v, want one TEXT comment", rec.records)
+	}
+	if notify.forwardID != "" {
+		t.Fatalf("❌ NotifySendForward was called with %q", notify.forwardID)
+	}
+	if notify.sendTo != "ghost-1" {
+		t.Fatalf("❌ NotifySend to = %q, want ghost-1", notify.sendTo)
+	}
+}
+
 func TestServiceFlattensForward(t *testing.T) {
 	t.Parallel()
 

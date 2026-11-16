@@ -29,6 +29,10 @@ type fakeSender struct {
 	editOpID       string
 	forwardIDs     []string
 	forwardTo      []types.GhostID
+	quickMsgID     string
+	quickText      string
+	quickTo        types.GhostID
+	quickSaved     []SavedMessage
 }
 
 func (f *fakeSender) SaveText(text string, to types.GhostID) (string, error) {
@@ -70,6 +74,11 @@ func (f *fakeSender) SaveForward(ids []string, to []types.GhostID) []SavedMessag
 		saved = append(saved, SavedMessage{Peer: target, ID: "fwd-" + strconv.Itoa(i+1)})
 	}
 	return saved
+}
+
+func (f *fakeSender) SaveQuickForward(msgID, text string, to types.GhostID) []SavedMessage {
+	f.quickMsgID, f.quickText, f.quickTo = msgID, text, to
+	return f.quickSaved
 }
 
 func TestOutboxSavesTextAndSignals(t *testing.T) {
@@ -197,6 +206,35 @@ func TestOutboxSavesForwardAndSignals(t *testing.T) {
 	if !ok || len(signal.Messages) != 2 ||
 		signal.Messages[0].ID != "fwd-1" || signal.Messages[1].ID != "fwd-2" {
 		t.Fatalf("❌ signal = %#v, want MessagesQueued{[fwd-1 fwd-2]}", result)
+	}
+}
+
+func TestOutboxSavesQuickForwardAndSignals(t *testing.T) {
+	t.Parallel()
+
+	sender := &fakeSender{quickSaved: []SavedMessage{
+		{Peer: "peer-1", ID: "fwd-1"},
+		{Peer: "peer-1", ID: "msg-1"},
+	}}
+	outbox, err := NewOutbox(sender)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := outbox.Update(OutgoingQuickForward{MsgID: "source-1", To: "peer-1", Text: "comment"})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	result := eff()
+
+	if sender.quickMsgID != "source-1" || sender.quickText != "comment" || sender.quickTo != "peer-1" {
+		t.Fatalf("❌ SaveQuickForward = (%q, %q, %q), want (source-1, comment, peer-1)",
+			sender.quickMsgID, sender.quickText, sender.quickTo)
+	}
+	signal, ok := result.(MessagesQueued)
+	if !ok || len(signal.Messages) != 2 ||
+		signal.Messages[0].ID != "fwd-1" || signal.Messages[1].ID != "msg-1" {
+		t.Fatalf("❌ signal = %#v, want MessagesQueued{[fwd-1 msg-1]}", result)
 	}
 }
 

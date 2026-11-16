@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Message quoting: the quote action copies the visible message into the composer
+  with a `> ` prefix on every line, and the renderer turns the leading block into
+  a quote with a left rail. The quote keeps the existing draft and places the
+  caret after the quote when the draft is empty, or at the end of the draft.
+- Quick forward: a message menu action attaches the source above the composer
+  and sends a regular forward back to its conversation, followed by the composer
+  text as a separate comment. The forward copies the content, so both survive
+  deletion of the original.
+
+### Changed
+
+- Forwarded messages use a compact orange header and an orange left rail; the
+  forwarded body keeps the message color and matches the manual quote size.
+
 ## [v0.23.0] - 2026-11-16
 
 ### Added

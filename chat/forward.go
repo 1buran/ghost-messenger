@@ -1,8 +1,11 @@
 package chat
 
 import (
+	"strings"
+
 	"google.golang.org/protobuf/proto"
 
+	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
@@ -84,4 +87,37 @@ func (s Service) Forward(ids []string, to []types.GhostID) {
 	for _, item := range s.SaveForward(ids, to) {
 		_ = s.Deliver([]byte(item.ID))
 	}
+}
+
+// SaveQuickForward forwards one stored message back to the conversation it
+// belongs to. When text is not empty it is stored as a separate TEXT message
+// right after the forward, so the pair reads as the original followed by the
+// comment. If the source was deleted between the click and the send, the
+// comment is sent to the composer's target instead of being lost.
+func (s Service) SaveQuickForward(msgID, text string, to types.GhostID) []messages.SavedMessage {
+	if s.store == nil || !domain.IsUUID(msgID) {
+		return nil
+	}
+
+	src, err := s.store.Message([]byte(msgID))
+	if err != nil {
+		logger.Warn("failed to load quick-forward source", "id", msgID, "error", err)
+		if strings.TrimSpace(text) == "" {
+			return nil
+		}
+		if id, err := s.SaveText(text, to); err == nil {
+			return []messages.SavedMessage{{Peer: to, ID: id}}
+		}
+		return nil
+	}
+
+	saved := s.SaveForward([]string{msgID}, []types.GhostID{src.Peer})
+	if strings.TrimSpace(text) != "" {
+		if id, err := s.SaveText(text, src.Peer); err == nil {
+			saved = append(saved, messages.SavedMessage{Peer: src.Peer, ID: id})
+		} else {
+			logger.Warn("failed to save quick-forward comment", "id", msgID, "error", err)
+		}
+	}
+	return saved
 }
