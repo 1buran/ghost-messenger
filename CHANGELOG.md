@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.24.1] - 2026-11-16
+
+### Changed
+
+- Quote and forward blocks use a 1px rail set 2px from the edge, and the
+  forward header aligns with the rail; the quote text sits closer to it.
+
 ## [v0.24.0] - 2026-11-16
 
 ### Added
