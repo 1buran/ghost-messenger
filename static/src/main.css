@@ -156,7 +156,7 @@
 /* A manual "> " quote: just the left rail, with text a notch smaller and
    dimmer than the reply. The body after it is a sibling block. */
 .msg-chat blockquote.msg-quote {
-  @apply my-1 border-l-2 py-0.5 pl-2;
+  @apply my-1 ml-0.5 border-l py-0.5 pl-1.5;
   font-size: 0.9em;
   border-color: color-mix(in oklab, var(--chat-color) 55%, transparent);
   color: color-mix(in oklab, var(--chat-color) 72%, transparent);
@@ -265,11 +265,11 @@
 }
 
 .msg-chat.is-forward .forward-note {
-  @apply -mb-1.5 text-[0.6rem] uppercase tracking-[0.15em] opacity-70 text-orange-500;
+  @apply -mb-1.5 ml-2 text-[0.6rem] uppercase tracking-[0.15em] opacity-70 text-orange-500;
 }
 
 .msg-chat.is-forward .forward-body {
-  @apply my-1 w-full min-w-0 break-words border-l-2 py-0.5 pl-2;
+  @apply my-1 ml-0.5 w-full min-w-0 break-words border-l py-0.5 pl-1.5;
   color: var(--chat-color);
   border-color: var(--color-orange-500);
   font-size: 0.9em;
