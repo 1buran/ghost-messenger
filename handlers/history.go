@@ -56,6 +56,12 @@ func History(store HistorySource, roster AliasSource) http.HandlerFunc {
 			return
 		}
 
+		// todo: count only the rows historyMessage actually renders. The limit
+		// is applied to stored records before EDIT/DELETE/REACTION controls are
+		// dropped, so a page can show fewer messages and the visible history
+		// starts later than on the peer. Load more pages until historyLimit
+		// visible rows are collected and keep the cursor on the oldest rendered
+		// row.
 		more := len(items) > historyLimit
 		if more {
 			items = items[len(items)-historyLimit:]
