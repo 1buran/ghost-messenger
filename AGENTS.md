@@ -14,6 +14,9 @@ Instructions for AI agents working in this repository.
   never during review, testing or intermediate iterations. Describe the final
   state and the net change against the previous commit or release; do not log
   each intermediate fix or rework. Keep the section compact.
+- Before implementing a non-trivial design change, show the proposed code
+  snippet and wait for explicit approval. Do not change files on a guess, even
+  if the work is left uncommitted.
 
 ## Language policy
 
