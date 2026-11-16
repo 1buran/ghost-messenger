@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.23.0] - 2026-11-16
+
 ### Added
 
 - Message editing: an author can replace the payload of an own message. The
