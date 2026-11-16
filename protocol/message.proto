@@ -38,6 +38,9 @@ message GhostMessage {
     // author of the target may edit it; the replacement keeps the original ID,
     // sender and timestamp.
     EDIT = 17;
+    // EDIT_ACK confirms delivery of an EDIT control; it does not change the
+    // target payload. The control ID travels in text.
+    EDIT_ACK = 18;
   }
 
   Type type = 1;

@@ -613,6 +613,12 @@ func (s Service) SendAck(msgID string, to types.GhostID) error {
 	return s.Send(msg, to)
 }
 
+// SendEditAck confirms delivery of an EDIT control.
+func (s Service) SendEditAck(msgID string, to types.GhostID) error {
+	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_EDIT_ACK, msgID)
+	return s.Send(msg, to)
+}
+
 func (s Service) Send(msg *protocol.GhostMessage, to types.GhostID) error {
 	data, err := s.marshal(msg, to)
 	if err != nil {

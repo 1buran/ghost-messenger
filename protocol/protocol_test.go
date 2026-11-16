@@ -373,6 +373,7 @@ func TestAllowedFromUnknown(t *testing.T) {
 		GhostMessage_IMAGE,
 		GhostMessage_FORWARD,
 		GhostMessage_EDIT,
+		GhostMessage_EDIT_ACK,
 		GhostMessage_SUBSCRIBE,
 		GhostMessage_UNSUBSCRIBE,
 	} {

@@ -139,8 +139,8 @@ func TestAckModelAcksEdit(t *testing.T) {
 	}
 	drain(t, model, eff)
 
-	if !acker.called || acker.msgID != testUUID || acker.to != "peer-1" {
-		t.Fatalf("❌ SendAck(%q, %q), want (%q, peer-1)", acker.msgID, acker.to, testUUID)
+	if !acker.editCalled || acker.called || acker.msgID != testUUID || acker.to != "peer-1" {
+		t.Fatalf("❌ SendEditAck(%q, %q), want (%q, peer-1)", acker.msgID, acker.to, testUUID)
 	}
 }
 
@@ -173,6 +173,7 @@ func TestAckModelSkipsOtherTypes(t *testing.T) {
 	for _, typ := range []protocol.GhostMessage_Type{
 		protocol.GhostMessage_MEET_UPDATE,
 		protocol.GhostMessage_ACK,
+		protocol.GhostMessage_EDIT_ACK,
 		protocol.GhostMessage_SPEC,
 	} {
 		t.Run(typ.String(), func(t *testing.T) {
@@ -191,7 +192,7 @@ func TestAckModelSkipsOtherTypes(t *testing.T) {
 			}}); eff != nil {
 				t.Fatal("❌ expected no effect")
 			}
-			if acker.called {
+			if acker.called || acker.editCalled {
 				t.Fatal("❌ unexpected ACK")
 			}
 		})

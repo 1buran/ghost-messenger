@@ -223,6 +223,8 @@ control message with the target UUID in `text` and the marshaled replacement in
 `blob`. It uses the same durable queue as regular messages, so an offline peer
 receives it when it appears online and replaces the payload in place. The
 receiver applies an edit only when the author matches the sender of the `EDIT`.
+An EDIT is confirmed with a separate `EDIT_ACK`, so the sender knows the control
+without inspecting the stored message on ordinary ACKs.
 A message that is still queued is edited locally and sent as the regular
 message, without an `EDIT`; a failed send attempt does not change that. It gets
 no edit marker because the peer never saw the old payload.
@@ -308,6 +310,10 @@ opens only the history and live frames of its peer.
 Known gaps as they are found. The Android app keeps its own list in
 [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android).
 
+- **Audit the ACK paths of DELETE and REACTION.** They still use the generic
+  ACK, so the sender has to inspect stored state to tell a control ACK from a
+  message ACK. The edit path now has `EDIT_ACK`; review whether deletion and
+  reactions need `DELETE_ACK` and `REACTION_ACK` too.
 - **Quick Reply has one recipient.** The `To:` badge targets one peer;
   multi-recipient send and groups are not implemented. Delivery status and
   unread counts are still tracked per DM peer.

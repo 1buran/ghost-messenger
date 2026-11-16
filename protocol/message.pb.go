@@ -56,6 +56,9 @@ const (
 	// author of the target may edit it; the replacement keeps the original ID,
 	// sender and timestamp.
 	GhostMessage_EDIT GhostMessage_Type = 17
+	// EDIT_ACK confirms delivery of an EDIT control; it does not change the
+	// target payload. The control ID travels in text.
+	GhostMessage_EDIT_ACK GhostMessage_Type = 18
 )
 
 // Enum value maps for GhostMessage_Type.
@@ -79,6 +82,7 @@ var (
 		15: "REACTION_DELETE",
 		16: "DELETE",
 		17: "EDIT",
+		18: "EDIT_ACK",
 	}
 	GhostMessage_Type_value = map[string]int32{
 		"TEXT":            0,
@@ -99,6 +103,7 @@ var (
 		"REACTION_DELETE": 15,
 		"DELETE":          16,
 		"EDIT":            17,
+		"EDIT_ACK":        18,
 	}
 )
 
@@ -269,14 +274,14 @@ var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\bprotocol\"\xb1\x03\n" +
+	"\rmessage.proto\x12\bprotocol\"\xbf\x03\n" +
 	"\fGhostMessage\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x12\n" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12\x1c\n" +
 	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\x12\x12\n" +
-	"\x04blob\x18\x06 \x01(\fR\x04blob\"\xfc\x01\n" +
+	"\x04blob\x18\x06 \x01(\fR\x04blob\"\x8a\x02\n" +
 	"\x04Type\x12\b\n" +
 	"\x04TEXT\x10\x00\x12\b\n" +
 	"\x04MEET\x10\x01\x12\t\n" +
@@ -297,7 +302,8 @@ const file_message_proto_rawDesc = "" +
 	"\x0fREACTION_DELETE\x10\x0f\x12\n" +
 	"\n" +
 	"\x06DELETE\x10\x10\x12\b\n" +
-	"\x04EDIT\x10\x11\"8\n" +
+	"\x04EDIT\x10\x11\x12\f\n" +
+	"\bEDIT_ACK\x10\x12\"8\n" +
 	"\bEnvelope\x12\x18\n" +
 	"\apayload\x18\x01 \x01(\fR\apayload\x12\x12\n" +
 	"\x04sign\x18\x02 \x01(\fR\x04signB,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"

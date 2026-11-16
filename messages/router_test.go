@@ -100,13 +100,19 @@ func (f *fakeRmbot) Confirm(id types.GhostID) bool {
 }
 
 type fakeAcker struct {
-	called bool
-	msgID  string
-	to     types.GhostID
+	called     bool
+	editCalled bool
+	msgID      string
+	to         types.GhostID
 }
 
 func (f *fakeAcker) SendAck(msgID string, to types.GhostID) error {
 	f.called, f.msgID, f.to = true, msgID, to
+	return nil
+}
+
+func (f *fakeAcker) SendEditAck(msgID string, to types.GhostID) error {
+	f.editCalled, f.msgID, f.to = true, msgID, to
 	return nil
 }
 
@@ -1340,7 +1346,7 @@ func TestRouterDispatchesAck(t *testing.T) {
 	}
 }
 
-func TestRouterAcksEditedTarget(t *testing.T) {
+func TestRouterEditAckReleasesTarget(t *testing.T) {
 	t.Parallel()
 
 	const editID = "123e4567-e89b-12d3-a456-426614174002"
@@ -1371,7 +1377,7 @@ func TestRouterAcksEditedTarget(t *testing.T) {
 	}
 
 	eff := router.Update(incoming(&protocol.GhostMessage{
-		Type:     protocol.GhostMessage_ACK,
+		Type:     protocol.GhostMessage_EDIT_ACK,
 		Text:     editID,
 		SenderId: "peer-1",
 	}))
@@ -1394,7 +1400,7 @@ func TestRouterAcksEditedTarget(t *testing.T) {
 	// raced with the Edit frame and been replaced.
 	notifier.ackID = ""
 	eff = router.Update(incoming(&protocol.GhostMessage{
-		Type:     protocol.GhostMessage_ACK,
+		Type:     protocol.GhostMessage_EDIT_ACK,
 		Text:     editID,
 		SenderId: "peer-1",
 	}))

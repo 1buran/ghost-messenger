@@ -12,6 +12,7 @@ import (
 // acker sends message acknowledgments.
 type acker interface {
 	SendAck(msgID string, to types.GhostID) error
+	SendEditAck(msgID string, to types.GhostID) error
 }
 
 // AckModel acknowledges incoming message types that require an ACK. It is a
@@ -40,6 +41,10 @@ func (m *AckModel) Update(msg core.Msg) core.Effect {
 		return nil
 	}
 	return func() core.Msg {
+		if gm.GetType() == protocol.GhostMessage_EDIT {
+			_ = m.ack.SendEditAck(gm.GetId(), gm.SenderID())
+			return nil
+		}
 		_ = m.ack.SendAck(gm.GetId(), gm.SenderID())
 		return nil
 	}

@@ -171,6 +171,8 @@ func (r *Router) dispatch(in *protocol.Incoming) core.Effect {
 		return r.handleSpec(msg)
 	case protocol.GhostMessage_ACK:
 		return r.handleAck(msg)
+	case protocol.GhostMessage_EDIT_ACK:
+		return r.handleEditAck(msg)
 	case protocol.GhostMessage_TEXT:
 		return r.handleText(msg)
 	case protocol.GhostMessage_HTML:
@@ -520,12 +522,31 @@ func (r *Router) handleAck(msg *protocol.GhostMessage) core.Effect {
 		case err != nil:
 			logger.Warn("failed to mark message delivered", "id", messageID, "error", err)
 		default:
-			// An ACK for an EDIT control emits one extra no-op frame for the
-			// control id; the row is rendered under the edited message id.
-			// Special-casing that on every ACK is not worth it: edits are about
-			// 1% of messages, so the extra frame is the accepted trade-off.
 			r.notify.NotifyAck(messageID)
-			r.notifyEditDelivered(messageID, from)
+		}
+		return nil
+	}
+}
+
+// handleEditAck applies the ACK of an EDIT control. The control is marked
+// delivered and its target row is released; the control itself has no UI row.
+func (r *Router) handleEditAck(msg *protocol.GhostMessage) core.Effect {
+	if !domain.IsUUID(msg.GetText()) {
+		return nil
+	}
+	editID := msg.GetText()
+	from := msg.SenderID()
+	return func() core.Msg {
+		err := r.state.MarkMessageDelivered([]byte(editID), from)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			// The EDIT control may have been deleted with its conversation.
+		case errors.Is(err, ErrSenderMismatch):
+			logger.Warn("ignored edit ack from a wrong peer", "id", editID, "peer", from)
+		case err != nil:
+			logger.Warn("failed to mark edit delivered", "id", editID, "error", err)
+		default:
+			r.notifyEditDelivered(editID, from)
 		}
 		return nil
 	}

@@ -765,6 +765,14 @@ func TestServiceControlMessages(t *testing.T) {
 			wantType: protocol.GhostMessage_ACK,
 			wantText: "msg-1",
 		},
+		{
+			name: "edit ack",
+			call: func(s Service, _ *fakeChannel) (string, error) {
+				return "", s.SendEditAck("edit-1", "ghost-1")
+			},
+			wantType: protocol.GhostMessage_EDIT_ACK,
+			wantText: "edit-1",
+		},
 	}
 
 	for _, tt := range tests {
