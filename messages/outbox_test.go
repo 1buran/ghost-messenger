@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -22,6 +23,10 @@ type fakeSender struct {
 	deleteID       string
 	deleteTo       types.GhostID
 	deleteOpID     string
+	editID         string
+	editTo         types.GhostID
+	editPayload    *protocol.GhostMessage
+	editOpID       string
 	forwardIDs     []string
 	forwardTo      []types.GhostID
 }
@@ -39,6 +44,11 @@ func (f *fakeSender) SaveImage(data []byte, title string, to types.GhostID) (str
 func (f *fakeSender) DeleteMessage(msgID string, to types.GhostID) (string, error) {
 	f.deleteID, f.deleteTo = msgID, to
 	return f.deleteOpID, nil
+}
+
+func (f *fakeSender) EditMessage(msgID string, payload *protocol.GhostMessage, to types.GhostID) (string, error) {
+	f.editID, f.editPayload, f.editTo = msgID, payload, to
+	return f.editOpID, nil
 }
 
 func (f *fakeSender) SetReaction(msgID, code string, to types.GhostID) (string, error) {
@@ -222,6 +232,32 @@ func TestOutboxStaysSilentForLocalDeletion(t *testing.T) {
 	}
 	if result := eff(); result != nil {
 		t.Fatalf("❌ effect result = %#v, want nil for a local-only deletion", result)
+	}
+}
+
+func TestOutboxQueuesEditAndSignals(t *testing.T) {
+	t.Parallel()
+
+	sender := &fakeSender{editOpID: "edit-1"}
+	outbox, err := NewOutbox(sender)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	payload := &protocol.GhostMessage{Type: protocol.GhostMessage_TEXT, Text: "fixed"}
+	eff := outbox.Update(OutgoingEdit{To: "peer-1", MsgID: "msg-1", Payload: payload})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	result := eff()
+
+	if sender.editID != "msg-1" || sender.editTo != "peer-1" || sender.editPayload != payload {
+		t.Fatalf("❌ EditMessage(%q, %+v, %q), want (msg-1, %+v, peer-1)",
+			sender.editID, sender.editPayload, sender.editTo, payload)
+	}
+	signal, ok := result.(MessageQueued)
+	if !ok || signal.ID != "edit-1" {
+		t.Fatalf("❌ signal = %#v, want MessageQueued{ID: edit-1}", result)
 	}
 }
 

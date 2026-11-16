@@ -6,7 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/1buran/ghost-messenger/core"
+	"github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -100,6 +104,51 @@ func TestBusNotifyDeletedGoesThroughDispatcher(t *testing.T) {
 		if !strings.Contains(got, "event: Delete") ||
 			!strings.Contains(got, `hx-swap-oob="outerHTML"`) ||
 			!strings.Contains(got, "message deleted") {
+			t.Fatalf("❌ unexpected frame: %s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the forwarded frame")
+	}
+}
+
+func TestBusNotifyEditedGoesThroughDispatcher(t *testing.T) {
+	// Serial: the test consumes from the shared package-level SSEMEssageBus.
+	for len(SSEMEssageBus) > 0 {
+		<-SSEMEssageBus
+	}
+
+	ctx := t.Context()
+
+	d := core.NewDispatcher()
+	d.RegisterConsumer(&SSEMessage{})
+	go d.Run(ctx)
+
+	payload, err := proto.Marshal(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_TEXT,
+		Id:       "msg-1",
+		SenderId: "me",
+		Text:     "fixed",
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	bus := NewBus(d)
+	bus.NotifyEdited(messages.Message{
+		Timestamp: time.Now().UnixNano(),
+		Peer:      types.GhostID("peer-1"),
+		Direction: messages.Outgoing,
+		Status:    messages.Redacted,
+		Data:      payload,
+	}, "Alice")
+
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		if !strings.Contains(got, "event: Edit") ||
+			!strings.Contains(got, `hx-swap-oob="outerHTML"`) ||
+			!strings.Contains(got, `<sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>`) ||
+			!strings.Contains(got, "fixed") {
 			t.Fatalf("❌ unexpected frame: %s", got)
 		}
 	case <-time.After(2 * time.Second):

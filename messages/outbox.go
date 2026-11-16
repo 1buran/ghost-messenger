@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/1buran/ghost-messenger/core"
+	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -36,6 +37,15 @@ type OutgoingDelete struct {
 	MsgID string
 }
 
+// OutgoingEdit asks the outbox to replace the payload of a stored message.
+// Own outgoing messages also queue an EDIT for the peer when they may already
+// be there.
+type OutgoingEdit struct {
+	To      types.GhostID
+	MsgID   string
+	Payload *protocol.GhostMessage
+}
+
 // OutgoingForward asks the outbox to forward the stored messages to every
 // target. The messages are read and copied inside the effect, not in the HTTP
 // handler.
@@ -50,6 +60,7 @@ type sender interface {
 	SaveText(text string, to types.GhostID) (string, error)
 	SaveImage(data []byte, title string, to types.GhostID) (string, error)
 	DeleteMessage(msgID string, to types.GhostID) (string, error)
+	EditMessage(msgID string, payload *protocol.GhostMessage, to types.GhostID) (string, error)
 	SetReaction(msgID, code string, to types.GhostID) (string, error)
 	ToggleReaction(msgID, code string, to types.GhostID) (string, error)
 	SaveForward(ids []string, to []types.GhostID) []SavedMessage
@@ -102,6 +113,14 @@ func (o *Outbox) Update(msg core.Msg) core.Effect {
 	case OutgoingDelete:
 		return func() core.Msg {
 			id, err := o.send.DeleteMessage(msg.MsgID, msg.To)
+			if err != nil || id == "" {
+				return nil
+			}
+			return MessageQueued{ID: id}
+		}
+	case OutgoingEdit:
+		return func() core.Msg {
+			id, err := o.send.EditMessage(msg.MsgID, msg.Payload, msg.To)
 			if err != nil || id == "" {
 				return nil
 			}

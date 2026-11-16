@@ -29,7 +29,14 @@
     >
       <i data-lucide="face-slightly-smiling-plus" class="h-4 w-4"></i>
     </button>
-    <button type="button" disabled class="flex h-7 w-7 cursor-not-allowed items-center justify-center rounded text-ghost-neon/80 opacity-30" aria-label="Edit" title="Edit">
+    <button
+      type="button"
+      x-show="messageMenu.own && messageMenu.editable"
+      @click="openEditDialog()"
+      class="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-ghost-neon/80 transition-colors hover:bg-ghost-purple/30 hover:text-ghost-neon"
+      aria-label="Edit"
+      title="Edit"
+    >
       <i data-lucide="pencil-line" class="h-4 w-4"></i>
     </button>
     <button

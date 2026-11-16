@@ -1,6 +1,19 @@
-<div id="msg-{{.ID}}" class="msg-chat is-in flex-wrap" data-msg-id="{{.ID}}" data-peer="{{.Peer}}">
+<div
+  id="msg-{{.ID}}"
+  class="msg-chat is-in flex-wrap"
+  data-msg-id="{{.ID}}"
+  data-peer="{{.Peer}}"
+  {{if
+  .OOB}}
+  hx-swap-oob="outerHTML"
+  x-init="if (messageMenu.id === '{{.ID}}') { closeMessageMenu(); closeEditDialog(); }"
+  {{end}}
+>
   <span class="ts">{{.Time}}</span>
   <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
+  {{if .Redacted}}
+  <sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>
+  {{end}}
   <div class="txt basis-full">{{template "img-body.html" .}}</div>
   {{.Reactions}}
 </div>

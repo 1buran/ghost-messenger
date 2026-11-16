@@ -74,6 +74,22 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	if err != nil {
 		t.Fatal("❌", err)
 	}
+	redactedIn := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "redacted incoming")
+	redactedIn.Id = "id-redacted-in"
+	redactedInData, err := proto.Marshal(redactedIn)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	redactedOut := protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "redacted outgoing")
+	redactedOut.Id = "id-redacted-out"
+	redactedOutData, err := proto.Marshal(redactedOut)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	editControl, err := proto.Marshal(protocol.NewTextMessage("me", protocol.GhostMessage_EDIT, "edit-control-payload"))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
 
 	store := &fakeHistoryStore{items: []messages.Message{
 		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Data: incoming},
@@ -83,6 +99,9 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 		{Peer: "peer-1", Direction: messages.Incoming, Status: messages.Deleted, Timestamp: at.UnixNano(), Data: deletedIn},
 		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Deleted, Timestamp: at.UnixNano(), Data: deletedOut},
 		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: at.UnixNano(), Data: deleteControl},
+		{Peer: "peer-1", Direction: messages.Incoming, Status: messages.Redacted, Timestamp: at.UnixNano(), Data: redactedInData},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.RedactedDelivered, Timestamp: at.UnixNano(), Data: redactedOutData},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: at.UnixNano(), Data: editControl},
 		{Peer: "peer-1", Direction: messages.Incoming, Data: []byte("not a message")},
 	}}
 	roster := fakeAliasSource{"peer-1": "Alice"}
@@ -115,13 +134,24 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 		`id="msg-id-deleted-in"`,
 		`id="msg-id-deleted-out"`,
 		`message deleted`,
+		`id="msg-id-redacted-in"`,
+		`id="msg-id-redacted-out"`,
+		`redacted incoming`,
+		`redacted outgoing`,
+		`<sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>`,
 		at.Format(time.TimeOnly),
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("❌ history body does not contain %q:\n%s", want, body)
 		}
 	}
-	for _, unwanted := range []string{"not a message", "control-payload"} {
+	if got := strings.Count(body, `<sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>`); got != 2 {
+		t.Fatalf("❌ rendered %d edit markers, want 2", got)
+	}
+	if !strings.Contains(body, `<div id="msg-id-redacted-out" data-msg-id="id-redacted-out" data-peer="peer-1" class="msg-chat is-out ack"`) {
+		t.Fatalf("❌ a delivered edit lost its ack state:\n%s", body)
+	}
+	for _, unwanted := range []string{"not a message", "control-payload", "edit-control-payload"} {
 		if strings.Contains(body, unwanted) {
 			t.Fatalf("❌ history body contains %q:\n%s", unwanted, body)
 		}

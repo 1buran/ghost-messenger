@@ -76,6 +76,8 @@ const (
 	FailMsg SSEMessageType = "Failed"
 	// DeleteMsg asks the client to wipe the rendered payload of a message.
 	DeleteMsg SSEMessageType = "Delete"
+	// EditMsg asks the client to replace the rendered payload of a message.
+	EditMsg SSEMessageType = "Edit"
 
 	// PresenceMsg carries one rendered contact row; the row uses an htmx
 	// out-of-band swap to replace its existing #peer-<id> element.

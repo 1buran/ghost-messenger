@@ -211,6 +211,22 @@ message that never left the outgoing queue is cancelled locally without sending
 a `DELETE`. The receiver wipes a target only when its author matches the sender
 of the `DELETE`.
 
+## Message editing
+
+`POST /edit` takes `messageID`, `targetID` and `msgText` and replaces the stored
+payload of an own message. The edited row keeps the original ID, author and
+timestamp and is rendered with a small pencil marker after the author's name.
+Reactions stay attached.
+
+Editing an own message that may already be on the peer also queues an `EDIT`
+control message with the target UUID in `text` and the marshaled replacement in
+`blob`. It uses the same durable queue as regular messages, so an offline peer
+receives it when it appears online and replaces the payload in place. The
+receiver applies an edit only when the author matches the sender of the `EDIT`.
+A message that is still queued is edited locally and sent as the regular
+message, without an `EDIT`; a failed send attempt does not change that. It gets
+no edit marker because the peer never saw the old payload.
+
 ## Sharing identity
 
 The Settings screen shows the local name and Ghost ID and offers a share action.

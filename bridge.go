@@ -320,6 +320,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("POST /react", handlers.React(dispatcher, roster))
 	mux.HandleFunc("POST /react/toggle", handlers.ReactToggle(dispatcher, roster))
 	mux.HandleFunc("POST /delete", handlers.Delete(dispatcher, roster))
+	mux.HandleFunc("POST /edit", handlers.Edit(dispatcher, roster))
 	mux.HandleFunc("POST /settings/quick", handlers.QuickReaction(preferences))
 	mux.HandleFunc("/events", handlers.Events(bus))
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))

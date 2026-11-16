@@ -85,7 +85,8 @@ func historyMessage(item messages.Message, alias string) []byte {
 		return nil
 	}
 	if msg.GetType() == protocol.GhostMessage_REACTION ||
-		msg.GetType() == protocol.GhostMessage_DELETE {
+		msg.GetType() == protocol.GhostMessage_DELETE ||
+		msg.GetType() == protocol.GhostMessage_EDIT {
 		return nil
 	}
 	if alias == "" {
@@ -97,18 +98,28 @@ func historyMessage(item messages.Message, alias string) []byte {
 		return htmlpart.MessageDeleted(msg.GetId(), item.Peer, alias, ts, item.Direction == messages.Outgoing)
 	}
 	reactions := htmlpart.ReactionsHTML(item.Reactions)
+	redacted := item.Status == messages.Redacted || item.Status == messages.RedactedDelivered
 
 	switch item.Direction {
 	case messages.Incoming:
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
 			text := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
+			if redacted {
+				return htmlpart.MessageFromEdited(msg.GetId(), template.HTML(text), item.Peer, alias, ts, reactions, true, false) //nolint:gosec // text is escaped
+			}
 			return htmlpart.MessageFrom(msg.GetId(), template.HTML(text), item.Peer, alias, ts, reactions) //nolint:gosec // text is escaped
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
+			if redacted {
+				return htmlpart.MessageFromEdited(msg.GetId(), text, item.Peer, alias, ts, reactions, true, false)
+			}
 			return htmlpart.MessageFrom(msg.GetId(), text, item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
+			if redacted {
+				return htmlpart.MessageImageFromEdited(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, reactions, true, false)
+			}
 			return htmlpart.MessageImageFrom(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_FORWARD:
 			inner, err := messages.ForwardInner(msg.GetBlob())
@@ -116,20 +127,32 @@ func historyMessage(item messages.Message, alias string) []byte {
 				return nil
 			}
 			note := messages.NormalizeForwardNote(msg.GetText())
+			if redacted {
+				return htmlpart.MessageForwardFromEdited(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, reactions, true, false)
+			}
 			return htmlpart.MessageForwardFrom(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, reactions)
 		}
 	case messages.Outgoing:
-		acked := item.Status == messages.Delivered
+		acked := item.Status == messages.Delivered || item.Status == messages.RedactedDelivered
 		failed := item.Status == messages.Failed
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
 			text := strings.ReplaceAll(html.EscapeString(msg.GetText()), "\n", "<br>")
+			if redacted {
+				return htmlpart.MessageToEdited(msg.GetId(), template.HTML(text), item.Peer, alias, ts, acked, failed, reactions, true, false) //nolint:gosec // text is escaped
+			}
 			return htmlpart.MessageTo(msg.GetId(), template.HTML(text), item.Peer, alias, ts, acked, failed, reactions) //nolint:gosec // text is escaped
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
+			if redacted {
+				return htmlpart.MessageToEdited(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions, true, false)
+			}
 			return htmlpart.MessageTo(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
+			if redacted {
+				return htmlpart.MessageImageToEdited(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, acked, failed, reactions, true, false)
+			}
 			return htmlpart.MessageImageTo(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, acked, failed, reactions)
 		case protocol.GhostMessage_FORWARD:
 			inner, err := messages.ForwardInner(msg.GetBlob())
@@ -137,6 +160,9 @@ func historyMessage(item messages.Message, alias string) []byte {
 				return nil
 			}
 			note := messages.NormalizeForwardNote(msg.GetText())
+			if redacted {
+				return htmlpart.MessageForwardToEdited(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, acked, failed, reactions, true, false)
+			}
 			return htmlpart.MessageForwardTo(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, acked, failed, reactions)
 		}
 	}

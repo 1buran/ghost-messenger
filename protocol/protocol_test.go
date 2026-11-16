@@ -102,6 +102,37 @@ func TestDeleteMessageRoundTrip(t *testing.T) {
 	}
 }
 
+func TestEditMessageRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	target := "123e4567-e89b-12d3-a456-426614174001"
+	replacement := []byte("replacement")
+	msg := NewEditMessage("ghost-1", target, replacement)
+
+	if msg.GetType() != GhostMessage_EDIT {
+		t.Fatalf("❌ Type = %v, want EDIT", msg.GetType())
+	}
+	if msg.GetText() != target {
+		t.Fatalf("❌ Text = %q, want the target ID", msg.GetText())
+	}
+	if !bytes.Equal(msg.GetBlob(), replacement) {
+		t.Fatalf("❌ Blob = %q, want the replacement", msg.GetBlob())
+	}
+
+	payload, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	got := new(GhostMessage)
+	if err := proto.Unmarshal(payload, got); err != nil {
+		t.Fatal("❌", err)
+	}
+	if got.GetType() != GhostMessage_EDIT || got.GetText() != target ||
+		!bytes.Equal(got.GetBlob(), replacement) {
+		t.Fatalf("❌ got type %v, text %q, blob %q", got.GetType(), got.GetText(), got.GetBlob())
+	}
+}
+
 func TestNewBlobMessage(t *testing.T) {
 	t.Parallel()
 
@@ -341,6 +372,7 @@ func TestAllowedFromUnknown(t *testing.T) {
 		GhostMessage_HTML,
 		GhostMessage_IMAGE,
 		GhostMessage_FORWARD,
+		GhostMessage_EDIT,
 		GhostMessage_SUBSCRIBE,
 		GhostMessage_UNSUBSCRIBE,
 	} {

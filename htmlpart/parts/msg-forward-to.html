@@ -1,6 +1,19 @@
-<div id="msg-{{.ID}}" data-msg-id="{{.ID}}" data-peer="{{.Peer}}" class="msg-chat is-out is-forward flex-wrap{{if .Acked}} ack{{end}}{{if .Failed}} failed{{end}}">
+<div
+  id="msg-{{.ID}}"
+  data-msg-id="{{.ID}}"
+  data-peer="{{.Peer}}"
+  class="msg-chat is-out is-forward flex-wrap{{if .Acked}} ack{{end}}{{if .Failed}} failed{{end}}"
+  {{if
+  .OOB}}
+  hx-swap-oob="outerHTML"
+  x-init="if (messageMenu.id === '{{.ID}}') { closeMessageMenu(); closeEditDialog(); }"
+  {{end}}
+>
   <span class="ts">{{.Time}}</span>
   <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
+  {{if .Redacted}}
+  <sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>
+  {{end}}
   <div class="ack-status"><i data-lucide="check"></i></div>
   <div class="forward-note basis-full">{{.Note}}</div>
   <div class="forward-body basis-full">{{.Body}}</div>

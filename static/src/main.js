@@ -340,10 +340,10 @@ document.addEventListener("alpine:init", () => {
     forwarding: false,
 
     // The action menu of one message. `id` is the message, `peer` is the
-    // recipient of a reaction and `own` hides reactions on our own messages.
-    // The popover is anchored to the clicked row in CSS, so there are no
-    // coordinates to track here.
-    messageMenu: { id: "", peer: "", own: false },
+    // recipient of a reaction, `own` hides reactions on our own messages, and
+    // `editable`/`text` feed the edit dialog. The popover is anchored to the
+    // clicked row in CSS, so there are no coordinates to track here.
+    messageMenu: { id: "", peer: "", own: false, editable: false, text: "" },
 
     // The quick reaction slot the settings palette is replacing.
     quickSlot: 0,
@@ -910,10 +910,27 @@ document.addEventListener("alpine:init", () => {
       document.querySelector(".msg-chat.msg-anchor")?.classList.remove("msg-anchor");
       row.classList.add("msg-anchor");
 
+      // Only a plain text row of our own can be edited for now: an image or a
+      // forward has no textarea value to seed, an HTML row would lose its markup,
+      // and a deleted row has no payload.
+      const txt =
+        row.querySelector(":scope > div > span.txt") || row.querySelector(":scope > span.txt");
+      const formatted = txt
+        ? Array.from(txt.children).some((child) => child.tagName !== "BR")
+        : true;
+      const editable =
+        row.classList.contains("is-out") &&
+        !row.classList.contains("is-forward") &&
+        !row.querySelector(".msg-image-box") &&
+        txt !== null &&
+        !formatted;
+
       this.messageMenu = {
         id: row.dataset.msgId,
         peer,
         own: row.classList.contains("is-out"),
+        editable,
+        text: editable ? txt.innerText : "",
       };
       if (menu.matches(":popover-open")) menu.hidePopover();
 
@@ -954,6 +971,34 @@ document.addEventListener("alpine:init", () => {
     /** Closes the delete confirmation dialog. */
     closeDeleteDialog() {
       this.$refs.deleteDialog?.close();
+    },
+
+    /**
+     * Opens the editor for the message selected in the menu. Only our own text
+     * rows reach this point; the dialog keeps its own history entry so Back
+     * closes the editor instead of leaving the chat.
+     */
+    openEditDialog() {
+      if (
+        !this.messageMenu.own ||
+        !this.messageMenu.editable ||
+        !this.messageMenu.id ||
+        !this.messageMenu.peer
+      ) {
+        return;
+      }
+      this.closeMessageMenu();
+
+      const dialog = this.$refs.editDialog;
+      if (!dialog || dialog.open) return;
+      dialog.showModal();
+      this.$refs.editText?.focus();
+      history.pushState({ ghostEdit: true }, "");
+    },
+
+    /** Closes the edit dialog. */
+    closeEditDialog() {
+      this.$refs.editDialog?.close();
     },
 
     /**
@@ -1451,6 +1496,14 @@ document.addEventListener("alpine:init", () => {
         if (history.state?.ghostDelete) history.back();
       });
 
+      // The edit dialog follows the same contract: Back closes the editor, and
+      // the extra history entry is popped only when the close did not come from
+      // Back.
+      const editDialog = this.$refs.editDialog;
+      editDialog.addEventListener("close", () => {
+        if (history.state?.ghostEdit) history.back();
+      });
+
       window.addEventListener("popstate", () => {
         if (viewer.open) viewer.close();
         if (shareDialog.open) shareDialog.close();
@@ -1458,6 +1511,7 @@ document.addEventListener("alpine:init", () => {
         if (emojiPicker.open) emojiPicker.close();
         if (quickPicker.open) quickPicker.close();
         if (deleteDialog.open) deleteDialog.close();
+        if (editDialog.open) editDialog.close();
       });
 
       // The action menu is a native popover: the browser closes it on a click

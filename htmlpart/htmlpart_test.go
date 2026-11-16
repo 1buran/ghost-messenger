@@ -13,6 +13,8 @@ import (
 
 var testTime = time.Date(2026, time.October, 20, 12, 34, 0, 0, time.Local)
 
+const editedMarker = `<sup class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></sup>`
+
 func TestForceOneLine(t *testing.T) {
 	t.Parallel()
 
@@ -250,6 +252,69 @@ func TestMessageDeletedTemplate(t *testing.T) {
 		if !bytes.Contains(oob, []byte(want)) {
 			t.Errorf("❌ OOB deleted row = %s, want %q", oob, want)
 		}
+	}
+}
+
+func TestEditedMessageTemplates(t *testing.T) {
+	t.Parallel()
+
+	outgoing := MessageToEdited("id-1", template.HTML("new"), "ghost-1", "Alice", testTime, true, false, "", true, false)
+	for _, want := range []string{
+		`class="msg-chat is-out ack"`,
+		`data-msg-id="id-1"`,
+		`class="name"`,
+		editedMarker,
+		"new",
+	} {
+		if !bytes.Contains(outgoing, []byte(want)) {
+			t.Errorf("❌ edited outgoing row = %s, want %q", outgoing, want)
+		}
+	}
+	if bytes.Contains(outgoing, []byte("hx-swap-oob")) {
+		t.Fatalf("❌ edited outgoing row = %s, want no OOB attribute", outgoing)
+	}
+
+	incoming := MessageFromEdited("id-2", template.HTML("new"), "ghost-1", "Alice", testTime, "", true, false)
+	for _, want := range []string{
+		`class="msg-chat is-in"`,
+		editedMarker,
+		"new",
+	} {
+		if !bytes.Contains(incoming, []byte(want)) {
+			t.Errorf("❌ edited incoming row = %s, want %q", incoming, want)
+		}
+	}
+
+	oob := MessageFromEdited("id-3", template.HTML("new"), "ghost-1", "Alice", testTime, "", true, true)
+	for _, want := range []string{
+		`hx-swap-oob="outerHTML"`,
+		`x-init="if (messageMenu.id === 'id-3')`,
+		"closeEditDialog",
+		editedMarker,
+	} {
+		if !bytes.Contains(oob, []byte(want)) {
+			t.Errorf("❌ OOB edited row = %s, want %q", oob, want)
+		}
+	}
+
+	queued := MessageToEdited("id-4", template.HTML("new"), "ghost-1", "Alice", testTime, false, false, "", false, true)
+	if !bytes.Contains(queued, []byte(`hx-swap-oob="outerHTML"`)) {
+		t.Fatalf("❌ OOB queued row = %s, want the OOB attribute", queued)
+	}
+	if bytes.Contains(queued, []byte(editedMarker)) {
+		t.Fatalf("❌ OOB queued row = %s, want no edit marker", queued)
+	}
+
+	image := MessageImageToEdited("id-5", "AQID", "pic", "ghost-1", "Alice", testTime, true, false, "", true, false)
+	if !bytes.Contains(image, []byte(editedMarker)) ||
+		!bytes.Contains(image, []byte("AQID")) {
+		t.Fatalf("❌ edited image row = %s, want the edit marker and image data", image)
+	}
+
+	forward := MessageForwardToEdited("id-6", "Forwarded", template.HTML("<b>body</b>"), "ghost-1", "Alice", testTime, true, false, "", true, false)
+	if !bytes.Contains(forward, []byte(editedMarker)) ||
+		!bytes.Contains(forward, []byte("<b>body</b>")) {
+		t.Fatalf("❌ edited forward row = %s, want the edit marker and body", forward)
 	}
 }
 

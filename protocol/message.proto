@@ -33,6 +33,11 @@ message GhostMessage {
     // remove the message. Only the author of the target may delete it remotely;
     // a local-only removal never leaves the device.
     DELETE = 16;
+    // EDIT carries the target message ID in text and the replacement payload
+    // in blob: a marshaled GhostMessage without the original identity. Only the
+    // author of the target may edit it; the replacement keeps the original ID,
+    // sender and timestamp.
+    EDIT = 17;
   }
 
   Type type = 1;

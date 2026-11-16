@@ -119,6 +119,31 @@ func TestAckModelAcksDeletion(t *testing.T) {
 	}
 }
 
+func TestAckModelAcksEdit(t *testing.T) {
+	t.Parallel()
+
+	acker := &fakeAcker{}
+	model, err := NewAckModel(acker)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := model.Update(&protocol.Incoming{Message: &protocol.GhostMessage{
+		Type:     protocol.GhostMessage_EDIT,
+		Id:       testUUID,
+		Text:     testUUID,
+		SenderId: "peer-1",
+	}})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, model, eff)
+
+	if !acker.called || acker.msgID != testUUID || acker.to != "peer-1" {
+		t.Fatalf("❌ SendAck(%q, %q), want (%q, peer-1)", acker.msgID, acker.to, testUUID)
+	}
+}
+
 func TestAckModelSkipsInvalidReaction(t *testing.T) {
 	t.Parallel()
 

@@ -50,6 +50,8 @@ type Notifier interface {
 	NotifyReaction(messageID, from, code string)
 	NotifyReactionDelete(messageID, from string)
 	NotifyDeleted(msgID string, peer types.GhostID, alias string, ts time.Time, outgoing bool)
+	// NotifyEdited replaces the rendered message row with the edited payload.
+	NotifyEdited(msg messages.Message, alias string)
 	NotifyFailed(msgID string)
 	NotifyAlert(text string)
 }
@@ -63,7 +65,9 @@ type messageStore interface {
 	RequeueMessage(id []byte) error
 	FailMessage(id []byte) error
 	RawMessage(id []byte) ([]byte, error)
+	Message(id []byte) (messages.Message, error)
 	MarkMessageDeleted(id, data []byte) error
+	MarkMessageEdited(id, data []byte) error
 	Reaction(msgID string, from types.GhostID) (string, bool, error)
 	SaveReaction(msgID string, from types.GhostID, code string) error
 	DeleteReaction(msgID string, from types.GhostID) error
@@ -391,6 +395,54 @@ func (s Service) notifyDeleted(deletion messages.Deletion, to types.GhostID) {
 		deletion.Timestamp,
 		deletion.SenderID == s.fromID,
 	)
+}
+
+// EditMessage replaces the payload of a message the local user sent. The
+// stored body is updated first, then an EDIT control message is queued for the
+// peer. A message that never left the queue is only updated in place; the
+// returned ID wakes its original queue entry instead of an EDIT.
+func (s Service) EditMessage(msgID string, payload *protocol.GhostMessage, to types.GhostID) (string, error) {
+	if s.store == nil {
+		return "", errors.New("message store is nil")
+	}
+	if err := s.checkContact(to); err != nil {
+		return "", err
+	}
+
+	edited, err := messages.Edit(s.store, msgID, payload, s.fromID)
+	switch {
+	case errors.Is(err, messages.ErrNotSent):
+		s.notifyEdited(edited, to)
+		return msgID, nil
+	case err != nil:
+		logger.Warn("failed to edit message", "msgID", msgID, "to", s.repo.Alias(to), "error", err)
+		s.notify.NotifyAlert(err.Error())
+		return "", fmt.Errorf("failed to edit message: %w", err)
+	}
+	s.notifyEdited(edited, to)
+
+	replacement, err := messages.EditPayload(payload)
+	if err != nil {
+		return "", err
+	}
+	msg := protocol.NewEditMessage(s.fromID, msgID, replacement)
+	data, err := s.marshal(msg, to)
+	if err != nil {
+		return msg.GetId(), err
+	}
+	if err := s.save(msg, data, to); err != nil {
+		return msg.GetId(), err
+	}
+	return msg.GetId(), nil
+}
+
+// notifyEdited replaces the edited row in the open chat.
+func (s Service) notifyEdited(msg messages.Message, to types.GhostID) {
+	alias := s.repo.Alias(to)
+	if alias == "" {
+		alias = string(to)
+	}
+	s.notify.NotifyEdited(msg, alias)
 }
 
 // SaveRawHTML stores an HTML message in the outgoing queue.

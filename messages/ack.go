@@ -59,7 +59,8 @@ func needsAck(msg *protocol.GhostMessage) bool {
 	case protocol.GhostMessage_REACTION:
 		return domain.IsUUID(msg.GetText()) && domain.IsReactionCode(string(msg.GetBlob()))
 	case protocol.GhostMessage_REACTION_DELETE,
-		protocol.GhostMessage_DELETE:
+		protocol.GhostMessage_DELETE,
+		protocol.GhostMessage_EDIT:
 		return domain.IsUUID(msg.GetText())
 	default:
 		return false

@@ -260,8 +260,8 @@ func (h Repo) fail(id []byte) (bool, error) {
 	changed := false
 	err := h.updateMeta(id, func(txn *badger.Txn, m meta) (msg.Status, bool, error) {
 		changed = false
-		if m.status == msg.Delivered || m.status == msg.Received ||
-			m.status == msg.Failed || m.status == msg.Deleted {
+		switch m.status {
+		case msg.Delivered, msg.Received, msg.Failed, msg.Deleted, msg.Redacted, msg.RedactedDelivered:
 			return m.status, false, nil
 		}
 		if err := txn.Delete(queueKey(m.peer, messageSuffix(m.nano, id))); err != nil {
@@ -292,6 +292,12 @@ func (h Repo) MarkDelivered(id []byte, from types.GhostID) error {
 		}
 		if err := txn.Delete(queueKey(m.peer, messageSuffix(m.nano, id))); err != nil {
 			return m.status, false, err
+		}
+		switch m.status {
+		case msg.Redacted, msg.RedactedDelivered:
+			// An edit keeps the redacted marker: the ACK only releases the
+			// queue entry of the original send.
+			return m.status, false, nil
 		}
 		return msg.Delivered, true, nil
 	})
@@ -328,8 +334,12 @@ func (h Repo) updateMeta(id []byte, fn func(txn *badger.Txn, m meta) (msg.Status
 		if !next.Valid() {
 			return fmt.Errorf("message status %d is unknown", next)
 		}
-		if m.direction == msg.Incoming && next != msg.Received && next != msg.Deleted {
-			return errors.New("incoming message must be received or deleted")
+		if m.direction == msg.Incoming {
+			switch next {
+			case msg.Received, msg.Deleted, msg.Redacted:
+			default:
+				return errors.New("incoming message must be received, deleted or redacted")
+			}
 		}
 		if m.direction == msg.Outgoing && next == msg.Received {
 			return errors.New("outgoing message cannot be received")

@@ -89,6 +89,10 @@ type fakeNotifier struct {
 	deletedAlias    string
 	deletedTime     time.Time
 	deletedOutgoing bool
+
+	edited      messages.Message
+	editedAlias string
+	editedSet   bool
 }
 
 func (f *fakeNotifier) NotifySend(msgID string, text any, to types.GhostID, alias string) {
@@ -126,6 +130,10 @@ func (f *fakeNotifier) NotifyDeleted(
 		msgID, peer, alias, ts, outgoing
 }
 
+func (f *fakeNotifier) NotifyEdited(msg messages.Message, alias string) {
+	f.edited, f.editedAlias, f.editedSet = msg, alias, true
+}
+
 type savedMessage struct {
 	peer      types.GhostID
 	direction messages.Direction
@@ -147,9 +155,10 @@ type fakeStore struct {
 	reactions   []savedReaction
 	reactionErr error
 
-	statuses  map[string]messages.Status
-	peers     map[string]types.GhostID
-	statusErr error
+	statuses   map[string]messages.Status
+	peers      map[string]types.GhostID
+	directions map[string]messages.Direction
+	statusErr  error
 
 	attempted map[string]bool
 	raw       map[string][]byte
@@ -166,9 +175,13 @@ func (f *fakeStore) SaveMessage(peer types.GhostID, id, data []byte, status mess
 	if f.peers == nil {
 		f.peers = make(map[string]types.GhostID)
 	}
+	if f.directions == nil {
+		f.directions = make(map[string]messages.Direction)
+	}
 	f.records = append(f.records, savedMessage{peer: peer, direction: direction, status: status, data: data, msg: msg})
 	f.statuses[msg.GetId()] = status
 	f.peers[msg.GetId()] = peer
+	f.directions[msg.GetId()] = direction
 	f.raw[msg.GetId()] = data
 	return []byte("suffix"), f.err
 }
@@ -182,6 +195,44 @@ func (f *fakeStore) RawMessage(id []byte) ([]byte, error) {
 		return nil, errors.New("message not found")
 	}
 	return body, nil
+}
+
+func (f *fakeStore) Message(id []byte) (messages.Message, error) {
+	body, ok := f.raw[string(id)]
+	switch {
+	case f.statuses[string(id)] == messages.Deleted:
+		return messages.Message{}, messages.ErrDeleted
+	case !ok:
+		return messages.Message{}, messages.ErrNotFound
+	}
+	return messages.Message{
+		Timestamp: 1,
+		Peer:      f.peers[string(id)],
+		Direction: f.directions[string(id)],
+		Status:    f.statuses[string(id)],
+		Data:      body,
+	}, nil
+}
+
+func (f *fakeStore) MarkMessageEdited(id, data []byte) error {
+	key := string(id)
+	if f.statuses[key] == messages.Deleted {
+		return messages.ErrDeleted
+	}
+	if _, ok := f.raw[key]; !ok {
+		return messages.ErrNotFound
+	}
+	f.raw[key] = data
+
+	switch f.statuses[key] {
+	case messages.Received:
+		f.statuses[key] = messages.Redacted
+		return messages.ErrNotSent
+	case messages.Queued, messages.Sending:
+		return messages.ErrNotSent
+	}
+	f.statuses[key] = messages.Redacted
+	return nil
 }
 
 func (f *fakeStore) MarkMessageDeleted(id, data []byte) error {
@@ -1062,5 +1113,139 @@ func TestServiceDeletesIncomingMessageLocally(t *testing.T) {
 		notify.deletedAlias != "Alice" ||
 		notify.deletedOutgoing {
 		t.Fatalf("❌ NotifyDeleted(%+v), want the incoming row data", notify)
+	}
+}
+
+func TestServiceEditsDeliveredMessage(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	target := protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "old")
+	body, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[target.GetId()] = body
+	rec.statuses = map[string]messages.Status{target.GetId(): messages.Delivered}
+	rec.peers = map[string]types.GhostID{target.GetId(): "ghost-1"}
+	rec.directions = map[string]messages.Direction{target.GetId(): messages.Outgoing}
+
+	replacement := &protocol.GhostMessage{Type: protocol.GhostMessage_TEXT, Text: "new"}
+	id, err := svc.EditMessage(target.GetId(), replacement, "ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if id == "" {
+		t.Fatal("❌ EditMessage returned no EDIT for a delivered message")
+	}
+	if len(rec.records) != 1 {
+		t.Fatalf("❌ saved %d messages, want the EDIT only", len(rec.records))
+	}
+	edit := rec.records[0]
+	if edit.msg.GetType() != protocol.GhostMessage_EDIT || edit.msg.GetText() != target.GetId() {
+		t.Fatalf("❌ queued %v with text %q, want EDIT of %q",
+			edit.msg.GetType(), edit.msg.GetText(), target.GetId())
+	}
+	if edit.status != messages.Queued || edit.direction != messages.Outgoing || edit.peer != "ghost-1" {
+		t.Fatalf("❌ queued %+v, want a queued outgoing EDIT for ghost-1", edit)
+	}
+	if id != edit.msg.GetId() {
+		t.Fatalf("❌ EditMessage returned %q, want %q", id, edit.msg.GetId())
+	}
+
+	inner := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(edit.msg.GetBlob(), inner); err != nil {
+		t.Fatal("❌", err)
+	}
+	if inner.GetType() != protocol.GhostMessage_TEXT || inner.GetText() != "new" {
+		t.Fatalf("❌ EDIT payload = %+v, want the replacement text", inner)
+	}
+
+	stored := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(rec.raw[target.GetId()], stored); err != nil {
+		t.Fatal("❌", err)
+	}
+	if stored.GetId() != target.GetId() || stored.GetSenderId() != "me" ||
+		stored.GetTimestamp() != target.GetTimestamp() || stored.GetText() != "new" {
+		t.Fatalf("❌ stored body = %+v, want the original identity and the new text", stored)
+	}
+	if rec.statuses[target.GetId()] != messages.Redacted {
+		t.Fatalf("❌ status = %v, want Redacted", rec.statuses[target.GetId()])
+	}
+	if !notify.editedSet || notify.editedAlias != "Alice" || notify.edited.Status != messages.Redacted {
+		t.Fatalf("❌ NotifyEdited(%+v, %q), want a redacted outgoing row for Alice",
+			notify.edited, notify.editedAlias)
+	}
+	if channel.msg != nil {
+		t.Fatal("❌ the edit was sent synchronously, want the queue worker to do it")
+	}
+}
+
+func TestServiceEditsQueuedMessageInPlace(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	target := protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "old")
+	body, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[target.GetId()] = body
+	rec.statuses = map[string]messages.Status{target.GetId(): messages.Queued}
+	rec.peers = map[string]types.GhostID{target.GetId(): "ghost-1"}
+	rec.directions = map[string]messages.Direction{target.GetId(): messages.Outgoing}
+	// A failed send attempt leaves the message queued; the edit stays in place.
+	rec.attempted = map[string]bool{target.GetId(): true}
+
+	id, err := svc.EditMessage(target.GetId(),
+		&protocol.GhostMessage{Type: protocol.GhostMessage_TEXT, Text: "new"}, "ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if id != target.GetId() {
+		t.Fatalf("❌ EditMessage returned %q, want the original ID for a never-sent message", id)
+	}
+	if len(rec.records) != 0 || channel.msg != nil {
+		t.Fatal("❌ an in-place edit reached storage or the network")
+	}
+	if rec.statuses[target.GetId()] != messages.Queued {
+		t.Fatalf("❌ status = %v, want Queued", rec.statuses[target.GetId()])
+	}
+	if !notify.editedSet || notify.editedAlias != "Alice" || notify.edited.Status != messages.Queued {
+		t.Fatalf("❌ NotifyEdited(%+v, %q), want a queued outgoing row for Alice",
+			notify.edited, notify.editedAlias)
+	}
+	stored := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(rec.raw[target.GetId()], stored); err != nil {
+		t.Fatal("❌", err)
+	}
+	if stored.GetText() != "new" {
+		t.Fatalf("❌ stored text = %q, want new", stored.GetText())
+	}
+}
+
+func TestServiceEditRejectsIncomingMessage(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, rec := newTestService()
+	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "theirs")
+	body, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[target.GetId()] = body
+	rec.statuses = map[string]messages.Status{target.GetId(): messages.Received}
+	rec.peers = map[string]types.GhostID{target.GetId(): "ghost-1"}
+	rec.directions = map[string]messages.Direction{target.GetId(): messages.Incoming}
+
+	if _, err := svc.EditMessage(target.GetId(),
+		&protocol.GhostMessage{Type: protocol.GhostMessage_TEXT, Text: "mine now"}, "ghost-1"); err == nil {
+		t.Fatal("❌ EditMessage accepted an incoming message")
+	}
+	if len(rec.records) != 0 || channel.msg != nil || notify.editedSet {
+		t.Fatal("❌ a rejected edit reached storage, the network or the UI")
+	}
+	if rec.statuses[target.GetId()] != messages.Received {
+		t.Fatalf("❌ status = %v, want Received", rec.statuses[target.GetId()])
 	}
 }

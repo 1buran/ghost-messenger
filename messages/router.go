@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/microcosm-cc/bluemonday"
 
 	"github.com/1buran/ghost-messenger/core"
@@ -62,6 +64,8 @@ type notifier interface {
 	NotifyReactionDelete(messageID, from string)
 	// NotifyDeleted replaces the message row with the deleted placeholder.
 	NotifyDeleted(msgID string, peer types.GhostID, alias string, ts time.Time, outgoing bool)
+	// NotifyEdited replaces the message row with its edited payload.
+	NotifyEdited(msg Message, alias string)
 	NotifyAck(messageID string)
 	// NotifySpec publishes the manifest of a bot; a nil payload tells the client
 	// the manifest is gone and drops its menu back to the base one (/start).
@@ -74,12 +78,16 @@ type rmbotConfirmer interface {
 	Confirm(id types.GhostID) bool
 }
 
-// messageState is the stored state the router changes: it loads and wipes
-// deleted messages and marks outgoing messages delivered.
+// messageState is the stored state the router changes: it loads stored
+// messages, wipes deleted payloads, replaces edited ones and marks outgoing
+// messages delivered.
 type messageState interface {
 	RawMessage(id []byte) ([]byte, error)
+	Message(id []byte) (Message, error)
 	MarkMessageDeleted(id, data []byte) error
+	MarkMessageEdited(id, data []byte) error
 	MarkMessageDelivered(id []byte, from types.GhostID) error
+	MarkEditDelivered(id []byte, from types.GhostID) error
 }
 
 // meeter owns the MEET handshake. Every protocol event has its own method, so
@@ -181,6 +189,8 @@ func (r *Router) dispatch(in *protocol.Incoming) core.Effect {
 		return r.handleReactionDelete(msg)
 	case protocol.GhostMessage_DELETE:
 		return r.handleDelete(msg)
+	case protocol.GhostMessage_EDIT:
+		return r.handleEdit(msg)
 
 	// todo remove me
 	// Legacy MEET: an old client means a name update for a saved contact and a
@@ -258,6 +268,45 @@ func (r *Router) handleDelete(msg *protocol.GhostMessage) core.Effect {
 			logger.Warn("ignored delete from a wrong peer", "id", msgID, "peer", from)
 		default:
 			logger.Warn("failed to delete message", "id", msgID, "error", err)
+		}
+		return nil
+	}
+}
+
+// handleEdit replaces a message payload at its author's request. A missing
+// target is ignored: the peer may edit before this node stored the original.
+func (r *Router) handleEdit(msg *protocol.GhostMessage) core.Effect {
+	msgID := msg.GetText()
+	if !domain.IsUUID(msgID) {
+		return nil
+	}
+	replacement, err := EditContent(msg.GetBlob())
+	if err != nil {
+		logger.Warn("failed to decode edit", "id", msgID, "error", err)
+		return nil
+	}
+	from := msg.SenderID()
+	return func() core.Msg {
+		edited, err := Edit(r.state, msgID, replacement, from)
+		if err == nil || errors.Is(err, ErrNotSent) {
+			alias := r.roster.Alias(from)
+			if alias == "" {
+				alias = string(from)
+			}
+			// A peer edits only its own message, so the row is incoming.
+			r.notify.NotifyEdited(edited, alias)
+			return nil
+		}
+
+		switch {
+		case errors.Is(err, ErrDeleted):
+			// A deleted message cannot be edited again.
+		case errors.Is(err, ErrNotFound):
+			logger.Debug("edited message is not stored", "id", msgID, "peer", from)
+		case errors.Is(err, ErrSenderMismatch):
+			logger.Warn("ignored edit from a wrong peer", "id", msgID, "peer", from)
+		default:
+			logger.Warn("failed to edit message", "id", msgID, "error", err)
 		}
 		return nil
 	}
@@ -471,9 +520,43 @@ func (r *Router) handleAck(msg *protocol.GhostMessage) core.Effect {
 		case err != nil:
 			logger.Warn("failed to mark message delivered", "id", messageID, "error", err)
 		default:
+			// An ACK for an EDIT control emits one extra no-op frame for the
+			// control id; the row is rendered under the edited message id.
+			// Special-casing that on every ACK is not worth it: edits are about
+			// 1% of messages, so the extra frame is the accepted trade-off.
 			r.notify.NotifyAck(messageID)
+			r.notifyEditDelivered(messageID, from)
 		}
 		return nil
+	}
+}
+
+// notifyEditDelivered lights up the edited row when the ACK releases its EDIT
+// control message. The EDIT body names the target message.
+func (r *Router) notifyEditDelivered(messageID string, from types.GhostID) {
+	raw, err := r.state.RawMessage([]byte(messageID))
+	if err != nil {
+		return
+	}
+	control := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(raw, control); err != nil {
+		return
+	}
+	target := control.GetText()
+	if control.GetType() != protocol.GhostMessage_EDIT || !domain.IsUUID(target) {
+		return
+	}
+
+	err = r.state.MarkEditDelivered([]byte(target), from)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		// The edited message was removed while the EDIT was in flight.
+	case errors.Is(err, ErrSenderMismatch):
+		logger.Warn("ignored edit ack from a wrong peer", "id", target, "peer", from)
+	case err != nil:
+		logger.Warn("failed to mark edited message delivered", "id", target, "error", err)
+	default:
+		r.notify.NotifyAck(target)
 	}
 }
 

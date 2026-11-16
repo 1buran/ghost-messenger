@@ -15,6 +15,7 @@ import (
 	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/identity"
 	"github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 	"github.com/1buran/ghost-messenger/ui"
 )
@@ -247,6 +248,58 @@ func TestDeleteRejectsInvalidMessage(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/delete?messageID=bad&targetID=peer-1", nil)
 	rr := httptest.NewRecorder()
 	Delete(d, savedContacts{"peer-1": true})(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
+	}
+	select {
+	case msg := <-capture.got:
+		t.Fatalf("❌ dispatched message = %T, want none", msg)
+	default:
+	}
+}
+
+func TestEditDispatchesOutgoingEdit(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+	form := url.Values{
+		"messageID": {"123e4567-e89b-12d3-a456-426614174001"},
+		"targetID":  {"peer-1"},
+		"msgText":   {"fixed"},
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/edit", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	Edit(d, savedContacts{"peer-1": true})(rr, req)
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
+	}
+
+	msg, ok := waitCapture(t, capture.got).(messages.OutgoingEdit)
+	if !ok {
+		t.Fatalf("❌ dispatched message = %T, want messages.OutgoingEdit", msg)
+	}
+	if msg.To != "peer-1" || msg.MsgID != form.Get("messageID") ||
+		msg.Payload.GetType() != protocol.GhostMessage_TEXT || msg.Payload.GetText() != "fixed" {
+		t.Fatalf("❌ OutgoingEdit = %+v, want (peer-1, %q, fixed)", msg, form.Get("messageID"))
+	}
+}
+
+func TestEditRejectsBlankText(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+	form := url.Values{
+		"messageID": {"123e4567-e89b-12d3-a456-426614174001"},
+		"targetID":  {"peer-1"},
+		"msgText":   {"   "},
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/edit", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	Edit(d, savedContacts{"peer-1": true})(rr, req)
 
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)

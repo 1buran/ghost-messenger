@@ -247,6 +247,11 @@ func (s Storage) FeedMessages(before []byte, limit int) ([]msg.Message, error) {
 	return s.messages.Feed(before, limit)
 }
 
+// Message returns one stored message by ID, including its reactions.
+func (s Storage) Message(id []byte) (msg.Message, error) {
+	return s.messages.Message(id)
+}
+
 // DeleteMessages removes every stored message of the peer.
 func (s Storage) DeleteMessages(peer types.GhostID) error {
 	return s.messages.Delete(peer)
@@ -261,6 +266,12 @@ func (s Storage) UpdateMessageStatus(id []byte, update func(current msg.Status) 
 // messages.ErrNotSent when the peer cannot hold a copy.
 func (s Storage) MarkMessageDeleted(id, data []byte) error {
 	return s.messages.MarkDeleted(id, data)
+}
+
+// MarkMessageEdited replaces the message payload and marks it redacted. It
+// returns messages.ErrNotSent when the peer needs no EDIT.
+func (s Storage) MarkMessageEdited(id, data []byte) error {
+	return s.messages.MarkEdited(id, data)
 }
 
 // StartMessageSend atomically moves a queued message to Sending.
@@ -291,6 +302,11 @@ func (s Storage) FailMessage(id []byte) error {
 // MarkMessageDelivered applies an ACK from the peer and removes the queue index.
 func (s Storage) MarkMessageDelivered(id []byte, from types.GhostID) error {
 	return s.messages.MarkDelivered(id, from)
+}
+
+// MarkEditDelivered applies an EDIT ACK to the edited message.
+func (s Storage) MarkEditDelivered(id []byte, from types.GhostID) error {
+	return s.messages.MarkEditDelivered(id, from)
 }
 
 // SweepMessageQueue expires and requeues outgoing messages whose timeouts elapsed.

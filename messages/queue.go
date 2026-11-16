@@ -9,9 +9,10 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
-// ErrSenderMismatch is returned when an ACK comes from a peer other than the
-// one the message was sent to.
-var ErrSenderMismatch = errors.New("ack sender does not match the message peer")
+// ErrSenderMismatch is returned when a control message names a sender that does
+// not match the stored message: an ACK from another peer, or a DELETE or EDIT
+// from someone other than the author.
+var ErrSenderMismatch = errors.New("sender does not match the message peer")
 
 const (
 	// sendAttempts is how many delivery attempts a message gets before it waits

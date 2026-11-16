@@ -30,6 +30,14 @@
   .bot-mist-200 {
     @apply text-mist-200;
   }
+  /* A secondary note next to text; <sup> supplies the small size. */
+  .note {
+    @apply text-orange-500;
+
+    & svg {
+      @apply inline-block h-2.5 w-2.5;
+    }
+  }
   .post-container {
     @apply flex flex-col sm:flex-row gap-4;
   }

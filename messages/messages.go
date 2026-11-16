@@ -17,8 +17,9 @@ var ErrNotFound = errors.New("message not found")
 // ErrDeleted is returned when the body of a message was wiped by a deletion.
 var ErrDeleted = errors.New("message deleted")
 
-// ErrNotSent reports a successful local deletion that needs no remote DELETE:
-// the message never left the outgoing queue, or it is an incoming message.
+// ErrNotSent reports a successful local change that needs no matching remote
+// control message: the message never left the outgoing queue, or it is an
+// incoming message.
 var ErrNotSent = errors.New("message was not sent")
 
 // Direction is the direction of a stored message relative to the local user.
@@ -32,9 +33,9 @@ const (
 	Outgoing Direction = 1
 )
 
-// Status is the local delivery state of a stored message. Incoming messages
-// use Received or Deleted; the other values describe outgoing messages. The
-// numeric values are explicit because they are persisted in msg:meta.
+// Status is the local state of a stored message. Incoming messages use
+// Received, Deleted or Redacted; the other values describe outgoing messages.
+// The numeric values are explicit because they are persisted in msg:meta.
 type Status uint8
 
 const (
@@ -63,10 +64,18 @@ const (
 	// Deleted means the message payload was wiped by its author or a local
 	// removal. It is terminal.
 	Deleted Status = 7
+	// Redacted means the payload was replaced by its author's edit. The message
+	// keeps its original ID, sender and timestamp; the new payload is rendered
+	// with a redacted marker.
+	Redacted Status = 8
+	// RedactedDelivered means the payload was replaced by an edit and the peer
+	// acknowledged the EDIT. It is the delivered form of Redacted and is
+	// outgoing-only.
+	RedactedDelivered Status = 9
 )
 
 // Valid reports whether s is a known status.
-func (s Status) Valid() bool { return s >= Queued && s <= Deleted }
+func (s Status) Valid() bool { return s >= Queued && s <= RedactedDelivered }
 
 // String returns the status name.
 func (s Status) String() string {
@@ -87,6 +96,10 @@ func (s Status) String() string {
 		return "sending"
 	case Deleted:
 		return "deleted"
+	case Redacted:
+		return "redacted"
+	case RedactedDelivered:
+		return "redacted_delivered"
 	default:
 		return fmt.Sprintf("status(%d)", s)
 	}
