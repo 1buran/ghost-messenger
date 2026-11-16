@@ -91,6 +91,7 @@ func historyMessage(item messages.Message, alias string) []byte {
 		return nil
 	}
 	if msg.GetType() == protocol.GhostMessage_REACTION ||
+		msg.GetType() == protocol.GhostMessage_REACTION_DELETE ||
 		msg.GetType() == protocol.GhostMessage_DELETE ||
 		msg.GetType() == protocol.GhostMessage_EDIT {
 		return nil

@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   orange type with an `X` marker sized like the delivery flag; the redacted
   pencil marker keeps its smaller size.
 
+### Fixed
+
+- Reactions now use the durable outgoing queue, so a reaction set or removed
+  while the peer is offline is delivered when it appears online. Both control
+  types are filtered from the history and released by the generic ACK.
+
 ## [v0.22.0] - 2026-11-13
 
 ### Backward Incompatible Changes

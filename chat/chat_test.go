@@ -432,7 +432,7 @@ func TestServiceSendRawHTMLWithoutStore(t *testing.T) {
 func TestServiceSetReaction(t *testing.T) {
 	t.Parallel()
 
-	svc, channel, _, notify, rec := newTestService()
+	svc, _, _, notify, rec := newTestService()
 	msgID := "123e4567-e89b-12d3-a456-426614174001"
 
 	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello")
@@ -451,24 +451,26 @@ func TestServiceSetReaction(t *testing.T) {
 		t.Fatal("❌ SetReaction returned an empty message ID")
 	}
 
-	if channel.to != "peer-1" {
-		t.Fatalf("❌ channel.to = %q, want peer-1", channel.to)
+	if len(rec.records) != 1 {
+		t.Fatalf("❌ records = %+v, want one queued reaction", rec.records)
 	}
-	if channel.msg == nil || channel.msg.GetType() != protocol.GhostMessage_REACTION {
-		t.Fatalf("❌ channel.msg = %v, want a REACTION message", channel.msg)
+	record := rec.records[0]
+	if record.msg.GetType() != protocol.GhostMessage_REACTION {
+		t.Fatalf("❌ queued type = %v, want REACTION", record.msg.GetType())
 	}
-	if id != channel.msg.GetId() {
-		t.Fatalf("❌ SetReaction returned %q, want %q", id, channel.msg.GetId())
+	if id != record.msg.GetId() {
+		t.Fatalf("❌ SetReaction returned %q, want %q", id, record.msg.GetId())
 	}
-	if channel.msg.GetText() != msgID || string(channel.msg.GetBlob()) != "heart" {
-		t.Fatalf("❌ reaction = (%q, %q), want (%q, heart)", channel.msg.GetText(), channel.msg.GetBlob(), msgID)
+	if record.msg.GetText() != msgID || string(record.msg.GetBlob()) != "heart" {
+		t.Fatalf("❌ reaction = (%q, %q), want (%q, heart)",
+			record.msg.GetText(), record.msg.GetBlob(), msgID)
+	}
+	if record.peer != "ghost-1" || record.direction != messages.Outgoing || record.status != messages.Queued {
+		t.Fatalf("❌ queued record = %+v, want a queued outgoing control for ghost-1", record)
 	}
 	if notify.reactionID != msgID || notify.reactionFrom != "me" || notify.reactionCode != "heart" {
 		t.Fatalf("❌ NotifyReaction(%q, %q, %q), want (%q, me, heart)",
 			notify.reactionID, notify.reactionFrom, notify.reactionCode, msgID)
-	}
-	if len(rec.records) != 0 {
-		t.Fatalf("❌ records = %+v, want none: a reaction is not a history message", rec.records)
 	}
 	if len(rec.reactions) != 1 {
 		t.Fatalf("❌ reactions = %+v, want one saved reaction", rec.reactions)
@@ -481,7 +483,7 @@ func TestServiceSetReaction(t *testing.T) {
 func TestServiceToggleReaction(t *testing.T) {
 	t.Parallel()
 
-	svc, channel, _, notify, rec := newTestService()
+	svc, _, _, notify, rec := newTestService()
 	msgID := "123e4567-e89b-12d3-a456-426614174003"
 
 	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello")
@@ -495,9 +497,9 @@ func TestServiceToggleReaction(t *testing.T) {
 	if _, err := svc.ToggleReaction(msgID, "heart", "ghost-1"); err != nil {
 		t.Fatal("❌", err)
 	}
-	if channel.msg == nil || channel.msg.GetType() != protocol.GhostMessage_REACTION ||
-		channel.msg.GetText() != msgID || string(channel.msg.GetBlob()) != "heart" {
-		t.Fatalf("❌ first toggle = %v, want REACTION %q with heart", channel.msg, msgID)
+	if len(rec.records) != 1 || rec.records[0].msg.GetType() != protocol.GhostMessage_REACTION ||
+		rec.records[0].msg.GetText() != msgID || string(rec.records[0].msg.GetBlob()) != "heart" {
+		t.Fatalf("❌ first toggle records = %+v, want REACTION %q with heart", rec.records, msgID)
 	}
 	if notify.reactionCode != "heart" {
 		t.Fatalf("❌ NotifyReaction code = %q, want heart", notify.reactionCode)
@@ -506,8 +508,9 @@ func TestServiceToggleReaction(t *testing.T) {
 	if _, err := svc.ToggleReaction(msgID, "heart", "ghost-1"); err != nil {
 		t.Fatal("❌", err)
 	}
-	if channel.msg == nil || channel.msg.GetType() != protocol.GhostMessage_REACTION_DELETE {
-		t.Fatalf("❌ second toggle = %v, want REACTION_DELETE", channel.msg)
+	if len(rec.records) != 2 || rec.records[1].msg.GetType() != protocol.GhostMessage_REACTION_DELETE ||
+		rec.records[1].msg.GetText() != msgID {
+		t.Fatalf("❌ second toggle records = %+v, want REACTION_DELETE %q", rec.records, msgID)
 	}
 	if notify.reactionDeleteID != msgID || notify.reactionDeleteFrom != "me" {
 		t.Fatalf("❌ NotifyReactionDelete(%q, %q), want (%q, me)",
@@ -517,8 +520,14 @@ func TestServiceToggleReaction(t *testing.T) {
 	if _, err := svc.ToggleReaction(msgID, "joy", "ghost-1"); err != nil {
 		t.Fatal("❌", err)
 	}
-	if string(channel.msg.GetBlob()) != "joy" {
-		t.Fatalf("❌ third toggle blob = %q, want joy", channel.msg.GetBlob())
+	if len(rec.records) != 3 || rec.records[2].msg.GetType() != protocol.GhostMessage_REACTION ||
+		string(rec.records[2].msg.GetBlob()) != "joy" {
+		t.Fatalf("❌ third toggle records = %+v, want REACTION with joy", rec.records)
+	}
+	for i, record := range rec.records {
+		if record.peer != "ghost-1" || record.direction != messages.Outgoing || record.status != messages.Queued {
+			t.Fatalf("❌ record %d = %+v, want a queued outgoing control for ghost-1", i, record)
+		}
 	}
 
 	want := []savedReaction{
@@ -551,8 +560,8 @@ func TestServiceSetReactionRejectsOwnMessage(t *testing.T) {
 	if channel.msg != nil {
 		t.Fatal("❌ a reaction to an own message reached the network")
 	}
-	if notify.reactionID != "" || len(rec.reactions) != 0 {
-		t.Fatal("❌ a reaction to an own message was saved or shown")
+	if notify.reactionID != "" || len(rec.reactions) != 0 || len(rec.records) != 0 {
+		t.Fatal("❌ a reaction to an own message was saved, queued or shown")
 	}
 }
 
@@ -1007,6 +1016,9 @@ func TestServiceSetReactionRejectsUnknownContact(t *testing.T) {
 	}
 	if len(rec.reactions) != 0 {
 		t.Fatalf("❌ saved %d reactions, want none", len(rec.reactions))
+	}
+	if len(rec.records) != 0 {
+		t.Fatalf("❌ queued %d control messages, want none", len(rec.records))
 	}
 	if notify.reactionID != "" {
 		t.Fatalf("❌ NotifyReaction(%q), want none", notify.reactionID)

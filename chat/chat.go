@@ -260,11 +260,10 @@ func (s Service) SendText(text string, to types.GhostID) (string, error) {
 	return id, nil
 }
 
-// SetReaction attaches a reaction code to the message at to. The reaction is
-// stored as state attached to the message, not as a history message, so it is
-// loaded with the message on a cold start and never renders a row of its own.
-// Only the peer's messages are a valid target: a user cannot react to the
-// messages they sent.
+// SetReaction attaches a reaction code to the message at to. The reaction state
+// is stored with the target message, while the REACTION control goes through the
+// durable outgoing queue and is filtered from the history. Only the peer's
+// messages are a valid target: a user cannot react to the messages they sent.
 func (s Service) SetReaction(msgID, code string, to types.GhostID) (string, error) {
 	if err := s.checkContact(to); err != nil {
 		return "", err
@@ -315,7 +314,9 @@ func (s Service) checkReactionTarget(msgID string) error {
 	return nil
 }
 
-// sendReaction stores and sends a reaction with a non-empty code.
+// sendReaction stores the reaction state and queues a REACTION control. The
+// queue worker delivers the control, so a reaction made while the peer is
+// offline reaches it when it appears online.
 func (s Service) sendReaction(msgID, code string, to types.GhostID) (string, error) {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_REACTION, msgID)
 	msg.Blob = []byte(code)
@@ -327,11 +328,14 @@ func (s Service) sendReaction(msgID, code string, to types.GhostID) (string, err
 		logger.Warn("failed to save reaction", "msgID", msgID, "from", s.fromID, "error", err)
 	}
 	s.notify.NotifyReaction(msgID, string(s.fromID), code)
-	return msg.GetId(), s.sendData(data, to)
+	if err := s.save(msg, data, to); err != nil {
+		return msg.GetId(), err
+	}
+	return msg.GetId(), nil
 }
 
-// removeReaction deletes the user's reaction locally and sends REACTION_DELETE
-// to the peer.
+// removeReaction deletes the user's reaction locally and queues a
+// REACTION_DELETE control for the peer.
 func (s Service) removeReaction(msgID string, to types.GhostID) (string, error) {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_REACTION_DELETE, msgID)
 	data, err := s.marshal(msg, to)
@@ -342,7 +346,10 @@ func (s Service) removeReaction(msgID string, to types.GhostID) (string, error) 
 		logger.Warn("failed to delete reaction", "msgID", msgID, "from", s.fromID, "error", err)
 	}
 	s.notify.NotifyReactionDelete(msgID, string(s.fromID))
-	return msg.GetId(), s.sendData(data, to)
+	if err := s.save(msg, data, to); err != nil {
+		return msg.GetId(), err
+	}
+	return msg.GetId(), nil
 }
 
 // DeleteMessage wipes a locally stored message. An outgoing message that may

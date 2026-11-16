@@ -103,12 +103,19 @@ func (o *Outbox) Update(msg core.Msg) core.Effect {
 		}
 	case OutgoingReaction:
 		return func() core.Msg {
+			var (
+				id  string
+				err error
+			)
 			if msg.Toggle {
-				_, _ = o.send.ToggleReaction(msg.MsgID, msg.Code, msg.To)
+				id, err = o.send.ToggleReaction(msg.MsgID, msg.Code, msg.To)
 			} else {
-				_, _ = o.send.SetReaction(msg.MsgID, msg.Code, msg.To)
+				id, err = o.send.SetReaction(msg.MsgID, msg.Code, msg.To)
 			}
-			return nil
+			if err != nil || id == "" {
+				return nil
+			}
+			return MessageQueued{ID: id}
 		}
 	case OutgoingDelete:
 		return func() core.Msg {

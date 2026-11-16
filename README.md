@@ -229,6 +229,20 @@ A message that is still queued is edited locally and sent as the regular
 message, without an `EDIT`; a failed send attempt does not change that. It gets
 no edit marker because the peer never saw the old payload.
 
+## Message reactions
+
+`POST /react` sets the user's reaction on a peer's message; `POST /react/toggle`
+sets or removes it. A participant has at most one reaction per message, and own
+messages cannot be reacted to. The reaction is stored with the target message
+and rendered in place of the delivery flag.
+
+A `REACTION` control carries the target UUID in `text` and the reaction code in
+`blob`; a `REACTION_DELETE` carries only the target UUID. Both use the same
+durable queue as regular messages, so an offline peer receives them when it
+appears online. The generic `ACK` releases the queue entry: unlike an `EDIT`, a
+reaction ACK has no target row to update, so no separate reaction ACK type is
+needed. Controls are filtered from the history.
+
 ## Sharing identity
 
 The Settings screen shows the local name and Ghost ID and offers a share action.
@@ -310,12 +324,6 @@ opens only the history and live frames of its peer.
 Known gaps as they are found. The Android app keeps its own list in
 [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android).
 
-- **Audit the ACK path of REACTION.** Reactions still use the generic ACK, but
-  the reaction control is not stored as a message, so its ACK cannot mark
-  anything delivered. DELETE was reviewed and intentionally keeps the generic
-  ACK: it releases the hidden DELETE control's queue entry and needs no target
-  row. Decide whether reactions need `REACTION_ACK` or should not be ACKed at
-  all.
 - **Quick Reply has one recipient.** The `To:` badge targets one peer;
   multi-recipient send and groups are not implemented. Delivery status and
   unread counts are still tracked per DM peer.

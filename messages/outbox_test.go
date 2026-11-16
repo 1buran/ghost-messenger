@@ -120,7 +120,7 @@ func TestOutboxSavesImageAndSignals(t *testing.T) {
 	}
 }
 
-func TestOutboxSendsReactionInEffect(t *testing.T) {
+func TestOutboxQueuesReactionAndSignals(t *testing.T) {
 	t.Parallel()
 	sender := &fakeSender{}
 	outbox, err := NewOutbox(sender)
@@ -133,17 +133,19 @@ func TestOutboxSendsReactionInEffect(t *testing.T) {
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	if result := eff(); result != nil {
-		t.Fatalf("❌ reaction result = %#v, want nil", result)
-	}
+	result := eff()
 
 	if sender.reactionTo != "peer-1" || sender.reactionID != msgID || sender.reactionCode != "heart" {
 		t.Fatalf("❌ SetReaction(%q, %q, %q), want (%q, heart, peer-1)",
 			sender.reactionID, sender.reactionCode, sender.reactionTo, msgID)
 	}
+	signal, ok := result.(MessageQueued)
+	if !ok || signal.ID != "reaction-1" {
+		t.Fatalf("❌ signal = %#v, want MessageQueued{ID: reaction-1}", result)
+	}
 }
 
-func TestOutboxTogglesReactionInEffect(t *testing.T) {
+func TestOutboxQueuesToggledReaction(t *testing.T) {
 	t.Parallel()
 	sender := &fakeSender{}
 	outbox, err := NewOutbox(sender)
@@ -156,11 +158,15 @@ func TestOutboxTogglesReactionInEffect(t *testing.T) {
 	if eff == nil {
 		t.Fatal("❌ expected an effect")
 	}
-	eff()
+	result := eff()
 
 	if !sender.reactionToggle || sender.reactionID != msgID || sender.reactionCode != "heart" || sender.reactionTo != "peer-1" {
 		t.Fatalf("❌ ToggleReaction(%q, %q, %q), want (%q, heart, peer-1, true)",
 			sender.reactionID, sender.reactionCode, sender.reactionTo, msgID)
+	}
+	signal, ok := result.(MessageQueued)
+	if !ok || signal.ID != "reaction-1" {
+		t.Fatalf("❌ signal = %#v, want MessageQueued{ID: reaction-1}", result)
 	}
 }
 
