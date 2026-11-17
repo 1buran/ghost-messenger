@@ -137,7 +137,7 @@ func (b *Bus) NotifyRecv(msgID, from string, text any, peer types.GhostID) {
 
 func (b *Bus) NotifyRecvHTML(msgID, from, text string, peer types.GhostID) {
 	b.dispatcher.Dispatch(SSEMessage{
-		Type: RecvMsg, Text: htmlpart.MessageFrom(msgID, template.HTML(Sanitize(text)), peer, from, time.Now(), "")}) //nolint:gosec // text is sanitized with bluemonday
+		Type: RecvMsg, Text: htmlpart.MessageHTMLFrom(msgID, template.HTML(Sanitize(text)), peer, from, time.Now(), "")}) //nolint:gosec // text is sanitized with bluemonday
 }
 
 func (b *Bus) NotifyImage(msgID, from, bs64, title string, peer types.GhostID) {

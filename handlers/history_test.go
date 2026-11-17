@@ -188,6 +188,46 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	}
 }
 
+func TestHistoryRendersIncomingHTMLWide(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, time.October, 20, 12, 34, 0, 0, time.Local)
+	msg := protocol.NewTextMessage("peer-1", protocol.GhostMessage_HTML, `<div class="post">digest</div>`)
+	data, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	store := &fakeHistoryStore{items: []messages.Message{{
+		Peer:      "peer-1",
+		Direction: messages.Incoming,
+		Timestamp: at.UnixNano(),
+		Data:      data,
+		Reactions: map[types.GhostID]string{"peer-1": "heart"},
+	}}}
+
+	rr := httptest.NewRecorder()
+	History(store, fakeAliasSource{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+
+	body := rr.Body.String()
+	for _, want := range []string{
+		`class="msg-chat is-in flex-wrap"`,
+		`class="msg-meta"`,
+		`class="txt basis-full"`,
+		`<div class="post">digest</div>`,
+		`data-code="heart"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("❌ history body does not contain %q:\n%s", want, body)
+		}
+	}
+	meta := strings.Index(body, `class="msg-meta"`)
+	txt := strings.Index(body, `class="txt basis-full"`)
+	if meta == -1 || txt == -1 || meta > txt {
+		t.Fatalf("❌ history body should put the meta before the HTML body:\n%s", body)
+	}
+}
+
 func TestHistoryAttachesReactionsToTheirMessage(t *testing.T) {
 	t.Parallel()
 

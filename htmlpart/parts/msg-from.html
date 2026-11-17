@@ -1,6 +1,6 @@
 <div
   id="msg-{{.ID}}"
-  class="msg-chat is-in"
+  class="msg-chat is-in{{if .Wide}} flex-wrap{{end}}"
   data-msg-id="{{.ID}}"
   data-peer="{{.Peer}}"
   {{if
@@ -9,10 +9,17 @@
   x-init="if (messageMenu.id === '{{.ID}}') { closeMessageMenu(); closeEditDialog(); }"
   {{end}}
 >
+  {{if .Wide}}
+  <span class="ts">{{.Time}}</span>
+  <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
+  {{template "msg-meta.html" .}}
+  <div class="txt basis-full">{{.Text}}</div>
+  {{else}}
   <div>
     <span class="ts">{{.Time}}</span>
     <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
     <span class="txt">{{.Text}}</span>
   </div>
   {{template "msg-meta.html" .}}
+  {{end}}
 </div>

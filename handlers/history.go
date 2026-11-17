@@ -118,9 +118,9 @@ func historyMessage(item messages.Message, alias string) []byte {
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
 			if redacted {
-				return htmlpart.MessageFromEdited(msg.GetId(), text, item.Peer, alias, ts, reactions, true, false)
+				return htmlpart.MessageHTMLFromEdited(msg.GetId(), text, item.Peer, alias, ts, reactions, true, false)
 			}
-			return htmlpart.MessageFrom(msg.GetId(), text, item.Peer, alias, ts, reactions)
+			return htmlpart.MessageHTMLFrom(msg.GetId(), text, item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
 			if redacted {

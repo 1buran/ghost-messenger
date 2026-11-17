@@ -52,7 +52,7 @@ func editedRow(payload *protocol.GhostMessage, msg messages.Message, alias strin
 		if outgoing {
 			return htmlpart.MessageToEdited(payload.GetId(), text, msg.Peer, alias, ts, acked, false, reactions, redacted, true)
 		}
-		return htmlpart.MessageFromEdited(payload.GetId(), text, msg.Peer, alias, ts, reactions, redacted, true)
+		return htmlpart.MessageHTMLFromEdited(payload.GetId(), text, msg.Peer, alias, ts, reactions, redacted, true)
 	case protocol.GhostMessage_IMAGE:
 		bs64 := base64.StdEncoding.EncodeToString(payload.GetBlob())
 		if outgoing {

@@ -99,11 +99,13 @@ func RosterNotice(text string) []byte {
 type rowFlags struct {
 	redacted bool
 	oob      bool
+	wide     bool
 }
 
 func rowData(data map[string]any, flags rowFlags) map[string]any {
 	data["Redacted"] = flags.redacted
 	data["OOB"] = flags.oob
+	data["Wide"] = flags.wide
 	return data
 }
 
@@ -135,6 +137,17 @@ func MessageFrom(msgID string, text any, peer types.GhostID, alias any, ts time.
 // over SSE.
 func MessageFromEdited(msgID string, text any, peer types.GhostID, alias any, ts time.Time, reactions template.HTML, redacted, oob bool) []byte {
 	return messageFrom(msgID, text, peer, alias, ts, reactions, rowFlags{redacted: redacted, oob: oob})
+}
+
+// MessageHTMLFrom renders an incoming HTML message as a wide row: the header
+// line carries the reactions, and the body takes the full width below it.
+func MessageHTMLFrom(msgID string, text any, peer types.GhostID, alias any, ts time.Time, reactions template.HTML) []byte {
+	return messageFrom(msgID, text, peer, alias, ts, reactions, rowFlags{wide: true})
+}
+
+// MessageHTMLFromEdited renders an edited incoming HTML message as a wide row.
+func MessageHTMLFromEdited(msgID string, text any, peer types.GhostID, alias any, ts time.Time, reactions template.HTML, redacted, oob bool) []byte {
+	return messageFrom(msgID, text, peer, alias, ts, reactions, rowFlags{wide: true, redacted: redacted, oob: oob})
 }
 
 func messageFrom(msgID string, text any, peer types.GhostID, alias any, ts time.Time, reactions template.HTML, flags rowFlags) []byte {

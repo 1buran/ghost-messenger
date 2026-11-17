@@ -178,6 +178,44 @@ func TestMessageFromIncludesReactions(t *testing.T) {
 	}
 }
 
+func TestMessageHTMLFromWideRow(t *testing.T) {
+	t.Parallel()
+
+	got := MessageHTMLFrom("id-1", template.HTML(`<div class="post">digest</div>`), "ghost-1", "Alice", testTime, "")
+	for _, want := range []string{
+		`class="msg-chat is-in flex-wrap"`,
+		`class="msg-meta"`,
+		`class="txt basis-full"`,
+		`<div class="post">digest</div>`,
+	} {
+		if !bytes.Contains(got, []byte(want)) {
+			t.Fatalf("❌ MessageHTMLFrom() = %s, want %q", got, want)
+		}
+	}
+	meta := bytes.Index(got, []byte(`class="msg-meta"`))
+	txt := bytes.Index(got, []byte(`class="txt basis-full"`))
+	if meta == -1 || txt == -1 || meta > txt {
+		t.Fatalf("❌ MessageHTMLFrom() = %s, want the meta before the body", got)
+	}
+
+	plain := MessageFrom("id-2", "hello", "ghost-1", "Alice", testTime, "")
+	if bytes.Contains(plain, []byte("flex-wrap")) || bytes.Contains(plain, []byte("basis-full")) {
+		t.Fatalf("❌ MessageFrom() = %s, want the inline row", plain)
+	}
+
+	edited := MessageHTMLFromEdited("id-3", template.HTML(`<div class="post">digest</div>`), "ghost-1", "Alice", testTime, "", true, true)
+	for _, want := range []string{
+		`class="msg-chat is-in flex-wrap"`,
+		`class="txt basis-full"`,
+		`hx-swap-oob="outerHTML"`,
+		editedMarker,
+	} {
+		if !bytes.Contains(edited, []byte(want)) {
+			t.Fatalf("❌ MessageHTMLFromEdited() = %s, want %q", edited, want)
+		}
+	}
+}
+
 func TestTechnicalMessagesHaveTimestamp(t *testing.T) {
 	t.Parallel()
 

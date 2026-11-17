@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Incoming HTML messages render the reactions on the header line, so the
+  payload takes the full width instead of shrinking to make room for them.
+
 ## [v0.24.1] - 2026-11-16
 
 ### Changed
