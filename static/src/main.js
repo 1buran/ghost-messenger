@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronDown,
   ChevronUp,
+  ChevronsRight,
   Check,
   Bot,
   CodeXml,
@@ -53,6 +54,7 @@ const icons = {
   ChevronLeft,
   ChevronDown,
   ChevronUp,
+  ChevronsRight,
   Check,
   Bot,
   Power,
@@ -411,6 +413,9 @@ document.addEventListener("alpine:init", () => {
     // The roster row whose actions menu is open; one menu at a time.
     peerMenu: "",
 
+    // The narrow-screen overflow of the top navigation.
+    navMenu: false,
+
     // Adding a contact: an invite link or a bare Peer ID pasted into Settings,
     // or the #add/<link> fragment the Android app hands over.
     invite: "",
@@ -684,6 +689,7 @@ document.addEventListener("alpine:init", () => {
 
     /** Replaces the section header with the inline search form. */
     openSearch() {
+      this.navMenu = false;
       this.closeMessageMenu();
       this.selecting = false;
       this.clearSelected();
@@ -1404,6 +1410,7 @@ document.addEventListener("alpine:init", () => {
      * the roster is swapped in over SSE — so `openPeer` waits for it.
      */
     applyRoute({ section, peer }) {
+      this.navMenu = false;
       this.closeSearch(false);
       const invite = route.invite();
       if (invite) {

@@ -591,7 +591,7 @@ func TestRootRendersLayout(t *testing.T) {
 	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("❌ Content-Type = %q, want text/html", ct)
 	}
-	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets", `id="msg-menu"`, `id="emoji-picker"`, `id="quick-picker"`, `id="settings-quick"`, `hx-post="/react"`, `hx-post="/settings/quick"`, `openQuickPicker(0)`, `name="code"`, "👍", "❤️", `hx-get="/search"`, `hx-indicator=".search-spinner, #chat-history"`, "search-spinner"} {
+	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets", `id="msg-menu"`, `id="emoji-picker"`, `id="quick-picker"`, `id="settings-quick"`, `hx-post="/react"`, `hx-post="/settings/quick"`, `openQuickPicker(0)`, `name="code"`, "👍", "❤️", `hx-get="/search"`, `hx-indicator=".search-spinner, #chat-history"`, "search-spinner", `data-lucide="chevrons-right"`, "main-nav", "search-open"} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ Root body does not contain %q: %s", want, rr.Body.String())
 		}

@@ -16,50 +16,15 @@
     class="flex flex-col w-full h-full overflow-hidden bg-[#0d0221] text-[#bc13fe]"
   >
     <!-- TOP NAVIGATION BAR -->
-    <header class="h-12 flex-none flex items-center justify-between px-4 bg-black/20 z-50 border-b border-purple-900/30 shadow-lg gap-4">
-      <!-- LOGO & BRAND -->
-      <div class="flex-none flex items-center gap-1 opacity-50">👻</div>
-
-      <!-- NAV BUTTONS -->
-      <nav class="flex items-center gap-4 flex-none">
-        <button id="nav-roster" @click="section = 'roster'" :class="section == 'roster' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer p-1">
-          <i data-lucide="ghost" class="w-5 h-5"></i>
-        </button>
-
-        <button id="nav-chat" @click="openFeed()" :class="section == 'chat' ? 'active opacity-100' : 'opacity-40'" class="nav-btn relative transition-all cursor-pointer p-1">
-          <i data-lucide="message-square" class="w-5 h-5"></i>
-          <span
-            x-show="unreadTotal > 0"
-            x-text="unreadTotal > 99 ? '99+' : unreadTotal"
-            class="absolute -top-1 -right-1 min-w-[1rem] rounded-full bg-red-600 px-1 text-center text-[0.5rem] font-bold leading-4 text-white"
-            x-cloak
-          ></span>
-        </button>
-
-        <button id="nav-logs" @click="section = 'logs'" :class="section == 'logs' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer p-1">
-          <i data-lucide="terminal" class="w-5 h-5"></i>
-        </button>
-
-        <button id="nav-settings" @click="section = 'settings'" :class="section == 'settings' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer p-1">
-          <i data-lucide="settings" class="w-5 h-5"></i>
-        </button>
-
-        <!-- Asks to quit the Android app, with the same prompt the Back gesture ends on; a browser has nothing to quit -->
-        <button
-          id="nav-quit"
-          @click="confirmExit()"
-          :disabled="!isAndroid"
-          :class="isAndroid ? 'opacity-40 hover:opacity-100 cursor-pointer' : 'opacity-20 cursor-not-allowed'"
-          :title="isAndroid ? 'Quit Ghost Messenger' : 'nothing to quit in the web client'"
-          class="nav-btn transition-all p-1"
-        >
-          <i data-lucide="power" class="w-5 h-5"></i>
-        </button>
-      </nav>
+    <header
+      :class="{ 'search-open': searchOpen }"
+      class="h-12 flex-none flex items-center justify-between px-4 bg-black/20 z-50 border-b border-purple-900/30 shadow-lg gap-4"
+    >
+      {{template "nav" .}}
 
       <!-- DYNAMIC SECTION HEADER -->
       <div
-        class="flex-grow flex items-center border-l border-white/5 h-4 min-w-0"
+        class="section-header flex-grow flex items-center border-l border-white/5 h-4 min-w-0"
         @click.outside="closeSearch()"
       >
         <div x-show="!searchOpen" class="flex min-w-0 flex-grow items-center">

@@ -128,6 +128,19 @@
   color: oklch(76.9% 0.188 70.08);
 }
 
+/* A narrow screen has no room for both the nav and the inline search: while the
+   search is open the form takes the whole top bar. */
+@media (max-width: 639px) {
+  header.search-open .brand,
+  header.search-open .main-nav {
+    display: none;
+  }
+
+  header.search-open .section-header {
+    border-left: 0;
+  }
+}
+
 @utility chat-row {
   @apply flex items-baseline px-2 font-mono text-[0.75rem] transition-colors hover:bg-white/5;
 }

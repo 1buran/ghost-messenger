@@ -1,0 +1,93 @@
+{{define "nav"}}
+<!-- LOGO & BRAND -->
+<div class="brand flex-none flex items-center gap-1 opacity-50">👻</div>
+
+<!-- NAV BUTTONS -->
+<nav class="main-nav flex items-center gap-3 sm:gap-4 flex-none">
+  <button id="nav-roster" @click="section = 'roster'" :class="section == 'roster' ? 'active opacity-100' : 'opacity-40'" class="nav-btn transition-all cursor-pointer p-1">
+    <i data-lucide="ghost" class="w-5 h-5"></i>
+  </button>
+
+  <button id="nav-chat" @click="openFeed()" :class="section == 'chat' ? 'active opacity-100' : 'opacity-40'" class="nav-btn relative transition-all cursor-pointer p-1">
+    <i data-lucide="message-square" class="w-5 h-5"></i>
+    <span
+      x-show="unreadTotal > 0"
+      x-text="unreadTotal > 99 ? '99+' : unreadTotal"
+      class="absolute -top-1 -right-1 min-w-[1rem] rounded-full bg-red-600 px-1 text-center text-[0.5rem] font-bold leading-4 text-white"
+      x-cloak
+    ></span>
+  </button>
+
+  <button id="nav-logs" @click="section = 'logs'" :class="section == 'logs' ? 'active opacity-100' : 'opacity-40'" class="nav-btn hidden transition-all cursor-pointer p-1 sm:block">
+    <i data-lucide="terminal" class="w-5 h-5"></i>
+  </button>
+
+  <button id="nav-settings" @click="section = 'settings'" :class="section == 'settings' ? 'active opacity-100' : 'opacity-40'" class="nav-btn hidden transition-all cursor-pointer p-1 sm:block">
+    <i data-lucide="settings" class="w-5 h-5"></i>
+  </button>
+
+  <!-- Asks to quit the Android app, with the same prompt the Back gesture ends on; a browser has nothing to quit -->
+  <button
+    id="nav-quit"
+    @click="confirmExit()"
+    :disabled="!isAndroid"
+    :class="isAndroid ? 'opacity-40 hover:opacity-100 cursor-pointer' : 'opacity-20 cursor-not-allowed'"
+    :title="isAndroid ? 'Quit Ghost Messenger' : 'nothing to quit in the web client'"
+    class="nav-btn hidden transition-all p-1 sm:block"
+  >
+    <i data-lucide="power" class="w-5 h-5"></i>
+  </button>
+
+  <!-- Narrow screens keep only roster and chat; the rest lives here. -->
+  <div class="relative sm:hidden" @click.outside="navMenu = false">
+    <button
+      type="button"
+      @click.stop="navMenu = !navMenu"
+      :aria-expanded="navMenu"
+      class="nav-btn flex-none cursor-pointer p-1 opacity-40 transition-all hover:opacity-100"
+      aria-label="More sections"
+      aria-haspopup="menu"
+      title="More sections"
+    >
+      <i data-lucide="chevrons-right" class="w-5 h-5"></i>
+    </button>
+    <div
+      x-show="navMenu"
+      x-cloak
+      @click.stop
+      class="absolute right-0 top-full z-30 mt-1 w-40 overflow-hidden rounded border border-ghost-purple/40 bg-[#1a0a2e] text-[0.65rem] shadow-[0_6px_18px_rgba(0,0,0,0.6)]"
+      role="menu"
+    >
+      <button
+        type="button"
+        @click="navMenu = false; section = 'logs'"
+        class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left uppercase tracking-[0.1em] text-ghost-neon transition-colors hover:bg-ghost-purple/30"
+        role="menuitem"
+      >
+        <i data-lucide="terminal" class="h-3.5 w-3.5"></i>
+        <span>Logs</span>
+      </button>
+      <button
+        type="button"
+        @click="navMenu = false; section = 'settings'"
+        class="flex w-full cursor-pointer items-center gap-2 border-t border-white/5 px-3 py-2 text-left uppercase tracking-[0.1em] text-ghost-neon transition-colors hover:bg-ghost-purple/30"
+        role="menuitem"
+      >
+        <i data-lucide="settings" class="h-3.5 w-3.5"></i>
+        <span>Settings</span>
+      </button>
+      <button
+        type="button"
+        @click="navMenu = false; confirmExit()"
+        :disabled="!isAndroid"
+        :title="isAndroid ? 'Quit Ghost Messenger' : 'nothing to quit in the web client'"
+        class="flex w-full cursor-pointer items-center gap-2 border-t border-white/5 px-3 py-2 text-left uppercase tracking-[0.1em] text-ghost-neon transition-colors hover:bg-ghost-purple/30 disabled:cursor-not-allowed disabled:opacity-20"
+        role="menuitem"
+      >
+        <i data-lucide="power" class="h-3.5 w-3.5"></i>
+        <span>Quit</span>
+      </button>
+    </div>
+  </div>
+</nav>
+{{end}}
