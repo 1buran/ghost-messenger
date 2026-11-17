@@ -258,6 +258,21 @@
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ghost-neon) 45%, transparent);
 }
 
+/* A search result jumps to its place in the history; the brief highlight
+   marks the message that was found. */
+.msg-chat.search-target {
+  background: color-mix(in oklab, var(--color-ghost-neon) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ghost-neon) 45%, transparent);
+  transition: background 500ms, box-shadow 500ms;
+}
+
+/* A result row links to the history around it, so the controls inside the
+   rendered message must not handle the click themselves. */
+.searching .msg-chat a,
+.searching .msg-chat button {
+  pointer-events: none;
+}
+
 /* At the selection limit only the picked messages stay actionable. */
 .forward-limit .msg-chat[data-msg-id]:not(.selected) {
   opacity: 0.45;
@@ -372,6 +387,30 @@
 
 .history-more svg {
   filter: drop-shadow(0 0 4px var(--color-ghost-neon));
+}
+
+/* A search request dims the stale result list; the header spinner shows the
+   request itself. */
+#chat-history.htmx-request {
+  opacity: 0.35;
+  transition: opacity 150ms ease-in;
+}
+
+/* The spinner is hidden by htmx outside a request; pause its animation too. */
+.search-spinner {
+  display: none;
+  animation-play-state: paused;
+}
+
+.search-spinner.htmx-request {
+  display: block;
+  animation-play-state: running;
+}
+
+/* A pagination request leaves the button in place while the next page loads. */
+.history-more.htmx-request {
+  opacity: 0.35;
+  cursor: wait;
 }
 
 .peer-id-box {

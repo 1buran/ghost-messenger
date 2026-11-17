@@ -110,16 +110,6 @@ func reactKeyPrefix(msgID []byte) []byte {
 	return append(key, ':')
 }
 
-// <prefix []byte>+0xFF | <prefix []byte>+<tsUUID []byte>
-func seekKey(prefix, tsUUID []byte) []byte {
-	key := make([]byte, 0, len(prefix)+len(tsUUID)+1)
-	key = append(key, prefix...)
-	if len(tsUUID) == 0 {
-		return append(key, 0xFF)
-	}
-	return append(key, tsUUID...)
-}
-
 // <dst []byte>+<nano:19>
 func appendNano(dst []byte, ns int64) []byte {
 	var buf [nanoWidth]byte

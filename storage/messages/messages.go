@@ -276,20 +276,47 @@ func (h Repo) RawMessage(id []byte) ([]byte, error) {
 	return body, nil
 }
 
-// page scans prefix in reverse order, newest first, and returns the matching
-// messages oldest first. prefetchValues is true for the feed, where the
-// iterator value is the body; conversations scan an index with empty values
-// and load the body by suffix.
+// page scans prefix, newest first, and returns up to limit messages oldest
+// first. prefetchValues is true for the feed, where the iterator value is the
+// body; conversations scan an index with empty values and load the body by
+// suffix.
 func (h Repo) page(prefix, before []byte, limit int, prefetchValues bool) ([]msg.Message, error) {
-	limit = normalizeLimit(limit)
+	return h.scan(scanOpts{
+		prefix:         prefix,
+		cursor:         before,
+		limit:          limit,
+		prefetchValues: prefetchValues,
+		reverse:        true,
+	})
+}
+
+// scanOpts describes one walk over a message key prefix.
+type scanOpts struct {
+	prefix         []byte
+	cursor         []byte
+	limit          int
+	prefetchValues bool
+	reverse        bool
+	inclusive      bool
+	prefilter      func([]byte) bool
+	keep           func(msg.Message) bool
+}
+
+// scan walks prefix in the requested direction and returns up to limit messages
+// oldest first. An empty cursor starts at the newest message of a reverse scan
+// or the oldest message of a forward one. The cursor itself is skipped unless
+// inclusive is set; prefilter checks raw bodies before their metadata is read,
+// and keep filters built messages before their reactions are loaded.
+func (h Repo) scan(opts scanOpts) ([]msg.Message, error) {
+	limit := normalizeLimit(opts.limit)
 	items := make([]msg.Message, 0, limit)
 
 	err := h.db.View(func(txn *badger.Txn) error {
-		opts := badger.DefaultIteratorOptions
-		opts.Reverse = true
-		opts.PrefetchValues = prefetchValues
+		iterOpts := badger.DefaultIteratorOptions
+		iterOpts.Reverse = opts.reverse
+		iterOpts.PrefetchValues = opts.prefetchValues
 
-		it := txn.NewIterator(opts)
+		it := txn.NewIterator(iterOpts)
 		defer it.Close()
 
 		reactionOpts := badger.DefaultIteratorOptions
@@ -297,23 +324,54 @@ func (h Repo) page(prefix, before []byte, limit int, prefetchValues bool) ([]msg
 		reactions := txn.NewIterator(reactionOpts)
 		defer reactions.Close()
 
-		seek := seekKey(prefix, before)
+		cursorKey := make([]byte, 0, len(opts.prefix)+len(opts.cursor))
+		cursorKey = append(cursorKey, opts.prefix...)
+		cursorKey = append(cursorKey, opts.cursor...)
+
+		seek := make([]byte, 0, len(cursorKey)+1)
+		seek = append(seek, cursorKey...)
+		switch {
+		case opts.reverse && len(opts.cursor) == 0:
+			seek = append(seek, 0xFF)
+		case opts.reverse && opts.inclusive:
+			seek = append(seek, 0x00)
+		}
 		it.Seek(seek)
 
 		// Badger does not check IteratorOptions.Prefix in reverse mode, so the
 		// range has to be guarded by hand.
-		for ; it.Valid() && bytes.HasPrefix(it.Item().Key(), prefix); it.Next() {
+		for ; it.Valid() && bytes.HasPrefix(it.Item().Key(), opts.prefix); it.Next() {
 			key := it.Item().Key()
-			if len(before) > 0 && bytes.Equal(key, seek) {
+			if len(opts.cursor) > 0 && !opts.inclusive && bytes.Equal(key, cursorKey) {
 				continue // the cursor message was already shown
 			}
 
-			suffix := make([]byte, len(key)-len(prefix))
-			copy(suffix, key[len(prefix):])
+			suffix := make([]byte, len(key)-len(opts.prefix))
+			copy(suffix, key[len(opts.prefix):])
 
 			id := idFromSuffix(suffix)
 			if len(id) == 0 {
 				continue // a malformed suffix
+			}
+
+			var (
+				data []byte
+				err  error
+			)
+			if opts.prefetchValues {
+				data, err = it.Item().ValueCopy(nil)
+			} else {
+				data, err = bodyBySuffix(txn, suffix)
+			}
+			if errors.Is(err, badger.ErrKeyNotFound) {
+				continue // a dangling index entry
+			}
+			if err != nil {
+				return err
+			}
+			// The raw body is filtered before msg:meta and reactions are read.
+			if opts.prefilter != nil && !opts.prefilter(data) {
+				continue
 			}
 
 			m, err := metaByID(txn, id)
@@ -331,33 +389,25 @@ func (h Repo) page(prefix, before []byte, limit int, prefetchValues bool) ([]msg
 				return fmt.Errorf("failed to parse message timestamp: %w", err)
 			}
 
-			var data []byte
-			if prefetchValues {
-				data, err = it.Item().ValueCopy(nil)
-			} else {
-				data, err = bodyBySuffix(txn, suffix)
-			}
-			if errors.Is(err, badger.ErrKeyNotFound) {
-				continue // a dangling index entry
-			}
-			if err != nil {
-				return err
-			}
-
-			reactionByAuthor, err := reactionByID(reactions, id)
-			if err != nil {
-				return err
-			}
-
-			items = append(items, msg.Message{
+			item := msg.Message{
 				Cursor:    suffix,
 				Timestamp: timestamp,
 				Peer:      m.peer,
 				Direction: m.direction,
 				Status:    m.status,
 				Data:      data,
-				Reactions: reactionByAuthor,
-			})
+			}
+			if opts.keep != nil && !opts.keep(item) {
+				continue
+			}
+
+			reactionByAuthor, err := reactionByID(reactions, id)
+			if err != nil {
+				return err
+			}
+			item.Reactions = reactionByAuthor
+
+			items = append(items, item)
 			if len(items) == limit {
 				break
 			}
@@ -368,6 +418,8 @@ func (h Repo) page(prefix, before []byte, limit int, prefetchValues bool) ([]msg
 		return nil, fmt.Errorf("failed to load message page: %w", err)
 	}
 
-	slices.Reverse(items)
+	if opts.reverse {
+		slices.Reverse(items)
+	}
 	return items, nil
 }

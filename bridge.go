@@ -327,6 +327,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))
 	mux.HandleFunc("/roster/pending", handlers.PendingMeets(pendingView))
 	mux.HandleFunc("/history", handlers.History(store, roster))
+	mux.HandleFunc("/search", handlers.Search(store, roster))
 	mux.HandleFunc("POST /set-alias", handlers.Alias(ident, domain.ValidateAlias))
 	mux.HandleFunc("/share", handlers.Share(nodeID, id, roster))
 	mux.HandleFunc("/share/qr", handlers.ShareQR(nodeID, id, roster))

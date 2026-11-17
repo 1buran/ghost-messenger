@@ -5,7 +5,7 @@
     sse-swap="In,Out,Meet,Alert,Info"
     hx-swap="beforeend"
     @click="handleChatClick($event)"
-    :class="{ 'mode-dm': direct, 'forward-limit': selectionFull, selecting: selecting }"
+    :class="{ 'mode-dm': direct, 'forward-limit': selectionFull, selecting: selecting, searching: searchActive }"
     class="flex-grow overflow-y-auto text-[0.7rem] scroll-smooth leading-relaxed"
   >
     <div id="chat-history">

@@ -33,6 +33,7 @@ import {
   UserX,
   Users,
   ScanSearch,
+  Search,
   Hourglass,
   FaceSlightlySmilingPlus,
   PencilLine,
@@ -69,6 +70,7 @@ const icons = {
   UserX,
   Users,
   ScanSearch,
+  Search,
   Hourglass,
   FaceSlightlySmilingPlus,
   PencilLine,
@@ -324,6 +326,16 @@ document.addEventListener("alpine:init", () => {
     // It keeps a route change from reloading the same page twice.
     historyKey: null,
 
+    // The cursor the current history page is centered on: "" is the latest
+    // page, a cursor is the window opened by a click on a search result.
+    historyAt: "",
+
+    // Inline search in the section header. searchOpen shows the form,
+    // searchActive says the result list has replaced the chat history.
+    searchOpen: false,
+    searchActive: false,
+    searchQuery: "",
+
     // The screens are sections of one document, so the WebView cannot see them:
     // without a history entry per screen canGoBack() stays false and the Android
     // Back has to ask about exiting on every press. The fragment is that entry
@@ -568,13 +580,34 @@ document.addEventListener("alpine:init", () => {
      * an outgoing message is an explicit action and is always shown.
      */
     /**
-     * The initial history page has replaced the boot placeholder: show the
-     * newest stored message and drop any unread marker left by a frame that
-     * arrived while the request was in flight.
+     * A history page or a search result list has replaced the chat feed: show
+     * its newest message. A target is the match the user opened from a search
+     * result list, so the page is scrolled to it instead.
      */
-    historyLoaded() {
+    historyLoaded(target = "") {
       const el = chatElement();
       if (!el) return;
+
+      // A search result list is a snapshot of the history, not a visit to the
+      // conversation: show its newest match and leave the unread counters alone.
+      if (this.searchActive) {
+        chatScroll.atBottom = true;
+        scrollToBottom(el);
+        return;
+      }
+
+      // A search result opens the history around the clicked message, not at
+      // its end; the brief highlight shows which line was found.
+      if (target) {
+        const message = document.getElementById("msg-" + target);
+        if (message) {
+          chatScroll.atBottom = false;
+          message.scrollIntoView({ block: "center" });
+          message.classList.add("search-target");
+          setTimeout(() => message.classList.remove("search-target"), 2000);
+          return;
+        }
+      }
 
       chatScroll.atBottom = true;
       this.clearUnread();
@@ -586,10 +619,11 @@ document.addEventListener("alpine:init", () => {
     /**
      * Loads the history page for the global feed or for one peer. The initial
      * page is requested from here instead of a static `hx-get`, because the
-     * fragment route only exists on the client and may name a peer.
+     * fragment route only exists on the client and may name a peer. `at` centers
+     * the page on a message cursor; `target` is the row to bring into view.
      */
-    async loadHistory(peerID = "") {
-      if (this.historyKey === peerID) return;
+    async loadHistory(peerID = "", { at = "", target = "" } = {}) {
+      if (!at && this.historyKey === peerID && !this.historyAt) return;
 
       const el = document.getElementById("chat-history");
       if (!el) return;
@@ -614,10 +648,16 @@ document.addEventListener("alpine:init", () => {
         '<div class="text-[0.5rem] opacity-20 italic tracking-[0.4em] mb-6 border-b border-purple-900/20 pb-2">--- LOADING_HISTORY ---</div>';
 
       this.historyKey = peerID;
+      this.historyAt = at;
       historyAbort?.abort();
       const controller = new AbortController();
       historyAbort = controller;
-      const url = peerID ? `/history?peer=${encodeURIComponent(peerID)}` : "/history";
+
+      const params = new URLSearchParams();
+      if (peerID) params.set("peer", peerID);
+      if (at) params.set("at", at);
+      const query = params.toString();
+      const url = query ? `/history?${query}` : "/history";
 
       try {
         // TODO: check whether htmx is worth it here; the request needs abort
@@ -626,21 +666,80 @@ document.addEventListener("alpine:init", () => {
         if (!response.ok) throw new Error(`history request failed: ${response.status}`);
 
         const html = await response.text();
-        if (controller.signal.aborted || this.historyKey !== peerID) return;
+        if (controller.signal.aborted || this.historyKey !== peerID || this.historyAt !== at) return;
 
         el.innerHTML = html;
         window.htmx.process(el);
         window.refreshIcons();
-        this.historyLoaded();
+        this.historyLoaded(target);
       } catch (err) {
         if (err.name === "AbortError") return;
         console.error("❌ Failed to load chat history:", err);
-        if (this.historyKey === peerID) this.historyKey = null;
+        if (this.historyKey === peerID) {
+          this.historyKey = null;
+          this.historyAt = "";
+        }
       }
+    },
+
+    /** Replaces the section header with the inline search form. */
+    openSearch() {
+      this.closeMessageMenu();
+      this.selecting = false;
+      this.clearSelected();
+
+      this.searchOpen = true;
+      this.searchActive = false;
+      this.$nextTick(() => {
+        const input = this.$refs.searchInput;
+        if (!input) return;
+        input.focus();
+        input.select();
+      });
+    },
+
+    /**
+     * Hides the search form. A result list that replaced the history is
+     * restored to the page the user was on before the search; the header alone
+     * closes without touching the history.
+     */
+    closeSearch(restore = true) {
+      if (!this.searchOpen && !this.searchActive) return;
+
+      const hadResults = this.searchActive;
+      const peerID = this.historyKey ?? (this.direct ? this.peer.id : "");
+      const at = this.historyAt || "";
+
+      // A response that is still on its way must not swap the result list back
+      // in after the header has closed. Search requests are synchronized on
+      // #chat-history, so the in-flight one is stored there.
+      window.htmx.trigger(document.getElementById("chat-history"), "htmx:abort");
+
+      this.searchOpen = false;
+      this.searchActive = false;
+      this.searchQuery = "";
+      if (!hadResults) return;
+
+      this.historyKey = null;
+      this.historyAt = "";
+      if (restore && this.section === "chat") this.loadHistory(peerID, { at });
+    },
+
+    /** Leaves the result list for the history around the clicked message. */
+    jumpToSearchResult(row) {
+      const hit = row.closest("[data-search-cursor]");
+      const cursor = hit?.dataset.searchCursor || "";
+      if (!cursor) return;
+
+      const id = row.dataset.msgId || "";
+      const peerID = this.direct ? this.peer.id : "";
+      this.closeSearch(false);
+      this.loadHistory(peerID, { at: cursor, target: id });
     },
 
     /** Opens IRC Mode in its read-only state. */
     openFeed() {
+      this.closeSearch(false);
       this.pendingPeer = "";
       this.section = "chat";
       this.clearTarget();
@@ -800,6 +899,10 @@ document.addEventListener("alpine:init", () => {
     },
 
     rejectFrame(type, peer) {
+      // A search result list is a snapshot: a live frame would land after it and
+      // mix a conversation with the matches. Closing the search reloads the
+      // history, which brings the missed messages in.
+      if (this.searchActive) return type === "In" || type === "Out";
       if (!this.direct || (type !== "In" && type !== "Out")) return false;
       return Boolean(peer && peer !== this.peer.id);
     },
@@ -906,8 +1009,20 @@ document.addEventListener("alpine:init", () => {
       this.forwardTargets = [];
     },
 
-    /** Routes a chat click either to forwarding selection or to the usual actions. */
+    /** Routes a chat click either to search, forwarding selection or the usual actions. */
     handleChatClick(event) {
+      if (this.searchActive) {
+        // The list belongs to the search form: keep the click from closing the
+        // header. A message row opens the history around it instead of the menu.
+        if (event.target.closest("#chat-history")) event.stopPropagation();
+        const row = event.target.closest(".msg-chat[data-msg-id]");
+        if (row) {
+          event.preventDefault();
+          this.jumpToSearchResult(row);
+        }
+        return;
+      }
+
       if (!this.selecting) {
         const row = event.target.closest(".msg-chat[data-msg-id]");
         const pressedRow = messageMenuPressedRow;
@@ -1259,6 +1374,7 @@ document.addEventListener("alpine:init", () => {
       const peer = this.peerData(id, name);
       if (!peer) return;
 
+      this.closeSearch(false);
       this.direct = true;
       this.peer = peer;
       this.quickReplyOpen = false;
@@ -1288,6 +1404,7 @@ document.addEventListener("alpine:init", () => {
      * the roster is swapped in over SSE — so `openPeer` waits for it.
      */
     applyRoute({ section, peer }) {
+      this.closeSearch(false);
       const invite = route.invite();
       if (invite) {
         this.applyInvite(invite);

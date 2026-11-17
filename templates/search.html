@@ -1,0 +1,56 @@
+{{define "search"}}
+<form
+  x-show="searchOpen && section === 'chat'"
+  x-cloak
+  hx-get="/search"
+  hx-target="#chat-history"
+  hx-target-error="#chat-history"
+  hx-swap="innerHTML"
+  hx-sync="#chat-history:replace"
+  hx-disabled-elt="find button[type='submit']"
+  hx-indicator=".search-spinner, #chat-history"
+  @submit="searchActive = true"
+  @keydown.escape.prevent="closeSearch()"
+  class="flex min-w-0 flex-grow items-center gap-2"
+>
+  <input
+    x-ref="searchInput"
+    x-model="searchQuery"
+    type="search"
+    name="q"
+    required
+    maxlength="200"
+    autocomplete="off"
+    spellcheck="false"
+    enterkeyhint="search"
+    placeholder="search messages"
+    aria-label="Search messages"
+    class="min-w-0 flex-grow rounded border border-purple-900/40 bg-black px-2 py-1 text-[0.7rem] text-cyan-300 outline-none"
+  />
+  <input type="hidden" name="peer" :value="direct ? peer.id : ''" />
+
+  <span
+    class="search-spinner htmx-indicator h-3.5 w-3.5 flex-none animate-spin rounded-full border-2 border-ghost-neon/30 border-t-ghost-neon"
+    aria-hidden="true"
+  ></span>
+
+  <button
+    type="submit"
+    class="flex-none cursor-pointer p-1 text-ghost-neon transition-colors hover:text-cyan-300"
+    aria-label="Search"
+    title="Search"
+  >
+    <i data-lucide="search" class="h-4 w-4"></i>
+  </button>
+
+  <button
+    type="button"
+    @click="closeSearch()"
+    class="flex-none cursor-pointer p-1 text-purple-300/70 transition-colors hover:text-rose-400"
+    aria-label="Cancel search"
+    title="Cancel search"
+  >
+    <i data-lucide="x" class="h-4 w-4"></i>
+  </button>
+</form>
+{{end}}

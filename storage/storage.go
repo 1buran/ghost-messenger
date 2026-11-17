@@ -247,6 +247,17 @@ func (s Storage) FeedMessages(before []byte, limit int) ([]msg.Message, error) {
 	return s.messages.Feed(before, limit)
 }
 
+// SearchMessages returns up to limit stored messages accepted by keep, oldest first.
+// prefilter checks raw bodies before their metadata is read.
+func (s Storage) SearchMessages(peer types.GhostID, before []byte, limit int, prefilter func([]byte) bool, keep func(msg.Message) bool) ([]msg.Message, error) {
+	return s.messages.Search(peer, before, limit, prefilter, keep)
+}
+
+// AroundMessages returns the messages surrounding cursor, oldest first.
+func (s Storage) AroundMessages(peer types.GhostID, cursor []byte, older, newer int) ([]msg.Message, error) {
+	return s.messages.Around(peer, cursor, older, newer)
+}
+
 // Message returns one stored message by ID, including its reactions.
 func (s Storage) Message(id []byte) (msg.Message, error) {
 	return s.messages.Message(id)

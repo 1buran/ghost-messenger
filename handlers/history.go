@@ -3,8 +3,6 @@ package handlers
 import (
 	"bytes"
 	"encoding/base64"
-	"fmt"
-	"html"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -16,38 +14,51 @@ import (
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/sse"
+	"github.com/1buran/ghost-messenger/templates"
 	"github.com/1buran/ghost-messenger/types"
 )
 
-const historyLimit = 25
+const (
+	historyLimit  = 25
+	historyAround = historyLimit / 2
+)
 
-// HistorySource reads a page of stored messages, globally or for one peer.
-type HistorySource interface {
+// MessageStorage reads the stored messages rendered by the chat views.
+type MessageStorage interface {
 	FeedMessages(before []byte, limit int) ([]messages.Message, error)
 	LoadMessages(peer types.GhostID, before []byte, limit int) ([]messages.Message, error)
+	AroundMessages(peer types.GhostID, cursor []byte, older, newer int) ([]messages.Message, error)
+	SearchMessages(peer types.GhostID, before []byte, limit int, prefilter func([]byte) bool, keep func(messages.Message) bool) ([]messages.Message, error)
 }
 
-// AliasSource resolves the display name of a peer.
-type AliasSource interface {
+// Aliaser resolves the display name of a peer.
+type Aliaser interface {
 	Alias(id types.GhostID) string
 }
 
-// History renders the latest stored messages as HTML for the chat feed.
-func History(store HistorySource, roster AliasSource) http.HandlerFunc {
+// History renders the latest stored messages as HTML for the chat feed. The at
+// query parameter centers the page on a message cursor: the click on a search
+// result lands there with both the previous and the following messages around.
+func History(store MessageStorage, roster Aliaser) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var before []byte
 		if value := r.URL.Query().Get("before"); value != "" {
 			before = []byte(value)
 		}
+		at := []byte(r.URL.Query().Get("at"))
 		peer := types.GhostID(r.URL.Query().Get("peer"))
+		around := len(at) > 0
 
 		var (
 			items []messages.Message
 			err   error
 		)
-		if peer == "" {
+		switch {
+		case around:
+			items, err = store.AroundMessages(peer, at, historyAround, historyAround)
+		case peer == "":
 			items, err = store.FeedMessages(before, historyLimit+1)
-		} else {
+		default:
 			items, err = store.LoadMessages(peer, before, historyLimit+1)
 		}
 		if err != nil {
@@ -61,8 +72,8 @@ func History(store HistorySource, roster AliasSource) http.HandlerFunc {
 		// starts later than on the peer. Load more pages until historyLimit
 		// visible rows are collected and keep the cursor on the oldest rendered
 		// row.
-		more := len(items) > historyLimit
-		if more {
+		more := len(items) > 0 && (around || len(items) > historyLimit)
+		if len(items) > historyLimit {
 			items = items[len(items)-historyLimit:]
 		}
 
@@ -73,7 +84,7 @@ func History(store HistorySource, roster AliasSource) http.HandlerFunc {
 				params.Set("peer", string(peer))
 			}
 			moreURL := "/history?" + params.Encode()
-			_, _ = fmt.Fprintf(&buf, `<button type="button" class="history-more flex w-full items-center justify-center gap-2 py-2 text-[0.55rem] uppercase text-ghost-neon opacity-70 transition-opacity hover:opacity-100 cursor-pointer" hx-get="%s" hx-target="this" hx-swap="outerHTML show:none" hx-disabled-elt="this"><i data-lucide="chevron-up" class="h-3 w-3"></i><span class="tracking-[0.3em] -mr-[0.3em]">more</span><i data-lucide="chevron-up" class="h-3 w-3"></i></button>`, html.EscapeString(moreURL))
+			_ = templates.UI.ExecuteTemplate(&buf, "more-button", map[string]string{"URL": moreURL})
 		}
 		for _, item := range items {
 			buf.Write(historyMessage(item, roster.Alias(item.Peer)))
