@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.25.0] - 2026-11-17
+
+### Added
+
+- Message search: an inline search in the chat header finds literal,
+  case-insensitive text in the open conversation or, in IRC Mode, in all
+  stored messages. More pages older matches, and a click opens the history
+  around the found message.
+
 ### Fixed
 
 - Incoming HTML messages render the reactions on the header line, so the
