@@ -376,6 +376,7 @@ func TestAllowedFromUnknown(t *testing.T) {
 		GhostMessage_EDIT_ACK,
 		GhostMessage_SUBSCRIBE,
 		GhostMessage_UNSUBSCRIBE,
+		GhostMessage_FILE,
 	} {
 		if AllowedFromUnknown(typ) {
 			t.Fatalf("❌ %s must be dropped from an unknown peer", typ)

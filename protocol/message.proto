@@ -41,6 +41,9 @@ message GhostMessage {
     // EDIT_ACK confirms delivery of an EDIT control; it does not change the
     // target payload. The control ID travels in text.
     EDIT_ACK = 18;
+    // FILE is the durable file transfer. Its blob carries a
+    // GhostFileTransfer and its text carries the caption.
+    FILE = 19;
   }
 
   Type type = 1;

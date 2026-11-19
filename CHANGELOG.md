@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Resumable file transfer core for the Go library: the `FILE` message, the
+  `GhostFileTransfer` descriptor and a `/ghost/file/1.0.0` stream with chunked
+  upload, per-chunk ACKs, a sliding window, SHA-256 checks and resume from a
+  persisted cursor.
+- `SECURITY.md` documents the message and file transfer threat model.
+
 ## [v0.26.0] - 2026-11-17
 
 ### Changed

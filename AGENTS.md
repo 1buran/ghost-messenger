@@ -36,6 +36,11 @@ Ghost Messenger is a decentralized messenger built on libp2p:
   [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android);
   this one publishes the core to it as a release asset.
 
+## Security
+
+The threat model, cryptographic guarantees and non-guarantees, and the file
+transfer integration checklist live in [SECURITY.md](SECURITY.md).
+
 ## Commands
 
 All Go commands run from the repository root (that is where `go.mod` lives):

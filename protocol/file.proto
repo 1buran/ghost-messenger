@@ -1,0 +1,45 @@
+syntax = "proto3";
+package protocol;
+
+option go_package = "github.com/1buran/ghost-messenger/protocol";
+
+// GhostFileTransfer describes a file and starts a transfer. It is the payload
+// of the FILE message; GhostMessage.id is the file ID and GhostMessage.text is
+// the caption.
+message GhostFileTransfer {
+  string name = 1;
+  uint64 size = 2;
+  string mime = 3;
+  bytes sha256 = 4; // SHA-256 of the whole file
+}
+
+// GhostFileChunk is one data frame on the file stream. The direction is always
+// sender -> receiver, so the frame needs no message type. The first chunk is
+// the start of the transfer; a chunk whose end reaches the file size is the
+// last one.
+message GhostFileChunk {
+  string file_id = 1; // GhostMessage.id of the FILE transfer
+  uint64 offset = 2;  // byte offset of this chunk in the file
+  bytes data = 3;     // chunk bytes
+  bytes sha256 = 4;   // SHA-256 of this chunk
+}
+
+// GhostFileTransferControl is a control frame. The direction is always
+// receiver -> sender.
+message GhostFileTransferControl {
+  enum Type {
+    // ACK means the chunk was written. Offset is the end of the written chunk.
+    ACK = 0;
+    // RESUME asks the sender to continue from Offset.
+    RESUME = 1;
+    // ERROR reports a failure; Offset is the last good offset. The detailed
+    // cause stays in the receiver's local log.
+    ERROR = 2;
+    // COMPLETE means the whole file was verified; Offset equals the file size.
+    COMPLETE = 3;
+  }
+
+  string file_id = 1;
+  uint64 offset = 2;
+  Type type = 3;
+}
