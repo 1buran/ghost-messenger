@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.27.0] - 2026-11-20
+
 ### Added
 
 - Resumable file transfer core for the Go library: the `FILE` message, the
