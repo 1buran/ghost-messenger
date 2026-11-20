@@ -58,7 +58,7 @@ xc "bootstrap-ips"
 
 Compare the output with `ipniBootstrapAddrs` in `node/announce.go`; if an IP or
 port changed, update the explicit entries and the "as of" date. Last check:
-`v0.22.0` (2026-11-13). Update this line when you run the check; the next check
+`v0.27.0` (2026-11-20). Update this line when you run the check; the next check
 is five core releases later.
 
 ```sh
