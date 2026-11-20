@@ -19,5 +19,11 @@
   {{else if and .Ready (eq .Media "video")}}
   <video controls preload="metadata" playsinline src="/file/{{.ID}}" class="mt-1 max-h-72 w-full rounded bg-black"></video>
   {{end}}
+  {{if and .Ready .Media}}
+  <div class="msg-file-media-error hidden mt-1 rounded border border-white/10 bg-black/25 px-2 py-1.5 text-[0.7rem] leading-snug" role="status" aria-live="polite">
+    {{if eq .Media "audio"}}This browser cannot play this audio.{{else}}This browser cannot decode this video.{{end}}
+    <a href="/file/{{.ID}}" download class="underline underline-offset-2">Download and open it in VLC or MPV.</a>
+  </div>
+  {{end}}
   {{if .Caption}}<div class="mt-1 break-words opacity-80">{{.Caption}}</div>{{end}}
 </div>

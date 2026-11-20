@@ -313,20 +313,32 @@
   }
 }
 
-/* Native audio controls use the browser's light palette by default. Follow the
-   dark scheme, tint the controls with the app accent where supported, and let
-   the card background show through instead of the bright white pill. */
-.msg-file-card audio {
+/* Native media controls use the browser's light palette by default. Follow the
+   dark scheme and tint the controls with the app accent where supported. */
+.msg-file-card audio,
+.msg-file-card video {
   color-scheme: dark;
   accent-color: var(--color-ghost-purple);
+}
+
+/* Audio has no frame, so keep it a compact pill over the card. Video keeps a
+   black frame when the decoder cannot draw a picture yet. */
+.msg-file-card audio {
   overflow: hidden;
   border-radius: 9999px;
   background: color-mix(in oklab, var(--color-ghost-purple) 8%, transparent);
 }
 
+.msg-file-card video {
+  background: #000;
+}
+
 .msg-file-card audio::-webkit-media-controls,
 .msg-file-card audio::-webkit-media-controls-enclosure,
-.msg-file-card audio::-webkit-media-controls-panel {
+.msg-file-card audio::-webkit-media-controls-panel,
+.msg-file-card video::-webkit-media-controls,
+.msg-file-card video::-webkit-media-controls-enclosure,
+.msg-file-card video::-webkit-media-controls-panel {
   background: transparent;
 }
 

@@ -117,6 +117,62 @@ function refreshIconsIn(target) {
   createIcons({ icons, root: target });
 }
 
+// A browser without the codec can still play the audio track and leave a
+// black video frame without firing error. Treat a missing video frame after
+// metadata or playback as an unsupported codec and offer the download.
+function showMediaFallback(media) {
+  const note = media.closest(".msg-file-card")?.querySelector(".msg-file-media-error");
+  if (!note || !note.classList.contains("hidden")) return;
+  media.pause();
+  media.hidden = true;
+  note.classList.remove("hidden");
+}
+
+function videoHasFrame(video) {
+  return video.videoWidth > 0 && video.videoHeight > 0;
+}
+
+document.addEventListener(
+  "error",
+  (event) => {
+    const media = event.target;
+    if (!(media instanceof HTMLMediaElement)) return;
+    // 3 = decode, 4 = source not supported. Network and aborted errors are
+    // transient and must not replace the player with the codec note.
+    if (!media.error || (media.error.code !== 3 && media.error.code !== 4)) return;
+    showMediaFallback(media);
+  },
+  true,
+);
+
+document.addEventListener(
+  "loadedmetadata",
+  (event) => {
+    const video = event.target;
+    if (!(video instanceof HTMLVideoElement) || videoHasFrame(video)) return;
+    // Some browsers fill videoWidth a moment after metadata; do not hide a
+    // valid video that is still starting.
+    setTimeout(() => {
+      if (video.isConnected && !videoHasFrame(video)) showMediaFallback(video);
+    }, 1500);
+  },
+  true,
+);
+
+document.addEventListener(
+  "play",
+  (event) => {
+    const video = event.target;
+    if (!(video instanceof HTMLVideoElement) || videoHasFrame(video)) return;
+    setTimeout(() => {
+      if (video.isConnected && !videoHasFrame(video) && !video.paused) {
+        showMediaFallback(video);
+      }
+    }, 2000);
+  },
+  true,
+);
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // newUUID returns a canonical v4 UUID. crypto.randomUUID needs a secure

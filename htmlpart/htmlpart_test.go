@@ -296,6 +296,9 @@ func TestMessageFileFrom(t *testing.T) {
 		`<video controls`,
 		`src="/file/id-1"`,
 		`playsinline`,
+		`msg-file-media-error`,
+		`cannot decode this video`,
+		`Download and open it in VLC or MPV`,
 	} {
 		if !bytes.Contains(ready, []byte(want)) {
 			t.Errorf("❌ ready file row = %s, want %q", ready, want)
@@ -312,7 +315,9 @@ func TestMessageFileFrom(t *testing.T) {
 		ID: "id-2", Name: "doc.pdf", Size: "1.00 KB", Percent: 100, Ready: true,
 		Icon: "file-text",
 	}, "ghost-1", "Alice", testTime, "")
-	for _, unwanted := range []string{"file-progress-id-2", "<audio", "<video"} {
+	for _, unwanted := range []string{
+		"file-progress-id-2", "<audio", "<video", "msg-file-media-error",
+	} {
 		if bytes.Contains(plain, []byte(unwanted)) {
 			t.Fatalf("❌ ready non-media row = %s, want no %q", plain, unwanted)
 		}
@@ -443,6 +448,9 @@ func TestMessageFileReady(t *testing.T) {
 		`is-done`,
 		`<audio controls`,
 		`src="/file/id-1"`,
+		`msg-file-media-error`,
+		`cannot play this audio`,
+		`Download and open it in VLC or MPV`,
 		"the song",
 	} {
 		if !bytes.Contains(got, []byte(want)) {
