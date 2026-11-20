@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.27.1] - 2026-11-20
+
+### Changed
+
+- Native audio and video controls share the dark scheme, and the video frame
+  keeps a black background inside the message card.
+
+### Fixed
+
+- A video the browser cannot decode, such as HEVC from a phone, no longer sits
+  as a black square: the player is replaced with a codec note and a link to
+  download the file for VLC or MPV. Audio that cannot play gets the same
+  fallback.
+
 ## [v0.27.0] - 2026-11-20
 
 ### Added
