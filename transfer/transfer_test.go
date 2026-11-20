@@ -49,6 +49,41 @@ func TestTransferConfigure(t *testing.T) {
 	}
 }
 
+func TestSenderReportsAcknowledgedProgress(t *testing.T) {
+	progress := &fakeProgress{}
+	snd := &sender{
+		repo:     newFakeRepo(),
+		key:      "transfer:peer:file",
+		t:        Transfer{ID: "file-1", Size: 100},
+		slots:    make(chan struct{}, 1),
+		progress: progress,
+	}
+
+	if err := snd.handleAck(&ghost.GhostFileTransferControl{Offset: 40}); err != nil {
+		t.Fatalf("❌ ack failed: %v", err)
+	}
+	if err := snd.handleComplete(nil); !errors.Is(err, errDone) {
+		t.Fatalf("❌ complete = %v, want errDone", err)
+	}
+
+	if len(progress.calls) != 2 || progress.calls[0] != 40 || progress.calls[1] != 100 {
+		t.Fatalf("❌ progress calls = %v, want [40 100]", progress.calls)
+	}
+	if progress.total != 100 {
+		t.Fatalf("❌ progress total = %d, want 100", progress.total)
+	}
+}
+
+type fakeProgress struct {
+	calls []int64
+	total int64
+}
+
+func (p *fakeProgress) Progress(_ string, done, total int64) {
+	p.calls = append(p.calls, done)
+	p.total = total
+}
+
 func TestSendLarge(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping 1 GiB transfer in short mode")
@@ -66,7 +101,6 @@ func testSend(t *testing.T, size int64) {
 	dst := filepath.Join(t.TempDir(), "dest")
 	id := uuid.NewString()
 
-	cursor := newMemCursor()
 	repo := newFakeRepo()
 	repo.add(Transfer{
 		ID:        id,
@@ -79,11 +113,12 @@ func testSend(t *testing.T, size int64) {
 		Window:    defaultWindow,
 	})
 
-	sender, err := New(h1, newFakeRepo(), cursor)
+	sender, err := New(h1, repo, nil)
 	if err != nil {
 		t.Fatalf("❌ failed to create sender: %v", err)
 	}
-	receiver, err := New(h2, repo, cursor)
+	receiverProgress := &fakeProgress{}
+	receiver, err := New(h2, repo, receiverProgress)
 	if err != nil {
 		t.Fatalf("❌ failed to create receiver: %v", err)
 	}
@@ -102,15 +137,75 @@ func testSend(t *testing.T, size int64) {
 		SHA:       sum,
 		ChunkSize: defaultChunkSize,
 		Window:    defaultWindow,
+	}, openSource(t, src))
+	if err != nil {
+		t.Fatalf("❌ send failed: %v", err)
+	}
+	waitDone(t, done)
+
+	if len(receiverProgress.calls) == 0 || receiverProgress.calls[len(receiverProgress.calls)-1] != size {
+		t.Fatalf("❌ receiver progress = %v, want the final %d", receiverProgress.calls, size)
+	}
+	if receiverProgress.total != size {
+		t.Fatalf("❌ receiver progress total = %d, want %d", receiverProgress.total, size)
+	}
+
+	verifyFile(t, dst, sum)
+	verifyCursor(t, repo.cursor, Key(h2.ID().String(), id, sum), size)
+	verifyCursor(t, repo.cursor, Key(h1.ID().String(), id, sum), size)
+}
+
+func TestSendWithoutSHA(t *testing.T) {
+	const size = 2 << 20
+
+	h1, h2 := newHost(t), newHost(t)
+	connect(t, h1, h2)
+
+	src, sum := writeSource(t, size)
+	dst := filepath.Join(t.TempDir(), "dest")
+	id := uuid.NewString()
+
+	repo := newFakeRepo()
+	repo.add(Transfer{
+		ID:        id,
+		Peer:      h1.ID(),
+		PeerKey:   h1.ID().String(),
+		Path:      dst,
+		Size:      size,
+		ChunkSize: defaultChunkSize,
+		Window:    defaultWindow,
 	})
+
+	sender, err := New(h1, repo, nil)
+	if err != nil {
+		t.Fatalf("❌ failed to create sender: %v", err)
+	}
+	receiver, err := New(h2, repo, nil)
+	if err != nil {
+		t.Fatalf("❌ failed to create receiver: %v", err)
+	}
+
+	done := make(chan struct{}, 2)
+	serve(t, h2, receiver, done)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	err = sender.Send(ctx, Transfer{
+		ID:        id,
+		Peer:      h2.ID(),
+		PeerKey:   h2.ID().String(),
+		Size:      size,
+		ChunkSize: defaultChunkSize,
+		Window:    defaultWindow,
+	}, openSource(t, src))
 	if err != nil {
 		t.Fatalf("❌ send failed: %v", err)
 	}
 	waitDone(t, done)
 
 	verifyFile(t, dst, sum)
-	verifyCursor(t, cursor, Key(h2.ID().String(), sum), size)
-	verifyCursor(t, cursor, Key(h1.ID().String(), sum), size)
+	verifyCursor(t, repo.cursor, Key(h2.ID().String(), id, nil), size)
+	verifyCursor(t, repo.cursor, Key(h1.ID().String(), id, nil), size)
 }
 
 func TestSendResume(t *testing.T) {
@@ -126,7 +221,6 @@ func TestSendResume(t *testing.T) {
 	dst := filepath.Join(t.TempDir(), "dest")
 	id := uuid.NewString()
 
-	cursor := newMemCursor()
 	repo := newFakeRepo()
 	repo.add(Transfer{
 		ID:        id,
@@ -139,11 +233,11 @@ func TestSendResume(t *testing.T) {
 		Window:    defaultWindow,
 	})
 
-	sender, err := New(h1, newFakeRepo(), cursor)
+	sender, err := New(h1, repo, nil)
 	if err != nil {
 		t.Fatalf("❌ failed to create sender: %v", err)
 	}
-	receiver, err := New(h2, repo, cursor)
+	receiver, err := New(h2, repo, nil)
 	if err != nil {
 		t.Fatalf("❌ failed to create receiver: %v", err)
 	}
@@ -161,8 +255,8 @@ func TestSendResume(t *testing.T) {
 		ChunkSize: defaultChunkSize,
 		Window:    defaultWindow,
 	}
-	senderKey := Key(h2.ID().String(), sum)
-	receiverKey := Key(h1.ID().String(), sum)
+	senderKey := Key(h2.ID().String(), id, sum)
+	receiverKey := Key(h1.ID().String(), id, sum)
 
 	var (
 		cancelSend context.CancelFunc
@@ -170,23 +264,23 @@ func TestSendResume(t *testing.T) {
 	)
 	ctx1, cancel1 := context.WithCancel(context.Background())
 	cancelSend = cancel1
-	cursor.setOnSave(func(key string, off int64) {
+	repo.cursor.setOnSave(func(key string, off int64) {
 		if key == senderKey && off >= cut {
 			cancelOnce.Do(cancelSend)
 		}
 	})
 
-	err = sender.Send(ctx1, transfer)
+	err = sender.Send(ctx1, transfer, openSource(t, src))
 	if err == nil {
 		t.Fatal("❌ transfer completed before the test interrupted it")
 	}
 	t.Logf("first attempt stopped: %v", err)
 	waitDone(t, done)
 
-	if off := cursor.value(receiverKey); off <= 0 {
+	if off := repo.cursor.value(receiverKey); off <= 0 {
 		t.Fatalf("❌ receiver cursor = %d, want a positive partial offset", off)
 	}
-	if off := cursor.value(senderKey); off <= 0 {
+	if off := repo.cursor.value(senderKey); off <= 0 {
 		t.Fatalf("❌ sender cursor = %d, want a positive partial offset", off)
 	}
 	part, err := os.Stat(dst + ".part")
@@ -199,14 +293,14 @@ func TestSendResume(t *testing.T) {
 
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel2()
-	if err := sender.Send(ctx2, transfer); err != nil {
+	if err := sender.Send(ctx2, transfer, openSource(t, src)); err != nil {
 		t.Fatalf("❌ resume failed: %v", err)
 	}
 	waitDone(t, done)
 
 	verifyFile(t, dst, sum)
-	verifyCursor(t, cursor, receiverKey, size)
-	verifyCursor(t, cursor, senderKey, size)
+	verifyCursor(t, repo.cursor, receiverKey, size)
+	verifyCursor(t, repo.cursor, senderKey, size)
 }
 
 func TestReceiveRejectsChunkHash(t *testing.T) {
@@ -230,7 +324,7 @@ func TestReceiveRejectsChunkHash(t *testing.T) {
 		Window:    defaultWindow,
 	})
 
-	receiver, err := New(h2, repo, newMemCursor())
+	receiver, err := New(h2, repo, nil)
 	if err != nil {
 		t.Fatalf("❌ failed to create receiver: %v", err)
 	}
@@ -290,11 +384,11 @@ func TestReceiveRejectsFileHash(t *testing.T) {
 		Window:    defaultWindow,
 	})
 
-	sender, err := New(h1, newFakeRepo(), newMemCursor())
+	sender, err := New(h1, newFakeRepo(), nil)
 	if err != nil {
 		t.Fatalf("❌ failed to create sender: %v", err)
 	}
-	receiver, err := New(h2, repo, newMemCursor())
+	receiver, err := New(h2, repo, nil)
 	if err != nil {
 		t.Fatalf("❌ failed to create receiver: %v", err)
 	}
@@ -313,7 +407,7 @@ func TestReceiveRejectsFileHash(t *testing.T) {
 		SHA:       sum,
 		ChunkSize: defaultChunkSize,
 		Window:    defaultWindow,
-	})
+	}, openSource(t, src))
 	if err == nil {
 		t.Fatal("❌ send succeeded, want a file hash error")
 	}
@@ -347,13 +441,13 @@ func TestReceiveRejectsWrongPeer(t *testing.T) {
 		Window:    defaultWindow,
 	})
 
-	svc, err := New(hRecv, repo, newMemCursor())
+	srv, err := New(hRecv, repo, nil)
 	if err != nil {
 		t.Fatalf("❌ failed to create receiver: %v", err)
 	}
 
 	done := make(chan struct{}, 1)
-	serve(t, hRecv, svc, done)
+	serve(t, hRecv, srv, done)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -403,10 +497,10 @@ func connect(t *testing.T, from, to host.Host) {
 	}
 }
 
-func serve(t *testing.T, h host.Host, svc *Service, done chan<- struct{}) {
+func serve(t *testing.T, h host.Host, srv *Service, done chan<- struct{}) {
 	t.Helper()
 
-	handler := svc.StreamHandler()
+	handler := srv.StreamHandler()
 	h.SetStreamHandler(ghost.FileStreamID, func(stream network.Stream) {
 		handler(stream)
 		done <- struct{}{}
@@ -499,6 +593,16 @@ func writeSource(t *testing.T, size int64) (string, []byte) {
 	return path, h.Sum(nil)
 }
 
+func openSource(t *testing.T, path string) *os.File {
+	t.Helper()
+
+	f, err := os.Open(path) //nolint:gosec // the path comes from t.TempDir()
+	if err != nil {
+		t.Fatalf("❌ failed to open source: %v", err)
+	}
+	return f
+}
+
 func verifyFile(t *testing.T, path string, want []byte) {
 	t.Helper()
 
@@ -567,12 +671,13 @@ func (c *memCursor) value(key string) int64 {
 }
 
 type fakeRepo struct {
-	mu    sync.Mutex
-	files map[string]Transfer
+	mu     sync.Mutex
+	files  map[string]Transfer
+	cursor *memCursor
 }
 
 func newFakeRepo() *fakeRepo {
-	return &fakeRepo{files: make(map[string]Transfer)}
+	return &fakeRepo{files: make(map[string]Transfer), cursor: newMemCursor()}
 }
 
 func (r *fakeRepo) add(t Transfer) {
@@ -590,3 +695,9 @@ func (r *fakeRepo) Find(fileID string) (Transfer, error) {
 	}
 	return t, nil
 }
+
+func (r *fakeRepo) Load(key string) (int64, bool, error) { return r.cursor.Load(key) }
+
+func (r *fakeRepo) Save(key string, off int64) error { return r.cursor.Save(key, off) }
+
+var _ Repo = (*fakeRepo)(nil)

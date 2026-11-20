@@ -1,0 +1,12 @@
+<div
+  id="msg-{{.ID}}"
+  data-msg-id="{{.ID}}"
+  data-peer="{{.Peer}}"
+  class="msg-chat is-out flex-wrap{{if .Acked}} ack{{end}}{{if .Failed}} failed{{end}}"
+>
+  <span class="ts">{{.Time}}</span>
+  <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
+  {{template "msg-meta.html" .}}
+  <div class="ack-status"><i data-lucide="check"></i></div>
+  <div class="txt basis-full">{{template "file-body-to.html" .}}</div>
+</div>

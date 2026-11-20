@@ -27,24 +27,29 @@ type controller interface {
 // receiver is the state of one incoming transfer: the partial file, the hash
 // and the acknowledged offset. The stream itself belongs to Service.receive.
 type receiver struct {
-	ctrl   controller
-	cursor Cursor
-	t      Transfer
-	key    string
-	part   *os.File
-	hash   hash.Hash
-	off    int64
-	chunks int
+	ctrl     controller
+	repo     Repo
+	progress Progress
+	t        Transfer
+	key      string
+	part     *os.File
+	hash     hash.Hash
+	off      int64
+	chunks   int
 }
 
-func newReceiver(t Transfer, cursor Cursor, ctrl controller) (*receiver, error) {
-	key := Key(t.peerKey(), t.SHA)
-	off := loadCursor(cursor, key)
+func newReceiver(t Transfer, repo Repo, ctrl controller, progress Progress) (*receiver, error) {
+	if t.Path == "" {
+		ctrl.sendError(t.ID, 0, "file path is empty")
+		return nil, errors.New("file path is empty")
+	}
+	key := Key(t.peerKey(), t.ID, t.SHA)
+	off := loadCursor(repo, key)
 	if off < 0 || off > t.Size {
 		off = 0
 	}
 
-	rcv := &receiver{ctrl: ctrl, cursor: cursor, t: t, key: key, off: off}
+	rcv := &receiver{ctrl: ctrl, repo: repo, progress: progress, t: t, key: key, off: off}
 
 	part, err := os.OpenFile(t.Path+".part", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -77,6 +82,7 @@ func newReceiver(t Transfer, cursor Cursor, ctrl controller) (*receiver, error) 
 			return nil, rcv.fail(fmt.Errorf("failed to hash the partial file: %w", err))
 		}
 	}
+	rcv.report()
 
 	return rcv, nil
 }
@@ -142,7 +148,8 @@ func (rcv *receiver) handleChunk(chunk *protocol.GhostFileChunk) error {
 		if rcv.off == rcv.t.Size {
 			return rcv.complete()
 		}
-		saveCursor(rcv.cursor, rcv.key, rcv.off)
+		rcv.report()
+		saveCursor(rcv.repo, rcv.key, rcv.off)
 		if err := rcv.ctrl.sendAck(rcv.t.ID, rcv.off); err != nil {
 			return err
 		}
@@ -160,11 +167,12 @@ func (rcv *receiver) reset() {
 	rcv.off = 0
 	rcv.chunks = 0
 	rcv.hash.Reset()
-	saveCursor(rcv.cursor, rcv.key, 0)
+	saveCursor(rcv.repo, rcv.key, 0)
+	rcv.report()
 }
 
 func (rcv *receiver) complete() error {
-	if !bytes.Equal(rcv.hash.Sum(nil), rcv.t.SHA) {
+	if len(rcv.t.SHA) > 0 && !bytes.Equal(rcv.hash.Sum(nil), rcv.t.SHA) {
 		_ = rcv.part.Close()
 		_ = os.Remove(rcv.t.Path + ".part")
 		rcv.reset()
@@ -180,11 +188,19 @@ func (rcv *receiver) complete() error {
 		return rcv.fail(fmt.Errorf("failed to move the file: %w", err))
 	}
 
-	saveCursor(rcv.cursor, rcv.key, rcv.t.Size)
+	saveCursor(rcv.repo, rcv.key, rcv.t.Size)
+	rcv.report()
 	if err := rcv.ctrl.sendComplete(rcv.t.ID, rcv.t.Size); err != nil {
 		return err
 	}
 	return errDone
+}
+
+// report publishes the received offset to the optional progress port.
+func (rcv *receiver) report() {
+	if rcv.progress != nil {
+		rcv.progress.Progress(rcv.t.ID, rcv.off, rcv.t.Size)
+	}
 }
 
 func (rcv *receiver) close() {

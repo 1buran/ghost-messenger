@@ -65,7 +65,7 @@ func TestSearchRendersLiteralMatches(t *testing.T) {
 	roster := fakeAliaser{"peer-1": "Alice"}
 
 	rr := httptest.NewRecorder()
-	Search(store, roster)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=HELLO", nil))
+	Search(store, roster, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=HELLO", nil))
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want 200", rr.Code)
@@ -117,7 +117,7 @@ func TestSearchRequiresQuery(t *testing.T) {
 	t.Parallel()
 
 	rr := httptest.NewRecorder()
-	Search(&fakeHistoryStore{}, fakeAliaser{})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=+", nil))
+	Search(&fakeHistoryStore{}, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=+", nil))
 
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("❌ status = %d, want 400", rr.Code)
@@ -140,7 +140,7 @@ func TestSearchMoreUsesTheOldestMatch(t *testing.T) {
 
 	store := &fakeHistoryStore{items: items}
 	rr := httptest.NewRecorder()
-	Search(store, fakeAliaser{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=hello", nil))
+	Search(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=hello", nil))
 
 	body := rr.Body.String()
 	for _, want := range []string{
@@ -164,7 +164,7 @@ func TestSearchScopesToPeer(t *testing.T) {
 		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: time.Now().UnixNano(), Data: searchTestBody(t, "id-one", protocol.GhostMessage_TEXT, "hello")},
 	}}
 	rr := httptest.NewRecorder()
-	Search(store, fakeAliaser{})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=hello&peer=peer-1", nil))
+	Search(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=hello&peer=peer-1", nil))
 
 	if store.peer != "peer-1" {
 		t.Fatalf("❌ peer = %q, want peer-1", store.peer)
@@ -183,7 +183,7 @@ func TestHistoryAroundCursor(t *testing.T) {
 	store := &fakeHistoryStore{items: items}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1&at=cursor-b", nil))
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1&at=cursor-b", nil))
 
 	if string(store.at) != "cursor-b" {
 		t.Fatalf("❌ at = %q, want cursor-b", store.at)
@@ -216,7 +216,7 @@ func TestSearchDoesNotMatchMetadata(t *testing.T) {
 	}}
 
 	rr := httptest.NewRecorder()
-	Search(store, fakeAliaser{})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=peer-1", nil))
+	Search(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=peer-1", nil))
 
 	body := rr.Body.String()
 	if strings.Contains(body, "nothing here") || strings.Contains(body, "data-search-cursor=") {
@@ -241,10 +241,55 @@ func TestSearchMatchesUnicodeCaseInsensitive(t *testing.T) {
 	}}
 
 	rr := httptest.NewRecorder()
-	Search(store, fakeAliaser{})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q="+url.QueryEscape("ПРИВЕТ"), nil))
+	Search(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q="+url.QueryEscape("ПРИВЕТ"), nil))
 
 	body := rr.Body.String()
 	for _, want := range []string{"Привет, мир", `data-search-cursor="cursor-a"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("❌ search body does not contain %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestSearchFindsFileTransferByName(t *testing.T) {
+	t.Parallel()
+
+	const fileID = "22222222-2222-4222-8222-222222222222"
+	desc, err := proto.Marshal(&protocol.GhostFileTransfer{
+		Name:   "holiday.mkv",
+		Size:   1 << 30,
+		Mime:   "video/x-matroska",
+		Sha256: make([]byte, 32),
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	data, err := proto.Marshal(&protocol.GhostMessage{
+		Id:        fileID,
+		SenderId:  "peer-1",
+		Type:      protocol.GhostMessage_FILE,
+		Text:      "summer",
+		Blob:      desc,
+		Timestamp: time.Now().Unix(),
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &fakeHistoryStore{items: []messages.Message{{
+		Peer:      "peer-1",
+		Direction: messages.Incoming,
+		Status:    messages.Received,
+		Timestamp: time.Now().UnixNano(),
+		Cursor:    []byte("cursor-file"),
+		Data:      data,
+	}}}
+
+	rr := httptest.NewRecorder()
+	Search(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=holiday", nil))
+
+	body := rr.Body.String()
+	for _, want := range []string{"holiday.mkv", `data-search-cursor="cursor-file"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("❌ search body does not contain %q:\n%s", want, body)
 		}

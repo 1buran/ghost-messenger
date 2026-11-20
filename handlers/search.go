@@ -21,7 +21,7 @@ import (
 // Search renders the stored messages containing a literal pattern. The output
 // mirrors the history: the oldest match of the page comes first, and the More
 // button above it loads the next older matches.
-func Search(store MessageStorage, roster Aliaser) http.HandlerFunc {
+func Search(store MessageStorage, roster Aliaser, files FileState) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		query := strings.TrimSpace(r.URL.Query().Get("q"))
 		if query == "" {
@@ -65,7 +65,7 @@ func Search(store MessageStorage, roster Aliaser) http.HandlerFunc {
 			})
 		}
 		for _, item := range items {
-			row := historyMessage(item, roster.Alias(item.Peer))
+			row := historyMessage(item, roster.Alias(item.Peer), files)
 			if row == nil {
 				continue
 			}
@@ -100,6 +100,13 @@ func messageHasText(item messages.Message, pattern string) bool {
 		}
 		inner, err := messages.ForwardInner(msg.GetBlob())
 		return err == nil && strings.Contains(strings.ToLower(inner.GetText()), pattern)
+	case protocol.GhostMessage_FILE:
+		if strings.Contains(strings.ToLower(msg.GetText()), pattern) {
+			return true
+		}
+		desc := new(protocol.GhostFileTransfer)
+		return proto.Unmarshal(msg.GetBlob(), desc) == nil &&
+			strings.Contains(strings.ToLower(desc.GetName()), pattern)
 	default:
 		return false
 	}

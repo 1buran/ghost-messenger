@@ -69,6 +69,12 @@ type fakeAliaser map[types.GhostID]string
 
 func (s fakeAliaser) Alias(id types.GhostID) string { return s[id] }
 
+type fakeFileState map[string]bool
+
+func (s fakeFileState) Ready(fileID string) bool { return s[fileID] }
+
+func (s fakeFileState) Progress(string, string, []byte) int64 { return 0 }
+
 func TestHistoryRendersTheFeed(t *testing.T) {
 	t.Parallel()
 
@@ -157,7 +163,7 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	roster := fakeAliaser{"peer-1": "Alice"}
 
 	rr := httptest.NewRecorder()
-	History(store, roster)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	History(store, roster, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want 200", rr.Code)
@@ -234,7 +240,7 @@ func TestHistoryRendersIncomingHTMLWide(t *testing.T) {
 	}}}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	body := rr.Body.String()
 	for _, want := range []string{
@@ -278,7 +284,7 @@ func TestHistoryAttachesReactionsToTheirMessage(t *testing.T) {
 	}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	body := rr.Body.String()
 	if got := strings.Count(body, "class=\"msg-chat"); got != 1 {
@@ -311,7 +317,7 @@ func TestHistoryRendersMoreButton(t *testing.T) {
 
 	store := &fakeHistoryStore{items: items}
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	body := rr.Body.String()
 	if !strings.Contains(body, "history-more") || !strings.Contains(body, `hx-get="/history?before=cursor-b"`) {
@@ -330,7 +336,7 @@ func TestHistoryUsesBeforeCursor(t *testing.T) {
 
 	store := &fakeHistoryStore{}
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?before=cursor-z", nil))
+	History(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?before=cursor-z", nil))
 
 	if string(store.before) != "cursor-z" {
 		t.Fatalf("❌ before = %q, want cursor-z", store.before)
@@ -349,7 +355,7 @@ func TestHistoryLoadsPeer(t *testing.T) {
 	}}}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
 
 	if !store.loaded {
 		t.Fatal("❌ LoadMessages was not called")
@@ -382,7 +388,7 @@ func TestHistoryPeerPaginationKeepsPeer(t *testing.T) {
 
 	store := &fakeHistoryStore{items: items}
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
 
 	if !strings.Contains(rr.Body.String(), `hx-get="/history?before=cursor-b&amp;peer=peer-1"`) {
 		t.Fatalf("❌ peer pagination URL is wrong:\n%s", rr.Body.String())
@@ -394,7 +400,7 @@ func TestHistoryReturnsStorageError(t *testing.T) {
 
 	store := &fakeHistoryStore{err: errors.New("storage failed")}
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	History(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	if rr.Code != http.StatusInternalServerError {
 		t.Fatalf("❌ status = %d, want 500", rr.Code)
@@ -413,7 +419,7 @@ func TestHistoryFallsBackToPeerID(t *testing.T) {
 	}}}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{})(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	History(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	if !strings.Contains(rr.Body.String(), ">peer-1</span>") {
 		t.Fatalf("❌ history body does not use the peer ID fallback:\n%s", rr.Body.String())
@@ -450,7 +456,7 @@ func TestHistoryRendersForwards(t *testing.T) {
 	roster := fakeAliaser{"peer-1": "Alice"}
 
 	rr := httptest.NewRecorder()
-	History(store, roster)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	History(store, roster, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	body := rr.Body.String()
 	for _, want := range []string{
@@ -462,6 +468,144 @@ func TestHistoryRendersForwards(t *testing.T) {
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("❌ history body does not contain %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestHistoryRendersFileTransfer(t *testing.T) {
+	t.Parallel()
+
+	const fileID = "11111111-1111-4111-8111-111111111111"
+	at := time.Date(2026, time.November, 17, 12, 0, 0, 0, time.Local)
+	desc, err := proto.Marshal(&protocol.GhostFileTransfer{
+		Name:   "film.mkv",
+		Size:   18_000_000_000,
+		Mime:   "video/x-matroska",
+		Sha256: make([]byte, 32),
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	data, err := proto.Marshal(&protocol.GhostMessage{
+		Id:        fileID,
+		SenderId:  "peer-1",
+		Type:      protocol.GhostMessage_FILE,
+		Text:      "the film",
+		Blob:      desc,
+		Timestamp: at.Unix(),
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &fakeHistoryStore{items: []messages.Message{{
+		Peer:      "peer-1",
+		Direction: messages.Incoming,
+		Status:    messages.Received,
+		Timestamp: at.UnixNano(),
+		Data:      data,
+	}}}
+
+	t.Run("receiving", func(t *testing.T) {
+		rr := httptest.NewRecorder()
+		History(store, fakeAliaser{"peer-1": "Alice"}, fakeFileState{})(rr,
+			httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+
+		body := rr.Body.String()
+		for _, want := range []string{
+			`id="msg-` + fileID + `"`,
+			"film.mkv",
+			"18.00 GB",
+			"the film",
+			`max="100" value="50"`,
+			"receiving…",
+		} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("❌ receiving file row does not contain %q:\n%s", want, body)
+			}
+		}
+		if strings.Contains(body, `href="/file/`+fileID+`"`) {
+			t.Fatalf("❌ receiving file row has a download link:\n%s", body)
+		}
+	})
+
+	t.Run("ready", func(t *testing.T) {
+		rr := httptest.NewRecorder()
+		History(store, fakeAliaser{"peer-1": "Alice"}, fakeFileState{fileID: true})(rr,
+			httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+
+		body := rr.Body.String()
+		for _, want := range []string{
+			`href="/file/` + fileID + `"`,
+			`max="100" value="100"`,
+			"film.mkv",
+		} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("❌ ready file row does not contain %q:\n%s", want, body)
+			}
+		}
+		if strings.Contains(body, "receiving…") {
+			t.Fatalf("❌ ready file row still shows the receiving label:\n%s", body)
+		}
+	})
+}
+
+type fileProgressState struct {
+	off int64
+}
+
+func (f fileProgressState) Ready(string) bool { return false }
+
+func (f fileProgressState) Progress(string, string, []byte) int64 { return f.off }
+
+func TestHistoryRendersOutgoingFileTransfer(t *testing.T) {
+	t.Parallel()
+
+	const fileID = "33333333-3333-4333-8333-333333333333"
+	at := time.Date(2026, time.November, 17, 12, 0, 0, 0, time.Local)
+	desc, err := proto.Marshal(&protocol.GhostFileTransfer{
+		Name:   "film.mkv",
+		Size:   10_000_000_000,
+		Mime:   "video/x-matroska",
+		Sha256: make([]byte, 32),
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	data, err := proto.Marshal(&protocol.GhostMessage{
+		Id:        fileID,
+		SenderId:  "me",
+		Type:      protocol.GhostMessage_FILE,
+		Text:      "the film",
+		Blob:      desc,
+		Timestamp: at.Unix(),
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &fakeHistoryStore{items: []messages.Message{{
+		Peer:      "peer-1",
+		Direction: messages.Outgoing,
+		Status:    messages.Delivered,
+		Timestamp: at.UnixNano(),
+		Data:      data,
+	}}}
+
+	rr := httptest.NewRecorder()
+	History(store, fakeAliaser{"peer-1": "Alice"}, fileProgressState{off: 5_000_000_000})(rr,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+
+	body := rr.Body.String()
+	for _, want := range []string{
+		`class="msg-chat is-out flex-wrap ack"`,
+		`data-msg-id="` + fileID + `"`,
+		`max="100" value="50"`,
+		"film.mkv",
+		"10.00 GB",
+		"the film",
+		"sending…",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("❌ outgoing file row does not contain %q:\n%s", want, body)
 		}
 	}
 }

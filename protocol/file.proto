@@ -10,7 +10,7 @@ message GhostFileTransfer {
   string name = 1;
   uint64 size = 2;
   string mime = 3;
-  bytes sha256 = 4; // SHA-256 of the whole file
+  bytes sha256 = 4; // SHA-256 of the whole file; empty when the sender streams it unhashed
 }
 
 // GhostFileChunk is one data frame on the file stream. The direction is always

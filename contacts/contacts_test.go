@@ -198,6 +198,24 @@ func TestServiceDelete(t *testing.T) {
 	}
 }
 
+func TestServiceDeleteRemovesLocalFiles(t *testing.T) {
+	t.Parallel()
+
+	svc, repo := newTestService()
+	files := &fakeFiles{}
+	svc.SetFileStore(files)
+
+	if err := svc.Delete("ghost-9"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if files.deleted != "ghost-9" {
+		t.Fatalf("❌ DeletePeer(%q), want ghost-9", files.deleted)
+	}
+	if repo.deletedMessages != "ghost-9" {
+		t.Fatalf("❌ DeleteMessages(%q), want ghost-9", repo.deletedMessages)
+	}
+}
+
 func TestServiceDeleteSkipsSpecForRegularContact(t *testing.T) {
 	t.Parallel()
 
@@ -301,4 +319,13 @@ func TestServiceTags(t *testing.T) {
 	if repo.deletedTag != "ghost-1" || repo.deletedTagVal != "Gym" {
 		t.Fatalf("❌ DeleteTag(%q, %q), want (ghost-1, Gym)", repo.deletedTag, repo.deletedTagVal)
 	}
+}
+
+type fakeFiles struct {
+	deleted types.GhostID
+}
+
+func (f *fakeFiles) DeletePeer(id types.GhostID) error {
+	f.deleted = id
+	return nil
 }

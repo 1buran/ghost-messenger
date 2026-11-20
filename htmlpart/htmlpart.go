@@ -5,8 +5,10 @@ import (
 	"embed"
 	"html/template"
 	"io/fs"
+	"mime"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -217,6 +219,133 @@ func messageImageFrom(id, bs64, title string, peer types.GhostID, alias string, 
 // MessageImageBody renders just the image block used inside a forwarded message.
 func MessageImageBody(bs64, title string) []byte {
 	return renderTemplate("img-body.html", map[string]any{"Bs64": bs64, "Caption": title})
+}
+
+// PendingPercent fills a FILE row whose transfer has not reported progress
+// yet. It is a placeholder until the transfer service reports real progress.
+const PendingPercent = 50
+
+// File is the payload shared by the FILE message rows.
+type File struct {
+	ID      string
+	Name    string
+	Size    string
+	Caption string
+	Percent int
+	Ready   bool
+	Icon    string
+}
+
+// FileIcon returns the Lucide icon name for a FILE row. It prefers the MIME
+// type and falls back to the file extension when the MIME is empty or generic.
+func FileIcon(mimeType, name string) string {
+	mediaType, _, _ := mime.ParseMediaType(mimeType)
+	if icon := mimeIcon(mediaType); icon != "" {
+		return icon
+	}
+	return extIcon(strings.ToLower(filepath.Ext(name)))
+}
+
+func mimeIcon(mediaType string) string {
+	switch {
+	case strings.HasPrefix(mediaType, "image/"):
+		return "file-image"
+	case strings.HasPrefix(mediaType, "audio/"):
+		return "file-audio"
+	case strings.HasPrefix(mediaType, "video/"):
+		return "file-video"
+	case mediaType == "text/csv",
+		strings.Contains(mediaType, "spreadsheet"),
+		strings.Contains(mediaType, "excel"):
+		return "file-spreadsheet"
+	case mediaType == "application/pdf",
+		strings.HasPrefix(mediaType, "text/"),
+		strings.Contains(mediaType, "word"),
+		strings.Contains(mediaType, "document"),
+		strings.Contains(mediaType, "presentation"):
+		return "file-text"
+	case strings.Contains(mediaType, "zip"),
+		strings.Contains(mediaType, "tar"),
+		strings.Contains(mediaType, "gzip"),
+		strings.Contains(mediaType, "compressed"),
+		strings.Contains(mediaType, "7z"),
+		strings.Contains(mediaType, "rar"):
+		return "file-archive"
+	case strings.Contains(mediaType, "json"),
+		strings.Contains(mediaType, "xml"),
+		strings.Contains(mediaType, "javascript"):
+		return "file-code"
+	}
+	return ""
+}
+
+func extIcon(ext string) string {
+	switch ext {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".ico":
+		return "file-image"
+	case ".mp3", ".ogg", ".wav", ".flac", ".m4a", ".opus", ".aac":
+		return "file-audio"
+	case ".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v":
+		return "file-video"
+	case ".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".md", ".ppt", ".pptx", ".odp":
+		return "file-text"
+	case ".zip", ".tar", ".gz", ".tgz", ".7z", ".rar", ".bz2", ".xz":
+		return "file-archive"
+	case ".xls", ".xlsx", ".ods", ".csv":
+		return "file-spreadsheet"
+	case ".json", ".xml", ".yaml", ".yml", ".toml", ".js", ".ts", ".go", ".py", ".rs", ".java", ".c", ".h", ".sh":
+		return "file-code"
+	default:
+		return "file"
+	}
+}
+
+// iconName defaults a FILE row icon; tests and older callers may leave it empty.
+func iconName(icon string) string {
+	if icon == "" {
+		return "file"
+	}
+	return icon
+}
+
+// MessageFileFrom renders an incoming FILE message row. Percent fills the
+// progress bar until the final file is stored; Ready adds the download link.
+func MessageFileFrom(f File, peer types.GhostID, alias string, ts time.Time, reactions template.HTML) []byte {
+	return renderTemplate("file-from.html", rowData(map[string]any{
+		"ID": f.ID, "Name": f.Name, "Size": f.Size, "Caption": f.Caption,
+		"Percent": f.Percent, "Ready": f.Ready, "Icon": iconName(f.Icon),
+		"Peer": peer, "Alias": alias, "Time": ts.Format(time.TimeOnly), "Reactions": reactions,
+	}, rowFlags{wide: true}))
+}
+
+// MessageFileTo renders an outgoing FILE message row. Percent drives the
+// progress bar; at 100 the row says the file was sent.
+func MessageFileTo(f File, peer types.GhostID, alias string, ts time.Time, acked, failed bool, reactions template.HTML) []byte {
+	return renderTemplate("file-to.html", rowData(map[string]any{
+		"ID": f.ID, "Name": f.Name, "Size": f.Size, "Caption": f.Caption,
+		"Percent": f.Percent, "Icon": iconName(f.Icon), "Peer": peer, "Alias": alias,
+		"Time": ts.Format(time.TimeOnly), "Acked": acked, "Failed": failed, "Reactions": reactions,
+	}, rowFlags{wide: true}))
+}
+
+// MessageFileReady renders the completed incoming FILE card for an
+// out-of-band swap. The card carries the download link and the final progress
+// bar, while the surrounding row and its menu stay in place.
+func MessageFileReady(f File) []byte {
+	return renderTemplate("file-body.html", map[string]any{
+		"ID": f.ID, "Name": f.Name, "Size": f.Size, "Caption": f.Caption,
+		"Percent": f.Percent, "Ready": f.Ready, "Icon": iconName(f.Icon), "OOB": true,
+	})
+}
+
+// MessageFileProgress renders the out-of-band progress bar of a FILE row. Only
+// the bar is swapped, so an open message menu is untouched.
+func MessageFileProgress(id string, percent int) []byte {
+	return renderTemplate("file-progress.html", map[string]any{
+		"ID":          id,
+		"Percent":     percent,
+		"ProgressOOB": true,
+	})
 }
 
 // MessageForwardFrom renders an incoming forward: the attribution line is the

@@ -50,12 +50,30 @@ type Contact struct {
 	Bot   bool
 }
 
+// fileStore removes local files of a deleted contact.
+type fileStore interface {
+	DeletePeer(id types.GhostID) error
+}
+
 type Service struct {
-	repo Repository
+	repo  Repository
+	files fileStore
 }
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+// SetFileStore installs the local file cleanup used by Delete. It is a setter
+// because the files repo needs this service to check saved contacts, so the two
+// cannot be constructor arguments of each other. A nil store disables cleanup.
+//
+// todo: investigate this dependency cycle later: files.Repo needs
+// contacts.Saved, while contacts needs files.DeletePeer. This probably means
+// one responsibility leaked across the boundary; split it instead of keeping
+// the setter.
+func (s *Service) SetFileStore(files fileStore) {
+	s.files = files
 }
 
 func (s *Service) PeerID(id types.GhostID) types.PeerID {
@@ -94,6 +112,11 @@ func (s *Service) PeerAddressMatch(peerID peer.ID, rawGhostID string) bool {
 // peer record goes last, so a failure leaves the contact record in place
 // instead of a peer whose data is already gone.
 func (s *Service) Delete(id types.GhostID) error {
+	if s.files != nil {
+		if err := s.files.DeletePeer(id); err != nil {
+			return fmt.Errorf("failed to delete the contact files: %w", err)
+		}
+	}
 	if err := s.repo.DeleteMessages(id); err != nil {
 		return fmt.Errorf("failed to delete the conversation: %w", err)
 	}

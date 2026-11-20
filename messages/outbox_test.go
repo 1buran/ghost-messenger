@@ -33,6 +33,11 @@ type fakeSender struct {
 	quickText      string
 	quickTo        types.GhostID
 	quickSaved     []SavedMessage
+
+	fileID      string
+	fileDesc    *protocol.GhostFileTransfer
+	fileCaption string
+	fileTo      types.GhostID
 }
 
 func (f *fakeSender) SaveText(text string, to types.GhostID) (string, error) {
@@ -43,6 +48,16 @@ func (f *fakeSender) SaveText(text string, to types.GhostID) (string, error) {
 func (f *fakeSender) SaveImage(data []byte, title string, to types.GhostID) (string, error) {
 	f.imageData, f.imageTtl, f.imageTo = data, title, to
 	return "msg-2", nil
+}
+
+func (f *fakeSender) SaveFile(
+	id string,
+	desc *protocol.GhostFileTransfer,
+	caption string,
+	to types.GhostID,
+) (string, error) {
+	f.fileID, f.fileDesc, f.fileCaption, f.fileTo = id, desc, caption, to
+	return id, nil
 }
 
 func (f *fakeSender) DeleteMessage(msgID string, to types.GhostID) (string, error) {
@@ -126,6 +141,32 @@ func TestOutboxSavesImageAndSignals(t *testing.T) {
 	signal, ok := result.(MessageQueued)
 	if !ok || signal.ID != "msg-2" {
 		t.Fatalf("❌ signal = %#v, want MessageQueued{ID: msg-2}", result)
+	}
+}
+
+func TestOutboxSavesFileAndSignals(t *testing.T) {
+	t.Parallel()
+	sender := &fakeSender{}
+	outbox, err := NewOutbox(sender)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	desc := &protocol.GhostFileTransfer{Name: "film.mkv", Size: 10, Mime: "video/x-matroska"}
+	eff := outbox.Update(OutgoingFile{To: "peer-1", ID: "file-1", Descriptor: desc, Caption: "the film"})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	result := eff()
+
+	if sender.fileID != "file-1" || sender.fileDesc != desc ||
+		sender.fileCaption != "the film" || sender.fileTo != "peer-1" {
+		t.Fatalf("❌ SaveFile = (%q, %+v, %q, %q), want (file-1, descriptor, the film, peer-1)",
+			sender.fileID, sender.fileDesc, sender.fileCaption, sender.fileTo)
+	}
+	signal, ok := result.(MessageQueued)
+	if !ok || signal.ID != "file-1" {
+		t.Fatalf("❌ signal = %#v, want MessageQueued{ID: file-1}", result)
 	}
 }
 

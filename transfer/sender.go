@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/network"
@@ -21,16 +20,17 @@ const (
 )
 
 type sender struct {
-	host   StreamHost
-	cursor Cursor
-	t      Transfer
-	key    string
-	tag    string
-	cancel context.CancelFunc
-	stop   func() bool
-	stream network.Stream
-	file   *os.File
-	off    int64
+	host     StreamHost
+	repo     Repo
+	t        Transfer
+	key      string
+	tag      string
+	cancel   context.CancelFunc
+	stop     func() bool
+	stream   network.Stream
+	src      Source
+	progress Progress
+	off      int64
 	// slots limits the chunks in flight: the sender takes one slot before
 	// writing a chunk, and every ACK returns one slot. Its capacity is
 	// Transfer.Window.
@@ -44,11 +44,13 @@ type sender struct {
 func newSender(
 	ctx context.Context,
 	host StreamHost,
-	cursor Cursor,
+	repo Repo,
 	t Transfer,
+	src Source,
+	progress Progress,
 ) (*sender, context.Context, error) {
-	key := Key(t.peerKey(), t.SHA)
-	off := loadCursor(cursor, key)
+	key := Key(t.peerKey(), t.ID, t.SHA)
+	off := loadCursor(repo, key)
 	if off < 0 || off > t.Size {
 		off = 0
 	}
@@ -58,10 +60,12 @@ func newSender(
 
 	snd := &sender{
 		host:      host,
-		cursor:    cursor,
+		repo:      repo,
 		t:         t,
 		key:       key,
 		tag:       tag,
+		src:       src,
+		progress:  progress,
 		off:       off,
 		slots:     make(chan struct{}, t.Window),
 		done:      make(chan error, 1),
@@ -81,23 +85,6 @@ func newSender(
 	snd.stream = stream
 	snd.stop = context.AfterFunc(ctx, func() { _ = stream.Close() })
 
-	f, err := os.Open(t.Path)
-	if err != nil {
-		snd.close()
-		return nil, nil, fmt.Errorf("failed to open source file: %w", err)
-	}
-	snd.file = f
-
-	info, err := f.Stat()
-	if err != nil {
-		snd.close()
-		return nil, nil, fmt.Errorf("failed to stat source file: %w", err)
-	}
-	if info.Size() != t.Size {
-		snd.close()
-		return nil, nil, fmt.Errorf("source file size %d does not match transfer size %d", info.Size(), t.Size)
-	}
-
 	return snd, ctx, nil
 }
 
@@ -111,8 +98,8 @@ func (snd *sender) close() {
 	if snd.stream != nil {
 		_ = snd.stream.Close()
 	}
-	if snd.file != nil {
-		_ = snd.file.Close()
+	if snd.src != nil {
+		_ = snd.src.Close()
 	}
 	if snd.protected {
 		snd.host.ConnManager().Unprotect(snd.t.Peer, snd.tag)
@@ -120,6 +107,8 @@ func (snd *sender) close() {
 }
 
 func (snd *sender) transmit(ctx context.Context) error {
+	snd.report(snd.off)
+
 	if err := snd.firstChunk(); err != nil {
 		return err
 	}
@@ -139,7 +128,7 @@ func (snd *sender) transmit(ctx context.Context) error {
 }
 
 func (snd *sender) firstChunk() error {
-	chunk, _, err := readChunk(snd.file, snd.t, snd.off)
+	chunk, _, err := readChunk(snd.src, snd.t, snd.off)
 	if err != nil {
 		return err
 	}
@@ -178,7 +167,8 @@ func (snd *sender) startWindow(ctrl *protocol.GhostFileTransferControl) error {
 		return err
 	}
 	snd.off = off
-	saveCursor(snd.cursor, snd.key, off)
+	saveCursor(snd.repo, snd.key, off)
+	snd.report(off)
 	return nil
 }
 
@@ -240,7 +230,7 @@ func (snd *sender) writeChunks(ctx context.Context) error {
 			return err
 		}
 
-		chunk, n, err := readChunk(snd.file, snd.t, sent)
+		chunk, n, err := readChunk(snd.src, snd.t, sent)
 		if err != nil {
 			return err
 		}
@@ -308,7 +298,8 @@ func (snd *sender) handleAck(ctrl *protocol.GhostFileTransferControl) error {
 	if err != nil {
 		return err
 	}
-	saveCursor(snd.cursor, snd.key, off)
+	saveCursor(snd.repo, snd.key, off)
+	snd.report(off)
 
 	select {
 	case snd.slots <- struct{}{}:
@@ -322,7 +313,8 @@ func (snd *sender) handleResume(ctrl *protocol.GhostFileTransferControl) error {
 	if err != nil {
 		return err
 	}
-	saveCursor(snd.cursor, snd.key, off)
+	saveCursor(snd.repo, snd.key, off)
+	snd.report(off)
 	return &ResumeError{Offset: off}
 }
 
@@ -331,16 +323,25 @@ func (snd *sender) handleError(ctrl *protocol.GhostFileTransferControl) error {
 	if err != nil {
 		return err
 	}
-	saveCursor(snd.cursor, snd.key, off)
+	saveCursor(snd.repo, snd.key, off)
+	snd.report(off)
 	return &RemoteError{Offset: off}
 }
 
 func (snd *sender) handleComplete(*protocol.GhostFileTransferControl) error {
-	saveCursor(snd.cursor, snd.key, snd.t.Size)
+	saveCursor(snd.repo, snd.key, snd.t.Size)
+	snd.report(snd.t.Size)
 	return errDone
 }
 
-func readChunk(f *os.File, t Transfer, off int64) (*protocol.GhostFileChunk, int64, error) {
+// report publishes the acknowledged offset to the optional progress port.
+func (snd *sender) report(off int64) {
+	if snd.progress != nil {
+		snd.progress.Progress(snd.t.ID, off, snd.t.Size)
+	}
+}
+
+func readChunk(src Source, t Transfer, off int64) (*protocol.GhostFileChunk, int64, error) {
 	n := int64(t.ChunkSize)
 	if rest := t.Size - off; rest < n {
 		n = rest
@@ -351,7 +352,7 @@ func readChunk(f *os.File, t Transfer, off int64) (*protocol.GhostFileChunk, int
 
 	data := make([]byte, n)
 	if n > 0 {
-		if _, err := f.ReadAt(data, off); err != nil {
+		if _, err := src.ReadAt(data, off); err != nil {
 			return nil, 0, fmt.Errorf("failed to read source chunk at %d: %w", off, err)
 		}
 	}

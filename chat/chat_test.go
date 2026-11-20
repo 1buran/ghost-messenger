@@ -14,6 +14,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
@@ -69,6 +70,10 @@ type fakeNotifier struct {
 	imageTo    types.GhostID
 	imageAlias string
 
+	file      htmlpart.File
+	fileTo    types.GhostID
+	fileAlias string
+
 	forwardID    string
 	forwardNote  string
 	forwardInner *protocol.GhostMessage
@@ -101,6 +106,10 @@ func (f *fakeNotifier) NotifySend(msgID string, text any, to types.GhostID, alia
 
 func (f *fakeNotifier) NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string) {
 	f.imageID, f.imageBs64, f.imageTitle, f.imageTo, f.imageAlias = msgID, bs64, title, to, alias
+}
+
+func (f *fakeNotifier) NotifySendFile(file htmlpart.File, to types.GhostID, alias string) {
+	f.file, f.fileTo, f.fileAlias = file, to, alias
 }
 
 func (f *fakeNotifier) NotifySendForward(msgID, note string, inner *protocol.GhostMessage, to types.GhostID, alias string) {
@@ -344,7 +353,7 @@ func newTestService() (Service, *fakeChannel, *fakeRepo, *fakeNotifier, *fakeSto
 	repo := &fakeRepo{peer: "peer-1", alias: "Alice"}
 	notify := &fakeNotifier{}
 	rec := &fakeStore{raw: make(map[string][]byte)}
-	svc := NewService("me", "Me", channel, repo, time.Second, notify, rec)
+	svc := NewService("me", "Me", channel, repo, time.Second, notify, rec, nil)
 	return svc, channel, repo, notify, rec
 }
 
@@ -387,7 +396,7 @@ func TestServiceSendTextWithoutStore(t *testing.T) {
 	channel := &fakeChannel{}
 	repo := &fakeRepo{peer: "peer-1", alias: "Alice"}
 	notify := &fakeNotifier{}
-	svc := NewService("me", "Me", channel, repo, time.Second, notify, nil)
+	svc := NewService("me", "Me", channel, repo, time.Second, notify, nil, nil)
 
 	id, err := svc.SendText("hi", "ghost-1")
 	if err != nil {
@@ -412,7 +421,7 @@ func TestServiceSendRawHTMLWithoutStore(t *testing.T) {
 
 	channel := &fakeChannel{}
 	repo := &fakeRepo{peer: "peer-1", alias: "Alice"}
-	svc := NewService("me", "Me", channel, repo, time.Second, &fakeNotifier{}, nil)
+	svc := NewService("me", "Me", channel, repo, time.Second, &fakeNotifier{}, nil, nil)
 
 	id, err := svc.SendRawHTML("<b>hi</b>", "ghost-1")
 	if err != nil {
@@ -1084,6 +1093,42 @@ func TestServiceSkipsUnsupportedForward(t *testing.T) {
 	}
 }
 
+func TestServiceSaveFile(t *testing.T) {
+	t.Parallel()
+
+	svc, _, _, notify, rec := newTestService()
+	const id = "123e4567-e89b-42d3-a456-426614174000"
+	desc := &protocol.GhostFileTransfer{
+		Name: "film.mkv",
+		Size: 18_000_000_000,
+		Mime: "video/x-matroska",
+	}
+
+	saved, err := svc.SaveFile(id, desc, "the film", "ghost-1")
+	if err != nil {
+		t.Fatalf("❌ SaveFile failed: %v", err)
+	}
+	if saved != id {
+		t.Fatalf("❌ saved id = %q, want %q", saved, id)
+	}
+	if len(rec.records) != 1 {
+		t.Fatalf("❌ saved %d messages, want 1", len(rec.records))
+	}
+	if rec.records[0].msg.GetType() != protocol.GhostMessage_FILE {
+		t.Fatalf("❌ saved type = %s, want FILE", rec.records[0].msg.GetType())
+	}
+	if notify.file.ID != id || notify.file.Size != "18.00 GB" || notify.file.Caption != "the film" {
+		t.Fatalf("❌ notified file = %+v", notify.file)
+	}
+	if notify.fileTo != "ghost-1" {
+		t.Fatalf("❌ notified peer = %q, want ghost-1", notify.fileTo)
+	}
+
+	if _, err := svc.SaveFile("not-a-uuid", desc, "", "ghost-1"); err == nil {
+		t.Fatal("❌ SaveFile accepted an invalid id")
+	}
+}
+
 func TestServiceSaveTextRejectsUnknownContact(t *testing.T) {
 	t.Parallel()
 
@@ -1236,6 +1281,30 @@ func TestServiceDeletesIncomingMessageLocally(t *testing.T) {
 	}
 }
 
+func TestServiceDeletesLocalFileWithMessage(t *testing.T) {
+	t.Parallel()
+
+	svc, _, _, _, rec := newTestService()
+	files := &fakeFileStore{}
+	svc.files = files
+
+	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_FILE, "")
+	body, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	rec.raw[target.GetId()] = body
+	rec.statuses = map[string]messages.Status{target.GetId(): messages.Received}
+	rec.peers = map[string]types.GhostID{target.GetId(): "peer-1"}
+
+	if _, err := svc.DeleteMessage(target.GetId(), "ghost-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(files.deleted) != 1 || files.deleted[0] != target.GetId() {
+		t.Fatalf("❌ deleted files = %v, want [%s]", files.deleted, target.GetId())
+	}
+}
+
 func TestServiceEditsDeliveredMessage(t *testing.T) {
 	t.Parallel()
 
@@ -1368,4 +1437,13 @@ func TestServiceEditRejectsIncomingMessage(t *testing.T) {
 	if rec.statuses[target.GetId()] != messages.Received {
 		t.Fatalf("❌ status = %v, want Received", rec.statuses[target.GetId()])
 	}
+}
+
+type fakeFileStore struct {
+	deleted []string
+}
+
+func (f *fakeFileStore) Delete(fileID string) error {
+	f.deleted = append(f.deleted, fileID)
+	return nil
 }

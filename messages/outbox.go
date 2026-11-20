@@ -21,6 +21,15 @@ type OutgoingImage struct {
 	Title string
 }
 
+// OutgoingFile asks the outbox to send a FILE message. The ID is chosen by the
+// producer so a retry can reuse the same transfer.
+type OutgoingFile struct {
+	To         types.GhostID
+	ID         string
+	Descriptor *protocol.GhostFileTransfer
+	Caption    string
+}
+
 // OutgoingReaction asks the outbox to attach a reaction code to the message.
 // Toggle removes the reaction instead when it already has that code.
 type OutgoingReaction struct {
@@ -69,6 +78,7 @@ type OutgoingQuickForward struct {
 type sender interface {
 	SaveText(text string, to types.GhostID) (string, error)
 	SaveImage(data []byte, title string, to types.GhostID) (string, error)
+	SaveFile(id string, desc *protocol.GhostFileTransfer, caption string, to types.GhostID) (string, error)
 	DeleteMessage(msgID string, to types.GhostID) (string, error)
 	EditMessage(msgID string, payload *protocol.GhostMessage, to types.GhostID) (string, error)
 	SetReaction(msgID, code string, to types.GhostID) (string, error)
@@ -107,6 +117,14 @@ func (o *Outbox) Update(msg core.Msg) core.Effect {
 	case OutgoingImage:
 		return func() core.Msg {
 			id, err := o.send.SaveImage(msg.Data, msg.Title, msg.To)
+			if err != nil {
+				return nil
+			}
+			return MessageQueued{ID: id}
+		}
+	case OutgoingFile:
+		return func() core.Msg {
+			id, err := o.send.SaveFile(msg.ID, msg.Descriptor, msg.Caption, msg.To)
 			if err != nil {
 				return nil
 			}

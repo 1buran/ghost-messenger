@@ -19,42 +19,46 @@ type StreamHost interface {
 	ConnManager() connmgr.ConnManager
 }
 
-// Repo returns the local file transfer for an incoming FILE message. It must
-// only return transfers for saved contacts.
+// Repo resolves the local file transfer for an incoming FILE message and
+// persists its cursor. Find must only return transfers for saved contacts.
 type Repo interface {
 	Find(fileID string) (Transfer, error)
+	Load(key string) (int64, bool, error)
+	Save(key string, offset int64) error
 }
 
 // Service sends and serves file transfer streams.
 type Service struct {
-	host   StreamHost
-	repo   Repo
-	cursor Cursor
+	host     StreamHost
+	repo     Repo
+	progress Progress
 }
 
-// New returns a Service. All dependencies must be non-nil.
-func New(host StreamHost, repo Repo, cursor Cursor) (*Service, error) {
+// New returns a Service. host and repo must be non-nil; progress is optional
+// and may be nil when the caller has no UI to update.
+func New(host StreamHost, repo Repo, progress Progress) (*Service, error) {
 	switch {
 	case host == nil:
 		return nil, errors.New("stream host is nil")
 	case repo == nil:
 		return nil, errors.New("repo is nil")
-	case cursor == nil:
-		return nil, errors.New("cursor is nil")
 	}
-	return &Service{host: host, repo: repo, cursor: cursor}, nil
+	return &Service{host: host, repo: repo, progress: progress}, nil
 }
 
-// Send pushes one file to the peer. It resumes from the cursor and returns
-// ResumeError when the receiver asks for a different offset.
-func (s *Service) Send(ctx context.Context, t Transfer) error {
+// Send pushes one file to the peer from src. It resumes from the cursor and
+// returns ResumeError when the receiver asks for a different offset.
+func (s *Service) Send(ctx context.Context, t Transfer, src Source) error {
+	if src == nil {
+		return errors.New("source is nil")
+	}
 	t.configure()
 	t, err := t.validate()
 	if err != nil {
 		return fmt.Errorf("invalid transfer: %w", err)
 	}
 
-	snd, sndCtx, err := newSender(ctx, s.host, s.cursor, t)
+	snd, sndCtx, err := newSender(ctx, s.host, s.repo, t, src, s.progress)
 	if err != nil {
 		return err
 	}
@@ -103,7 +107,7 @@ func (s *Service) receive(stream network.Stream) {
 		return
 	}
 
-	rcv, err := newReceiver(t, s.cursor, ctrl)
+	rcv, err := newReceiver(t, s.repo, ctrl, s.progress)
 	if err != nil {
 		logger.Debug("file receive stopped", "file", t.ID, "error", err)
 		return

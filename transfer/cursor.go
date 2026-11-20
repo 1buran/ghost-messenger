@@ -2,19 +2,17 @@ package transfer
 
 import "encoding/hex"
 
-// Cursor stores the last acknowledged byte offset of a transfer.
-type Cursor interface {
-	Load(key string) (int64, bool, error)
-	Save(key string, offset int64) error
-}
-
-// Key returns the cursor key of a transfer.
-func Key(peerKey string, sha []byte) string {
+// Key returns the cursor key of a transfer. A transfer without a whole-file
+// SHA is keyed by its FILE message ID.
+func Key(peerKey, id string, sha []byte) string {
+	if len(sha) == 0 {
+		return "transfer:" + peerKey + ":" + id
+	}
 	return "transfer:" + peerKey + ":" + hex.EncodeToString(sha)
 }
 
-func loadCursor(cursor Cursor, key string) int64 {
-	off, ok, err := cursor.Load(key)
+func loadCursor(repo Repo, key string) int64 {
+	off, ok, err := repo.Load(key)
 	if err != nil {
 		logger.Warn("failed to load transfer cursor", "key", key, "error", err)
 		return 0
@@ -25,8 +23,8 @@ func loadCursor(cursor Cursor, key string) int64 {
 	return off
 }
 
-func saveCursor(cursor Cursor, key string, off int64) {
-	if err := cursor.Save(key, off); err != nil {
+func saveCursor(repo Repo, key string, off int64) {
+	if err := repo.Save(key, off); err != nil {
 		logger.Warn("failed to save transfer cursor", "key", key, "error", err)
 	}
 }

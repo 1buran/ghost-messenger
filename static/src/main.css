@@ -265,6 +265,26 @@
   border-left-color: var(--color-ghost-alert);
 }
 
+/* A FILE row fills this bar while the transfer runs. The bar is a native
+   <progress>, so the server can update it with an out-of-band swap later. */
+.msg-file-progress {
+  @apply h-1.5 appearance-none overflow-hidden rounded-full border-0 bg-white/10;
+}
+
+.msg-file-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.msg-file-progress::-webkit-progress-value {
+  border-radius: 9999px;
+  background: var(--chat-color);
+}
+
+.msg-file-progress::-moz-progress-bar {
+  border-radius: 9999px;
+  background: var(--chat-color);
+}
+
 /* A message picked for forwarding keeps its rail and gains a neon frame. */
 .msg-chat.selected {
   background: color-mix(in oklab, var(--color-ghost-neon) 10%, transparent);

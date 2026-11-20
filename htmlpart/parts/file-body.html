@@ -1,0 +1,18 @@
+<div id="file-body-{{.ID}}" class="msg-file-card my-1 w-full max-w-md min-w-0 rounded-lg border border-white/5 bg-black/20 px-2 py-1.5"{{if .OOB}} hx-swap-oob="outerHTML:#file-body-{{.ID}}"{{end}}>
+  <div class="flex w-full items-center gap-2">
+    <i data-lucide="{{.Icon}}" class="h-6 w-6 flex-none opacity-60"></i>
+    <div class="min-w-0 flex-grow">
+      <div class="truncate" title="{{.Name}}">{{.Name}}</div>
+      <div class="text-[0.6rem] opacity-60">{{.Size}}</div>
+    </div>
+    {{if .Ready}}
+    <a href="/file/{{.ID}}" download class="msg-file-download flex-none cursor-pointer p-1 opacity-60 transition-opacity hover:opacity-100" title="Download {{.Name}}" aria-label="Download {{.Name}}">
+      <i data-lucide="download" class="h-4 w-4"></i>
+    </a>
+    {{else}}
+    <span class="flex-none text-[0.55rem] uppercase tracking-[0.15em] opacity-50">receiving…</span>
+    {{end}}
+  </div>
+  {{template "file-progress.html" .}}
+  {{if .Caption}}<div class="mt-1 break-words opacity-80">{{.Caption}}</div>{{end}}
+</div>

@@ -89,6 +89,12 @@ type messageState interface {
 	MarkEditDelivered(id []byte, from types.GhostID) error
 }
 
+// fileRepo removes local file transfer data when a remote DELETE wipes a FILE
+// message. It must run before the message body is wiped.
+type fileRepo interface {
+	Delete(fileID string) error
+}
+
 // meeter owns the MEET handshake. Every protocol event has its own method, so
 // neither the router nor the service has to infer a meaning from local state.
 type meeter interface {
@@ -107,11 +113,12 @@ type Router struct {
 	rmbot  rmbotConfirmer
 	meet   meeter
 	state  messageState
+	files  fileRepo
 }
 
-// NewRouter returns a Router with the dependencies the handlers need.
-// All dependencies must be non-nil.
-func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer, meet meeter, state messageState) (*Router, error) {
+// NewRouter returns a Router with the dependencies the handlers need. files is
+// optional: nil disables local file cleanup on remote DELETE.
+func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer, meet meeter, state messageState, files fileRepo) (*Router, error) {
 	switch {
 	case roster == nil:
 		return nil, errors.New("roster is nil")
@@ -130,6 +137,7 @@ func NewRouter(roster roster, notify notifier, rmbot rmbotConfirmer, meet meeter
 		rmbot:  rmbot,
 		meet:   meet,
 		state:  state,
+		files:  files,
 	}, nil
 }
 
@@ -248,6 +256,11 @@ func (r *Router) handleDelete(msg *protocol.GhostMessage) core.Effect {
 	}
 	from := msg.SenderID()
 	return func() core.Msg {
+		if r.files != nil && checkDelete(r.state, msgID, &from) == nil {
+			if err := r.files.Delete(msgID); err != nil {
+				logger.Warn("failed to delete local file", "id", msgID, "error", err)
+			}
+		}
 		deletion, err := Delete(r.state, msgID, &from)
 		if err == nil || errors.Is(err, ErrNotSent) {
 			alias := r.roster.Alias(from)

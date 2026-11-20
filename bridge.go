@@ -8,6 +8,7 @@ import (
 	"embed"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/1buran/ghost-messenger/contacts"
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
+	"github.com/1buran/ghost-messenger/files"
 	"github.com/1buran/ghost-messenger/handlers"
 	"github.com/1buran/ghost-messenger/handshake"
 	"github.com/1buran/ghost-messenger/identity"
@@ -32,6 +34,7 @@ import (
 	"github.com/1buran/ghost-messenger/storage"
 	"github.com/1buran/ghost-messenger/storage/migrations"
 	"github.com/1buran/ghost-messenger/sweeper"
+	"github.com/1buran/ghost-messenger/transfer"
 	"github.com/1buran/ghost-messenger/types"
 	"github.com/1buran/ghost-messenger/ui"
 )
@@ -187,7 +190,33 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	dis.Start(ctx)
 
 	alias := roster.Alias(id)
-	messenger := chat.NewService(id, alias, node.NewP2PChannel(h, priv), roster, time.Minute, bus, store)
+	fileTransferRepo, err := files.New(store, roster, filepath.Join(storagePath, "files"))
+	if err != nil {
+		logger.Error("create file transfer repo failed", "error", err)
+		return
+	}
+	// todo: see contacts.SetFileStore: replace this setter with constructor
+	// injection after the files/contacts boundary is split.
+	roster.SetFileStore(fileTransferRepo)
+	messenger := chat.NewService(
+		id, alias, node.NewP2PChannel(h, priv), roster, time.Minute, bus, store, fileTransferRepo)
+
+	fileTransferModel, err := files.NewModel(fileTransferRepo, messenger, bus, roster)
+	if err != nil {
+		logger.Error("create file transfer model failed", "error", err)
+		return
+	}
+	dispatcher.RegisterConsumer(fileTransferModel)
+	fileProgress, err := files.NewProgress(dispatcher)
+	if err != nil {
+		logger.Error("create file progress failed", "error", err)
+		return
+	}
+	fileTransferSrv, err := transfer.New(h, fileTransferRepo, fileProgress)
+	if err != nil {
+		logger.Error("create file transfer service failed", "error", err)
+		return
+	}
 
 	monitor, err := presence.NewMonitor(dis, roster)
 	if err != nil {
@@ -239,7 +268,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 	dispatcher.RegisterConsumer(reactionModel)
 
-	router, err := messages.NewRouter(roster, bus, rmbot, meet, store)
+	router, err := messages.NewRouter(roster, bus, rmbot, meet, store, fileTransferRepo)
 	if err != nil {
 		logger.Error("create message router failed", "error", err)
 		return
@@ -285,6 +314,15 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	queueTimer := core.NewTimer(messages.SweepInterval, time.Minute)
 	dispatcher.RegisterConsumer(queueTimer)
 
+	// The browser owns the source File, so an outgoing FILE whose body never
+	// started cannot resume after a restart. Mark those stubs failed before the
+	// queue recovery tries to deliver their descriptors again.
+	if failed, err := fileTransferRepo.FailFileStubs(); err != nil {
+		logger.Warn("failed to clean up unfinished file transfers", "error", err)
+	} else if len(failed) > 0 {
+		logger.Warn("unfinished file transfers marked failed", "count", len(failed))
+	}
+
 	go dispatcher.Run(ctx)
 	dispatcher.Dispatch(presence.Refresh{})
 	dispatcher.Dispatch(presenceTimer)
@@ -296,6 +334,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	h.SetStreamHandler(protocol.StreamID,
 		node.GhostMessageStreamHandler(roster, dispatcher))
+	h.SetStreamHandler(protocol.FileStreamID, fileTransferSrv.StreamHandler())
 
 	// Listening on random port:
 	var lc net.ListenConfig
@@ -316,6 +355,8 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/ping", handlers.Ping)
 	mux.HandleFunc("POST /send", handlers.Send(dispatcher, roster))
 	mux.HandleFunc("POST /send-image", handlers.SendImage(dispatcher, roster))
+	mux.HandleFunc("POST /send-file/start", handlers.SendFileStart(dispatcher, roster))
+	mux.HandleFunc("PUT /send-file/body", handlers.SendFileBody(messenger, fileTransferRepo, fileTransferSrv))
 	mux.HandleFunc("POST /forward", handlers.Forward(dispatcher, roster))
 	mux.HandleFunc("POST /react", handlers.React(dispatcher, roster))
 	mux.HandleFunc("POST /react/toggle", handlers.ReactToggle(dispatcher, roster))
@@ -326,8 +367,9 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))
 	mux.HandleFunc("/roster/pending", handlers.PendingMeets(pendingView))
-	mux.HandleFunc("/history", handlers.History(store, roster))
-	mux.HandleFunc("/search", handlers.Search(store, roster))
+	mux.HandleFunc("/history", handlers.History(store, roster, fileTransferRepo))
+	mux.HandleFunc("/search", handlers.Search(store, roster, fileTransferRepo))
+	mux.HandleFunc("GET /file/{id}", handlers.File(fileTransferRepo))
 	mux.HandleFunc("POST /set-alias", handlers.Alias(ident, domain.ValidateAlias))
 	mux.HandleFunc("/share", handlers.Share(nodeID, id, roster))
 	mux.HandleFunc("/share/qr", handlers.ShareQR(nodeID, id, roster))

@@ -11,9 +11,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Resumable file transfer core for the Go library: the `FILE` message, the
   `GhostFileTransfer` descriptor and a `/ghost/file/1.0.0` stream with chunked
-  upload, per-chunk ACKs, a sliding window, SHA-256 checks and resume from a
-  persisted cursor.
+  upload, per-chunk ACKs, a sliding window, an optional whole-file SHA-256 and
+  resume from a persisted cursor.
+- File transfer in the web client: the browser streams the selected `File` to
+  `PUT /send-file/body` in slices, so the Go node never holds the whole body in
+  memory; progress and the ready download are published over SSE. Incoming
+  files are stored under `<storage>/files/<id>` and resume from a Badger cursor.
+- FILE rows show MIME or extension icons, size, upload progress and a ready
+  download link.
 - `SECURITY.md` documents the message and file transfer threat model.
+
+### Changed
+
+- The outgoing queue checks that the transport reports the peer as connected
+  before writing; an offline message stays `queued` and is drained when the
+  peer appears.
+- Removing a contact deletes the files it transferred.
+
+### Fixed
+
+- Incoming `FILE` descriptors are stored and acknowledged: the receiver and the
+  body handler resolve the short Ghost ID to the libp2p peer ID instead of
+  decoding it as one.
+- FILE stubs whose body never started are marked `failed` on startup instead of
+  being retried forever.
 
 ## [v0.26.0] - 2026-11-17
 

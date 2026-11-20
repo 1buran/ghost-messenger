@@ -132,10 +132,11 @@ is dropped from unknown peers.
 ## File transfer
 
 A file transfer starts with a `FILE` `GhostMessage` (type 19). Its blob is a
-`GhostFileTransfer` with `name`, `size`, `mime` and `sha256`. The whole
-`GhostMessage` payload, including this blob, is covered by the envelope
-signature, so the metadata and the whole-file SHA-256 are authenticated by the
-sender.
+`GhostFileTransfer` with `name`, `size`, `mime` and an optional `sha256`. The
+whole `GhostMessage` payload, including this blob, is covered by the envelope
+signature. A sender that can hash the whole file includes the SHA-256; a
+streaming sender may omit it and rely on the per-chunk SHA-256 and the total
+size.
 
 The transfer uses `/ghost/file/1.0.0` with 4-byte length-prefixed protobuf
 frames:
@@ -156,12 +157,13 @@ For each chunk the receiver checks `file_id`, the offset bounds, the end against
 `t.Size`, and the chunk SHA-256 before writing. Duplicate or old chunks are
 acknowledged without rewriting; a gap triggers RESUME. The running SHA-256 is
 updated with every accepted chunk. Before renaming `.part`, `complete` compares
-it with `t.SHA` from the signed descriptor. A mismatch closes and removes `.part`,
-resets the cursor and sends ERROR.
+it with `t.SHA` when the signed descriptor carries one; an empty SHA skips the
+whole-file comparison. A mismatch closes and removes `.part`, resets the cursor
+and sends ERROR.
 
-On resume the cursor gives the acknowledged offset; the receiver re-hashes the
-existing `.part` prefix and continues. The final whole-file hash is still checked
-before the file is renamed.
+On resume the cursor gives the acknowledged offset; it is keyed by the
+whole-file SHA when present and by the FILE message ID otherwise. The receiver
+re-hashes the existing `.part` prefix and continues.
 
 Bounds: frames are capped at 8 MiB, the sender's chunk size at 4 MiB, the sender
 window at 32 chunks, and each frame has a 5-minute read/write deadline. The
@@ -170,12 +172,13 @@ libp2p resource manager and connection manager bound transport resources.
 ### What file transfer guarantees
 
 - The FILE message is authentic and integrity-protected by the message signature.
-- The whole-file SHA-256 in the descriptor commits to every byte.
+- When the descriptor carries a whole-file SHA-256, it commits to every byte.
 - Chunks only come from the peer that sent the FILE message: a different peer
   cannot pass the peer check and cannot inject into the authenticated stream.
 - Chunk SHA-256 catches corruption and resume divergence early.
-- The final file is only renamed after the whole-file SHA-256 matches the signed
-  descriptor.
+- When the descriptor carries a whole-file SHA-256, the final file is only
+  renamed after it matches; otherwise every chunk and the total size are
+  verified before the rename.
 - A failed whole-file check leaves no final file and resets the cursor.
 - A wrong peer cannot create `.part`.
 - The file transfer is validated with `t.validate()` and each chunk is checked
@@ -184,8 +187,11 @@ libp2p resource manager and connection manager bound transport resources.
 ### What file transfer does not guarantee
 
 - Per-chunk signatures or non-repudiation for individual chunks. A malicious
-  sender can sign any chunk; the signed whole-file SHA-256 is the binding
-  commitment.
+  sender can sign any chunk; a signed whole-file SHA-256 is the binding
+  commitment when the descriptor carries one.
+- A single end-to-end content commitment when the descriptor omits the
+  whole-file SHA-256: integrity then rests on the per-chunk SHA-256, the total
+  size and the authenticated stream.
 - Application-level protection of control frames if libp2p is broken.
   ACK/RESUME/ERROR/COMPLETE rely on the authenticated stream. If the transport
   is untrusted, every frame in both directions must be signed and bound to a
@@ -230,7 +236,8 @@ Gaps:
 
 - [x] Chunk SHA-256 is verified before the chunk is written.
 - [x] `file_id` and offset are checked against the file transfer.
-- [x] The whole-file SHA-256 is verified before the file is renamed.
+- [x] The whole-file SHA-256 is verified before the file is renamed when the
+  descriptor carries one; otherwise every chunk and the total size are verified.
 - [x] A whole-file hash mismatch removes `.part` and resets the cursor.
 - [x] The transfer stream must come from `Transfer.Peer`.
 - [x] `FILE` is not allowed from an unknown peer.
@@ -263,7 +270,7 @@ Gaps:
 | Message parsing | length-prefixed protobuf frames | `protocol/io.go`, `protocol/message.proto` |
 | Sender binding | `sender_id` vs authenticated PeerID | `protocol/io.go`, `contacts/contacts.go` |
 | Contact policy | `AllowedFromUnknown`, `roster.Saved` | `protocol/helpers.go`, `node/handler.go`, `messages/router.go` |
-| File hashes | SHA-256 for chunks and the whole file | `transfer/sender.go`, `transfer/receiver.go` |
+| File hashes | SHA-256 for chunks and an optional whole file | `transfer/sender.go`, `transfer/receiver.go` |
 | File peer binding | `Transfer.Peer == stream.Conn().RemotePeer()` | `transfer/service.go` |
 | File frame bounds | 8 MiB max frame, 5-minute deadline | `transfer/frame.go` |
 | File resume | cursor key plus re-hash of `.part` | `transfer/receiver.go`, `transfer/cursor.go` |

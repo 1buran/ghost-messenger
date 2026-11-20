@@ -168,6 +168,20 @@ func TestDeleteIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestDeleteAcceptsFileMessage(t *testing.T) {
+	t.Parallel()
+
+	const id = "123e4567-e89b-12d3-a456-426614174001"
+	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_FILE, "")
+	target.Id = id
+	store := newDeleteStore(t, id, target, Received, false)
+	author := types.GhostID("peer-1")
+
+	if _, err := Delete(store, id, &author); !errors.Is(err, ErrNotSent) {
+		t.Fatalf("❌ Delete FILE error = %v, want ErrNotSent", err)
+	}
+}
+
 func TestDeleteRejectsControlMessages(t *testing.T) {
 	t.Parallel()
 

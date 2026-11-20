@@ -14,12 +14,15 @@
     </div>
   </div>
   <!-- State events carry no visible payload. Delete and Edit carry an OOB row
-       that replaces #msg-<id>; hx-swap="none" suppresses the normal swap into
-       this listener, so it stays in the DOM for the next event. Settling runs
-       immediately: with the default delay htmx restores the attributes of the
-       replaced row, and an Ack arriving in that window would lose the class. -->
+       that replaces #msg-<id>; FileProgress carries an OOB progress bar that
+       replaces #file-progress-<id>; FileReady carries the completed incoming
+       FILE card that replaces #file-body-<id>. hx-swap="none" suppresses the
+       normal swap into this listener, so it stays in the DOM for the next
+       event. Settling runs immediately: with the default delay htmx restores
+       the attributes of the replaced row, and an Ack arriving in that window
+       would lose the class. -->
   <div
-    sse-swap="Ack,Spec,Failed,React,ReactDel,Delete,Edit"
+    sse-swap="Ack,Spec,Failed,React,ReactDel,Delete,Edit,FileProgress,FileReady"
     hx-swap="none settle:0ms"
     class="hidden"
   ></div>

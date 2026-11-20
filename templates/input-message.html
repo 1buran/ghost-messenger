@@ -104,6 +104,8 @@
     </button>
   </div>
 
+  <div x-show="fileError" x-cloak role="alert" class="px-2 py-1 text-[0.6rem] text-ghost-alert" x-text="fileError"></div>
+
   <form id="chat-form" x-ref="chatForm" hx-post="/send" hx-swap="none" @submit.prevent="submitMessage()" hx-trigger="confirmed">
     <input type="hidden" name="targetID" :value="peer.id" />
     <input type="hidden" name="forwardID" :value="forwardPending ? forwardPending.id : ''" />
@@ -118,7 +120,8 @@
           :disabled="!!forwardPending"
           @click="$refs.fileInput.click()"
           class="p-2.5 ml-0.5 text-purple-500/60 hover:text-ghost-neon cursor-pointer rounded-full disabled:cursor-not-allowed disabled:opacity-30"
-          title="Attach an image"
+          aria-label="Attach a file"
+          title="Attach a file"
         >
           <i data-lucide="paperclip" class="w-6 h-6"></i>
         </button>

@@ -7,6 +7,7 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/network"
 
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
@@ -64,6 +65,15 @@ func (c P2PChannel) Send(ctx context.Context, payload []byte, peerID types.PeerI
 	}
 
 	return nil
+}
+
+// Connected reports whether the peer has a live connection.
+func (c P2PChannel) Connected(peerID types.PeerID) bool {
+	peer, err := peerID.Decode()
+	if err != nil || peer == "" {
+		return false
+	}
+	return c.host.Network().Connectedness(peer) == network.Connected
 }
 
 func NewP2PChannel(h host.Host, privKey crypto.PrivKey) P2PChannel {

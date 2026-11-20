@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"encoding/base64"
 	"html/template"
+	"math"
 	"net/http"
 	"net/url"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
@@ -36,10 +38,17 @@ type Aliaser interface {
 	Alias(id types.GhostID) string
 }
 
+// FileState reports the local state of a file transfer: whether an incoming
+// file is stored, and how far an outgoing transfer got.
+type FileState interface {
+	Ready(fileID string) bool
+	Progress(peerKey, fileID string, sha []byte) int64
+}
+
 // History renders the latest stored messages as HTML for the chat feed. The at
 // query parameter centers the page on a message cursor: the click on a search
 // result lands there with both the previous and the following messages around.
-func History(store MessageStorage, roster Aliaser) http.HandlerFunc {
+func History(store MessageStorage, roster Aliaser, files FileState) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var before []byte
 		if value := r.URL.Query().Get("before"); value != "" {
@@ -87,7 +96,7 @@ func History(store MessageStorage, roster Aliaser) http.HandlerFunc {
 			_ = templates.UI.ExecuteTemplate(&buf, "more-button", map[string]string{"URL": moreURL})
 		}
 		for _, item := range items {
-			buf.Write(historyMessage(item, roster.Alias(item.Peer)))
+			buf.Write(historyMessage(item, roster.Alias(item.Peer), files))
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -95,7 +104,7 @@ func History(store MessageStorage, roster Aliaser) http.HandlerFunc {
 	}
 }
 
-func historyMessage(item messages.Message, alias string) []byte {
+func historyMessage(item messages.Message, alias string, files FileState) []byte {
 	msg := new(protocol.GhostMessage)
 	if err := proto.Unmarshal(item.Data, msg); err != nil {
 		return nil
@@ -148,6 +157,8 @@ func historyMessage(item messages.Message, alias string) []byte {
 				return htmlpart.MessageForwardFromEdited(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, reactions, true, false)
 			}
 			return htmlpart.MessageForwardFrom(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, reactions)
+		case protocol.GhostMessage_FILE:
+			return historyFile(msg, item, alias, ts, reactions, files)
 		}
 	case messages.Outgoing:
 		acked := item.Status == messages.Delivered || item.Status == messages.RedactedDelivered
@@ -181,7 +192,83 @@ func historyMessage(item messages.Message, alias string) []byte {
 				return htmlpart.MessageForwardToEdited(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, acked, failed, reactions, true, false)
 			}
 			return htmlpart.MessageForwardTo(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, acked, failed, reactions)
+		case protocol.GhostMessage_FILE:
+			return historyFileTo(msg, item, alias, ts, reactions, files, acked, failed)
 		}
 	}
 	return nil
+}
+
+// historyFile renders an incoming FILE row. The descriptor is signed metadata;
+// files reports whether the final file is already stored locally.
+func historyFile(
+	msg *protocol.GhostMessage,
+	item messages.Message,
+	alias string,
+	ts time.Time,
+	reactions template.HTML,
+	files FileState,
+) []byte {
+	desc := new(protocol.GhostFileTransfer)
+	if err := proto.Unmarshal(msg.GetBlob(), desc); err != nil {
+		return nil
+	}
+	if desc.GetSize() > math.MaxInt64 {
+		return nil
+	}
+
+	ready := files != nil && files.Ready(msg.GetId())
+	percent := htmlpart.PendingPercent
+	if ready {
+		percent = 100
+	}
+	return htmlpart.MessageFileFrom(htmlpart.File{
+		ID:      msg.GetId(),
+		Name:    desc.GetName(),
+		Size:    domain.FileSize(int64(desc.GetSize())), //nolint:gosec // checked against MaxInt64 above
+		Caption: msg.GetText(),
+		Percent: percent,
+		Ready:   ready,
+		Icon:    htmlpart.FileIcon(desc.GetMime(), desc.GetName()),
+	}, item.Peer, alias, ts, reactions)
+}
+
+// historyFileTo renders an outgoing FILE row. The cursor gives the last
+// acknowledged offset; a missing cursor means the transfer has not started.
+func historyFileTo(
+	msg *protocol.GhostMessage,
+	item messages.Message,
+	alias string,
+	ts time.Time,
+	reactions template.HTML,
+	files FileState,
+	acked, failed bool,
+) []byte {
+	desc := new(protocol.GhostFileTransfer)
+	if err := proto.Unmarshal(msg.GetBlob(), desc); err != nil {
+		return nil
+	}
+	if desc.GetSize() > math.MaxInt64 {
+		return nil
+	}
+	size := int64(desc.GetSize()) //nolint:gosec // checked against MaxInt64 above
+
+	percent := 0
+	if size > 0 && files != nil {
+		off := files.Progress(string(item.Peer), msg.GetId(), desc.GetSha256())
+		if off > 0 {
+			percent = int(float64(off) / float64(size) * 100)
+		}
+	}
+	if percent > 100 {
+		percent = 100
+	}
+	return htmlpart.MessageFileTo(htmlpart.File{
+		ID:      msg.GetId(),
+		Name:    desc.GetName(),
+		Size:    domain.FileSize(size),
+		Caption: msg.GetText(),
+		Percent: percent,
+		Icon:    htmlpart.FileIcon(desc.GetMime(), desc.GetName()),
+	}, item.Peer, alias, ts, acked, failed, reactions)
 }

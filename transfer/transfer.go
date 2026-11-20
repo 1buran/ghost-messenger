@@ -56,11 +56,13 @@ type Transfer struct {
 	Peer peer.ID
 	// PeerKey is the cursor key peer part; it defaults to Peer.String().
 	PeerKey string
-	// Path is the final file path. The receiver uses Path+".part".
+	// Path is the final file path. The receiver uses Path+".part"; the sender
+	// reads from a Source instead.
 	Path string
 	// Size is the file size in bytes.
 	Size int64
-	// SHA is the SHA-256 of the whole file.
+	// SHA is the SHA-256 of the whole file. It is optional: a streaming source
+	// may not know it before the transfer starts.
 	SHA []byte
 	// ChunkSize is the sender's chunk size; it defaults to 1 MiB and is
 	// capped at 4 MiB.
@@ -85,11 +87,9 @@ func (t Transfer) validate() (Transfer, error) {
 		return t, errors.New("file id is empty")
 	case t.Peer == "":
 		return t, errors.New("peer is empty")
-	case t.Path == "":
-		return t, errors.New("file path is empty")
 	case t.Size < 0:
 		return t, errors.New("file size is negative")
-	case len(t.SHA) != sha256.Size:
+	case len(t.SHA) != 0 && len(t.SHA) != sha256.Size:
 		return t, fmt.Errorf("file sha256 must be %d bytes", sha256.Size)
 	}
 	if t.ChunkSize < 0 || t.ChunkSize > maxChunkSize {

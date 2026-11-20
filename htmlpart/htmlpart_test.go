@@ -48,6 +48,7 @@ func TestLoadParts(t *testing.T) {
 		"meet-request.html",
 		"msg-to.html", "msg-from.html",
 		"msg-sys.html", "msg-chat.html", "img-from.html", "img-to.html", "img-body.html",
+		"file-from.html", "file-body.html", "file-to.html", "file-body-to.html", "file-progress.html",
 		"msg-forward-from.html", "msg-forward-to.html", "msg-deleted.html",
 		"msg-log.html", "msg-meta.html", "reactions.html",
 	} {
@@ -252,6 +253,154 @@ func TestMessageImageTemplates(t *testing.T) {
 	to := MessageImageTo("id-1", "AQID", "pic", "ghost-1", "Alice", testTime, false, false, "")
 	if !bytes.Contains(to, []byte("id-1")) || !bytes.Contains(to, []byte("pic")) {
 		t.Fatalf("❌ MessageImageTo = %s, want it to contain the id and caption", to)
+	}
+}
+
+func TestMessageFileFrom(t *testing.T) {
+	t.Parallel()
+
+	receiving := MessageFileFrom(File{
+		ID: "id-1", Name: "film.mkv", Size: "18.00 GB",
+		Caption: "the film", Percent: 50, Icon: "file-video",
+	}, "ghost-1", "Alice", testTime, "")
+	for _, want := range []string{
+		`class="msg-chat is-in flex-wrap"`,
+		`data-msg-id="id-1"`,
+		`data-peer="ghost-1"`,
+		`id="file-body-id-1"`,
+		`id="file-progress-id-1"`,
+		`data-lucide="file-video"`,
+		`max="100" value="50"`,
+		"film.mkv",
+		"18.00 GB",
+		"the film",
+		"receiving…",
+	} {
+		if !bytes.Contains(receiving, []byte(want)) {
+			t.Errorf("❌ receiving file row = %s, want %q", receiving, want)
+		}
+	}
+	if bytes.Contains(receiving, []byte(`href="/file/id-1"`)) {
+		t.Fatalf("❌ receiving file row = %s, want no download link", receiving)
+	}
+
+	ready := MessageFileFrom(File{
+		ID: "id-1", Name: "film.mkv", Size: "18.00 GB", Percent: 100, Ready: true,
+		Icon: "file-video",
+	}, "ghost-1", "Alice", testTime, "")
+	for _, want := range []string{
+		`id="file-body-id-1"`,
+		`data-lucide="file-video"`,
+		`href="/file/id-1"`,
+		`download`,
+		`max="100" value="100"`,
+	} {
+		if !bytes.Contains(ready, []byte(want)) {
+			t.Errorf("❌ ready file row = %s, want %q", ready, want)
+		}
+	}
+	if bytes.Contains(ready, []byte("receiving…")) {
+		t.Fatalf("❌ ready file row = %s, want no receiving label", ready)
+	}
+}
+
+func TestMessageFileTo(t *testing.T) {
+	t.Parallel()
+
+	sending := MessageFileTo(File{
+		ID: "id-1", Name: "film.mkv", Size: "18.00 GB",
+		Caption: "the film", Percent: 42, Icon: "file-video",
+	}, "ghost-1", "Alice", testTime, false, false, "")
+	for _, want := range []string{
+		`class="msg-chat is-out flex-wrap"`,
+		`data-msg-id="id-1"`,
+		`id="file-progress-id-1"`,
+		`data-lucide="file-video"`,
+		`max="100" value="42"`,
+		"film.mkv",
+		"the film",
+		"sending…",
+	} {
+		if !bytes.Contains(sending, []byte(want)) {
+			t.Errorf("❌ outgoing file row = %s, want %q", sending, want)
+		}
+	}
+	if bytes.Contains(sending, []byte(`href="/file/id-1"`)) {
+		t.Fatalf("❌ outgoing file row = %s, want no download link", sending)
+	}
+
+	sent := MessageFileTo(File{
+		ID: "id-1", Name: "film.mkv", Size: "18.00 GB", Percent: 100,
+	}, "ghost-1", "Alice", testTime, false, false, "")
+	for _, want := range []string{
+		`max="100" value="100"`,
+		"sent",
+	} {
+		if !bytes.Contains(sent, []byte(want)) {
+			t.Errorf("❌ sent file row = %s, want %q", sent, want)
+		}
+	}
+}
+
+func TestMessageFileProgress(t *testing.T) {
+	t.Parallel()
+
+	got := MessageFileProgress("id-1", 42)
+	for _, want := range []string{
+		`id="file-progress-id-1"`,
+		`max="100" value="42"`,
+		`hx-swap-oob="outerHTML:#file-progress-id-1"`,
+	} {
+		if !bytes.Contains(got, []byte(want)) {
+			t.Fatalf("❌ progress = %s, want %q", got, want)
+		}
+	}
+}
+
+func TestFileIcon(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ mime, name, want string }{
+		{"image/png", "x.png", "file-image"},
+		{"audio/mpeg", "x.mp3", "file-audio"},
+		{"video/x-matroska", "film.mkv", "file-video"},
+		{"application/pdf", "doc.pdf", "file-text"},
+		{"text/plain", "notes.txt", "file-text"},
+		{"text/csv", "table.csv", "file-spreadsheet"},
+		{"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "table.xlsx", "file-spreadsheet"},
+		{"application/zip", "archive.zip", "file-archive"},
+		{"application/json", "data.json", "file-code"},
+		{"application/octet-stream", "film.mkv", "file-video"},
+		{"", "unknown.bin", "file"},
+	}
+	for _, tt := range tests {
+		if got := FileIcon(tt.mime, tt.name); got != tt.want {
+			t.Errorf("❌ FileIcon(%q, %q) = %q, want %q", tt.mime, tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestMessageFileReady(t *testing.T) {
+	t.Parallel()
+
+	got := MessageFileReady(File{
+		ID: "id-1", Name: "film.mkv", Size: "18.00 GB", Caption: "the film",
+		Percent: 100, Ready: true, Icon: "file-video",
+	})
+	for _, want := range []string{
+		`id="file-body-id-1"`,
+		`hx-swap-oob="outerHTML:#file-body-id-1"`,
+		`data-lucide="file-video"`,
+		`href="/file/id-1"`,
+		`max="100" value="100"`,
+		"the film",
+	} {
+		if !bytes.Contains(got, []byte(want)) {
+			t.Fatalf("❌ ready card = %s, want %q", got, want)
+		}
+	}
+	if bytes.Contains(got, []byte("receiving…")) {
+		t.Fatalf("❌ ready card = %s, want no receiving label", got)
 	}
 }
 

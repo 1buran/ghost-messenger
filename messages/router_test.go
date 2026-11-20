@@ -387,7 +387,7 @@ func TestRouterDispatchesTextToTextHandler(t *testing.T) {
 	}
 	notifier := &fakeNotifier{}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, &fakeStore{})
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, &fakeStore{}, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -481,7 +481,7 @@ func TestRouterDeletesMessageFromItsAuthor(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store)
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -508,6 +508,46 @@ func TestRouterDeletesMessageFromItsAuthor(t *testing.T) {
 	}
 }
 
+func TestRouterDeletesLocalFileBeforeMessage(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "Alice"},
+		saved:   map[types.GhostID]bool{"peer-1": true},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	store := &fakeStore{}
+	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_FILE, "")
+	data, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := store.SaveMessage("peer-1", []byte(target.GetId()), data, Received, Incoming); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	files := &fakeFileRepo{}
+	router, err := NewRouter(roster, &fakeNotifier{}, &fakeRmbot{}, &fakeMeeter{}, store, files)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_DELETE,
+		Id:       testUUID,
+		Text:     target.GetId(),
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if len(files.deleted) != 1 || files.deleted[0] != target.GetId() {
+		t.Fatalf("❌ deleted files = %v, want [%s]", files.deleted, target.GetId())
+	}
+}
+
 func TestRouterRejectsDeleteFromAnotherAuthor(t *testing.T) {
 	t.Parallel()
 
@@ -527,7 +567,8 @@ func TestRouterRejectsDeleteFromAnotherAuthor(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store)
+	files := &fakeFileRepo{}
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store, files)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -544,6 +585,9 @@ func TestRouterRejectsDeleteFromAnotherAuthor(t *testing.T) {
 
 	if got := store.statuses[target.GetId()]; got != Received {
 		t.Fatalf("❌ stored status = %v, want Received", got)
+	}
+	if len(files.deleted) != 0 {
+		t.Fatalf("❌ deleted files = %v, want none", files.deleted)
 	}
 	if notifier.deletedID != "" {
 		t.Fatalf("❌ NotifyDeleted(%q), want no notification", notifier.deletedID)
@@ -613,7 +657,7 @@ func TestRouterEditsMessageFromItsAuthor(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store)
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -673,7 +717,7 @@ func TestRouterRejectsEditFromAnotherAuthor(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store)
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -810,7 +854,7 @@ func TestRouterUpdatesANameFromAContact(t *testing.T) {
 	notifier := &fakeNotifier{}
 	meet := &fakeMeeter{updated: true}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{})
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{}, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -846,7 +890,7 @@ func TestRouterLegacyMeetFromAContactIsAnUpdate(t *testing.T) {
 		specs:   make(map[types.GhostID][]byte),
 	}
 	meet := &fakeMeeter{updated: true}
-	router, err := NewRouter(roster, &fakeNotifier{}, &fakeRmbot{}, meet, &fakeStore{})
+	router, err := NewRouter(roster, &fakeNotifier{}, &fakeRmbot{}, meet, &fakeStore{}, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -878,7 +922,7 @@ func TestRouterLegacyMeetFromAnUnknownPeerIsARequest(t *testing.T) {
 	}
 	notifier := &fakeNotifier{}
 	meet := &fakeMeeter{requestResult: handshake.RequestStored}
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{})
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{}, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -912,7 +956,7 @@ func TestRouterAsksAboutAMeetRequestFromAnUnknownPeer(t *testing.T) {
 	notifier := &fakeNotifier{}
 	meet := &fakeMeeter{requestResult: handshake.RequestStored}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{})
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{}, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -953,7 +997,7 @@ func TestRouterHandlesMeetAccept(t *testing.T) {
 	}
 	notifier := &fakeNotifier{}
 	meet := &fakeMeeter{accepted: true}
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{})
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{}, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -986,7 +1030,7 @@ func TestRouterHandlesMeetDecline(t *testing.T) {
 	}
 	notifier := &fakeNotifier{}
 	meet := &fakeMeeter{declined: true}
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{})
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{}, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -1041,7 +1085,7 @@ func newTestRouter(t *testing.T) (*Router, *fakeRoster, *fakeNotifier) {
 	}
 	notifier := &fakeNotifier{}
 
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, &fakeStore{})
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, &fakeStore{}, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -1062,19 +1106,19 @@ func drain(t *testing.T, model core.Model, eff core.Effect) {
 func TestNewRouterRejectsNilDependencies(t *testing.T) {
 	t.Parallel()
 
-	if _, err := NewRouter(nil, &fakeNotifier{}, &fakeRmbot{}, &fakeMeeter{}, &fakeStore{}); err == nil {
+	if _, err := NewRouter(nil, &fakeNotifier{}, &fakeRmbot{}, &fakeMeeter{}, &fakeStore{}, nil); err == nil {
 		t.Fatal("❌ NewRouter(nil roster) succeeded, want error")
 	}
-	if _, err := NewRouter(&fakeRoster{}, nil, &fakeRmbot{}, &fakeMeeter{}, &fakeStore{}); err == nil {
+	if _, err := NewRouter(&fakeRoster{}, nil, &fakeRmbot{}, &fakeMeeter{}, &fakeStore{}, nil); err == nil {
 		t.Fatal("❌ NewRouter(nil notify) succeeded, want error")
 	}
-	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, nil, &fakeMeeter{}, &fakeStore{}); err == nil {
+	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, nil, &fakeMeeter{}, &fakeStore{}, nil); err == nil {
 		t.Fatal("❌ NewRouter(nil rmbot) succeeded, want error")
 	}
-	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, &fakeRmbot{}, nil, &fakeStore{}); err == nil {
+	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, &fakeRmbot{}, nil, &fakeStore{}, nil); err == nil {
 		t.Fatal("❌ NewRouter(nil meet) succeeded, want error")
 	}
-	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, &fakeRmbot{}, &fakeMeeter{}, nil); err == nil {
+	if _, err := NewRouter(&fakeRoster{}, &fakeNotifier{}, &fakeRmbot{}, &fakeMeeter{}, nil, nil); err == nil {
 		t.Fatal("❌ NewRouter(nil message state) succeeded, want error")
 	}
 }
@@ -1232,7 +1276,7 @@ func TestRouterDispatchesUnsubscribe(t *testing.T) {
 	notifier := &fakeNotifier{}
 	rmbot := &fakeRmbot{}
 
-	router, err := NewRouter(roster, notifier, rmbot, &fakeMeeter{}, &fakeStore{})
+	router, err := NewRouter(roster, notifier, rmbot, &fakeMeeter{}, &fakeStore{}, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -1323,7 +1367,7 @@ func TestRouterDispatchesAck(t *testing.T) {
 	roster := &fakeRoster{saved: map[types.GhostID]bool{"peer-1": true}}
 	store := &fakeStore{peers: map[string]types.GhostID{testUUID: "peer-1"}}
 	notifier := &fakeNotifier{}
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store)
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -1371,7 +1415,7 @@ func TestRouterEditAckReleasesTarget(t *testing.T) {
 	}
 	notifier := &fakeNotifier{}
 	router, err := NewRouter(&fakeRoster{saved: map[types.GhostID]bool{"peer-1": true}},
-		notifier, &fakeRmbot{}, &fakeMeeter{}, store)
+		notifier, &fakeRmbot{}, &fakeMeeter{}, store, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -1419,7 +1463,7 @@ func TestRouterIgnoresAckFromWrongPeer(t *testing.T) {
 	roster := &fakeRoster{saved: map[types.GhostID]bool{"peer-1": true}}
 	store := &fakeStore{peers: map[string]types.GhostID{testUUID: "peer-2"}}
 	notifier := &fakeNotifier{}
-	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store)
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -1451,7 +1495,7 @@ func TestRouterMeetAckMarksDelivered(t *testing.T) {
 		specs:   make(map[types.GhostID][]byte),
 	}
 	meet := &fakeMeeter{}
-	router, err := NewRouter(roster, &fakeNotifier{}, &fakeRmbot{}, meet, &fakeStore{})
+	router, err := NewRouter(roster, &fakeNotifier{}, &fakeRmbot{}, meet, &fakeStore{}, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -1631,4 +1675,13 @@ func TestRouterRejectsNestedForward(t *testing.T) {
 	if notifier.forwardID != "" {
 		t.Fatalf("❌ NotifyForwardFrom was called with %q", notifier.forwardID)
 	}
+}
+
+type fakeFileRepo struct {
+	deleted []string
+}
+
+func (f *fakeFileRepo) Delete(id string) error {
+	f.deleted = append(f.deleted, id)
+	return nil
 }

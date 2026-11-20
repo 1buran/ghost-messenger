@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -10,6 +11,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/1buran/ghost-messenger/domain"
+	"github.com/1buran/ghost-messenger/files"
 	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/messages"
@@ -35,6 +38,12 @@ type Channel interface {
 	Send(ctx context.Context, payload []byte, to types.PeerID) error
 }
 
+// connectionState reports whether the transport has a live connection to the
+// peer. Test channels may omit it, in which case delivery is attempted.
+type connectionState interface {
+	Connected(id types.PeerID) bool
+}
+
 type Repository interface {
 	PeerID(id types.GhostID) types.PeerID
 	Alias(id types.GhostID) string
@@ -45,6 +54,7 @@ type Repository interface {
 type Notifier interface {
 	NotifySend(msgID string, text any, to types.GhostID, alias string)
 	NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string)
+	NotifySendFile(file htmlpart.File, to types.GhostID, alias string)
 	NotifySendForward(msgID, note string, inner *protocol.GhostMessage, to types.GhostID, alias string)
 	NotifyReaction(messageID, from, code string)
 	NotifyReactionDelete(messageID, from string)
@@ -72,6 +82,11 @@ type messageStore interface {
 	DeleteReaction(msgID string, from types.GhostID) error
 }
 
+// fileStore removes local file transfer data when a message is deleted.
+type fileStore interface {
+	Delete(fileID string) error
+}
+
 // permanentError marks a transport error that cannot be fixed by retrying.
 type permanentError interface {
 	Permanent() bool
@@ -88,6 +103,7 @@ type Service struct {
 	repo    Repository
 	notify  Notifier
 	store   messageStore
+	files   fileStore
 
 	from   string
 	fromID types.GhostID
@@ -171,6 +187,11 @@ func (s Service) Deliver(id []byte) error {
 		return nil
 	}
 
+	to := s.repo.PeerID(item.Peer)
+	if state, ok := s.channel.(connectionState); ok && !state.Connected(to) {
+		return s.handleSendError(item, errors.New("peer is not connected"))
+	}
+
 	data, err := s.store.RawMessage(id)
 	if errors.Is(err, messages.ErrDeleted) {
 		// The message was deleted after the worker claimed it; its payload is
@@ -186,7 +207,7 @@ func (s Service) Deliver(id []byte) error {
 		return nil
 	}
 
-	if err := s.deliver(data, s.repo.PeerID(item.Peer)); err != nil {
+	if err := s.deliver(data, to); err != nil {
 		return s.handleSendError(item, err)
 	}
 
@@ -360,6 +381,13 @@ func (s Service) DeleteMessage(msgID string, to types.GhostID) (string, error) {
 	}
 	if err := s.checkContact(to); err != nil {
 		return "", err
+	}
+
+	if s.files != nil {
+		if err := s.files.Delete(msgID); err != nil {
+			logger.Warn("failed to delete local file", "msgID", msgID, "error", err)
+			return "", fmt.Errorf("failed to delete local file: %w", err)
+		}
 	}
 
 	deletion, err := messages.Delete(s.store, msgID, nil)
@@ -552,6 +580,96 @@ func (s Service) SaveImage(data []byte, title string, to types.GhostID) (string,
 	return msg.GetId(), nil
 }
 
+// SaveFile stores an outgoing FILE message. The ID is chosen by the producer so
+// a retry after a lost ACK can reuse the same transfer.
+func (s Service) SaveFile(
+	id string,
+	desc *protocol.GhostFileTransfer,
+	caption string,
+	to types.GhostID,
+) (string, error) {
+	if desc == nil {
+		return "", errors.New("file descriptor is nil")
+	}
+	if !domain.IsUUID(id) {
+		return "", errors.New("file id is not a UUID")
+	}
+	if err := files.ValidateDescriptor(desc); err != nil {
+		return "", err
+	}
+
+	blob, err := proto.Marshal(desc)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal file descriptor: %w", err)
+	}
+	msg := &protocol.GhostMessage{
+		Type:      protocol.GhostMessage_FILE,
+		Id:        id,
+		SenderId:  string(s.fromID),
+		Timestamp: time.Now().Unix(),
+		Text:      caption,
+		Blob:      blob,
+	}
+	payload, err := s.marshal(msg, to)
+	if err != nil {
+		return id, err
+	}
+	if err := s.save(msg, payload, to); err != nil {
+		if !errors.Is(err, messages.ErrDuplicate) {
+			return id, err
+		}
+		if err := s.checkStoredFile(msg, to); err != nil {
+			return id, err
+		}
+	}
+
+	s.notify.NotifySendFile(htmlpart.File{
+		ID:      id,
+		Name:    desc.GetName(),
+		Size:    domain.FileSize(int64(desc.GetSize())), //nolint:gosec // validated against MaxInt64
+		Caption: caption,
+		Icon:    htmlpart.FileIcon(desc.GetMime(), desc.GetName()),
+	}, to, s.repo.Alias(to))
+	return id, nil
+}
+
+// checkStoredFile verifies that a duplicate FILE ID carries the same payload.
+func (s Service) checkStoredFile(msg *protocol.GhostMessage, to types.GhostID) error {
+	stored, err := s.store.Message([]byte(msg.GetId()))
+	if err != nil {
+		return fmt.Errorf("failed to load stored file message: %w", err)
+	}
+	if stored.Peer != to || stored.Direction != messages.Outgoing {
+		return errors.New("file id is already used")
+	}
+
+	old := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(stored.Data, old); err != nil {
+		return fmt.Errorf("failed to decode stored file message: %w", err)
+	}
+	if old.GetType() != protocol.GhostMessage_FILE ||
+		old.SenderID() != msg.SenderID() ||
+		old.GetText() != msg.GetText() ||
+		!bytes.Equal(old.GetBlob(), msg.GetBlob()) {
+		return errors.New("file id is already used")
+	}
+	return nil
+}
+
+// File returns a stored message by ID. The HTTP layer uses it to build the
+// transfer when the client streams the file body.
+func (s Service) File(id string) (messages.Message, error) {
+	if s.store == nil {
+		return messages.Message{}, errors.New("message store is nil")
+	}
+	return s.store.Message([]byte(id))
+}
+
+// PeerID resolves the network peer ID of a saved contact.
+func (s Service) PeerID(id types.GhostID) types.PeerID {
+	return s.repo.PeerID(id)
+}
+
 // SendImage stores an image message and attempts delivery immediately.
 func (s Service) SendImage(data []byte, title string, to types.GhostID) {
 	if s.store == nil {
@@ -631,6 +749,24 @@ func (s Service) Send(msg *protocol.GhostMessage, to types.GhostID) error {
 	return s.sendData(data, to)
 }
 
-func NewService(id types.GhostID, alias string, channel Channel, repo Repository, timeout time.Duration, notifier Notifier, store messageStore) Service {
-	return Service{from: alias, fromID: id, channel: channel, repo: repo, timeout: timeout, notify: notifier, store: store}
+func NewService(
+	id types.GhostID,
+	alias string,
+	channel Channel,
+	repo Repository,
+	timeout time.Duration,
+	notifier Notifier,
+	store messageStore,
+	files fileStore,
+) Service {
+	return Service{
+		from:    alias,
+		fromID:  id,
+		channel: channel,
+		repo:    repo,
+		timeout: timeout,
+		notify:  notifier,
+		store:   store,
+		files:   files,
+	}
 }

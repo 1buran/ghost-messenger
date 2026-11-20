@@ -40,6 +40,15 @@ import {
   PencilLine,
   Trash,
   MessageSquareQuote,
+  File as FileIcon,
+  FileArchive,
+  FileAudio,
+  FileCode,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileVideo,
+  Download,
 } from "lucide";
 
 const icons = {
@@ -78,6 +87,15 @@ const icons = {
   PencilLine,
   Trash,
   MessageSquareQuote,
+  File: FileIcon,
+  FileArchive,
+  FileAudio,
+  FileCode,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileVideo,
+  Download,
 };
 
 window.htmx = htmx;
@@ -86,6 +104,52 @@ window.Alpine = Alpine;
 window.refreshIcons = () => {
   createIcons({ icons });
 };
+
+// refreshIconsIn rescans only the swapped subtree that actually contains an
+// icon. OOB progress frames swap a bare <progress> and must not trigger a scan.
+function refreshIconsIn(target) {
+  if (!target) return;
+  if (target.matches?.("[data-lucide]")) {
+    window.refreshIcons();
+    return;
+  }
+  if (!target.querySelector?.("[data-lucide]")) return;
+  createIcons({ icons, root: target });
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// newUUID returns a canonical v4 UUID. crypto.randomUUID needs a secure
+// context; the getRandomValues fallback keeps the upload working in an older
+// WebView.
+function newUUID() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+const fileAckWaiters = new Map();
+
+// waitFileAck returns a promise resolved by resolveFileAck: true on the next
+// Ack frame for id, false on a Failed frame. Register it before starting the
+// transfer, so no frame can arrive before the waiter exists.
+function waitFileAck(id) {
+  return new Promise((resolve) => {
+    fileAckWaiters.set(id, resolve);
+  });
+}
+
+function resolveFileAck(id, ok) {
+  const resolve = fileAckWaiters.get(id);
+  if (!resolve) return;
+  fileAckWaiters.delete(id);
+  resolve(ok);
+}
 
 import { isAtBottom, isVisible, scrollToBottom, shouldFollow } from "./modules/scroll.js";
 import * as route from "./modules/route.js";
@@ -151,12 +215,19 @@ let messageMenuShow = 0;
 // tap on the same row closes it instead of reopening it.
 let messageMenuPressedRow = null;
 
+/** Paints an outgoing row as failed; FILE rows also update their state label. */
+function markFailedRow(el) {
+  el.classList.add("failed");
+  const state = el.querySelector(".msg-file-state");
+  if (state) state.textContent = "failed";
+}
+
 /** Marks an outgoing message as failed, or remembers it until it is rendered. */
 function markMessageFailed(id) {
   if (!id) return;
 
   const el = document.getElementById("msg-" + id);
-  if (el) el.classList.add("failed");
+  if (el) markFailedRow(el);
   else failedMessages.add(id);
 }
 
@@ -167,7 +238,7 @@ function applyPendingFailures() {
   for (const id of failedMessages) {
     const el = document.getElementById("msg-" + id);
     if (!el) continue;
-    el.classList.add("failed");
+    markFailedRow(el);
     failedMessages.delete(id);
   }
 }
@@ -363,6 +434,8 @@ document.addEventListener("alpine:init", () => {
 
     msgText: "",
     showCommands: false,
+    // The last file selection/upload error shown above the composer.
+    fileError: "",
 
     // IRC Mode quick reply: the next message is aimed at this peer without
     // leaving the global feed.
@@ -1495,29 +1568,130 @@ document.addEventListener("alpine:init", () => {
 
     async handleFileSelect(e) {
       // The quick forward owns the composer; the user must cancel it before
-      // attaching an image, otherwise the image would silently lose the forward.
+      // attaching a file, otherwise the file would silently lose the forward.
       if (this.forwardPending) {
         e.target.value = "";
         return "";
       }
       const file = e.target.files[0];
       if (!file) return "";
-      if (file.size > 5 * 1024 * 1024) return "File too large (max 5MB)";
+      e.target.value = "";
+      if (!this.peer.id) return "";
+      this.fileError = "";
 
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("targetID", this.peer.id);
-      formData.append("caption", "");
+      // Small images keep the existing inline IMAGE path. Everything else,
+      // including large images, goes through the resumable FILE transfer.
+      if (file.type.startsWith("image/") && file.size <= 5 * 1024 * 1024) {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("targetID", this.peer.id);
+        formData.append("caption", "");
+
+        try {
+          // TODO: check whether a real form with hx-encoding="multipart/form-data"
+          // is cleaner than this FormData request.
+          const response = await fetch("/send-image", { method: "POST", body: formData });
+          if (!response.ok) throw new Error(await response.text());
+        } catch (err) {
+          console.error("Upload failed", err);
+          const message = err instanceof Error ? err.message.trim() : "";
+          this.fileError = message ? `Failed to send the image: ${message}` : "Failed to send the image";
+        }
+        return "";
+      }
+
+      await this.sendFile(file);
+      return "";
+    },
+
+    /**
+     * sendFile starts a FILE transfer. The original File is read slice by
+     * slice; the Go node forwards each slice to the peer, so no full copy is
+     * written locally.
+     */
+    async sendFile(file) {
+      const id = newUUID();
+      const caption = this.msgText.trim();
+      // Register the waiter before the start request: the Ack frame can arrive
+      // before the start response has been read.
+      const ready = waitFileAck(id);
 
       try {
-        // TODO: check whether a real form with hx-encoding="multipart/form-data"
-        // is cleaner than this FormData request.
-        const response = await fetch("/send-image", { method: "POST", body: formData });
-        if (response.ok) e.target.value = "";
+        const response = await fetch("/send-file/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id,
+            targetID: this.peer.id,
+            name: file.name,
+            size: file.size,
+            mime: file.type || "application/octet-stream",
+            caption,
+          }),
+        });
+        if (!response.ok) throw new Error(await response.text());
+        this.msgText = "";
+        if (!(await ready)) return;
+        await this.uploadFile(id, file);
       } catch (err) {
-        console.error("Upload failed", err);
+        fileAckWaiters.delete(id);
+        console.error("File upload failed", err);
+        const message = err instanceof Error ? err.message.trim() : "";
+        this.fileError = message ? `Failed to send the file: ${message}` : "Failed to send the file";
       }
-      return "";
+    },
+
+    /**
+     * uploadFile streams file slices from the last acknowledged offset until
+     * the receiver confirms the whole file. The id is fresh, so the transfer
+     * has no cursor yet and starts at zero.
+     */
+    async uploadFile(id, file) {
+      let offset = 0;
+
+      for (;;) {
+        if (offset >= file.size) {
+          this.setFileProgress(id, file.size, file.size);
+          return;
+        }
+        const result = await this.uploadSlice(id, offset, file);
+        if (result.offset >= file.size) {
+          this.setFileProgress(id, file.size, file.size);
+          return;
+        }
+        if (result.status && result.status !== "delivered") return;
+        offset = result.offset;
+        await sleep(1000);
+      }
+    },
+
+    /** uploadSlice sends the file from offset as the body of one request. */
+    async uploadSlice(id, offset, file) {
+      try {
+        const response = await fetch(`/send-file/body?id=${encodeURIComponent(id)}&offset=${offset}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: file.slice(offset),
+        });
+        const payload = await response.json().catch(() => null);
+        return {
+          offset: payload?.offset ?? offset,
+          status: payload?.status ?? "",
+        };
+      } catch {
+        return { offset, status: "" };
+      }
+    },
+
+    /** setFileProgress fills the outgoing FILE row progress bar. */
+    setFileProgress(id, done, total) {
+      const bar = document.getElementById(`file-progress-${id}`);
+      if (bar) bar.value = total > 0 ? Math.min(100, Math.floor((done * 100) / total)) : 100;
+      if (done < total) return;
+
+      const row = document.getElementById(`msg-${id}`);
+      const state = row?.querySelector(".msg-file-state");
+      if (state) state.textContent = "sent";
     },
 
     /** Loads the invite of this node (empty id) or of a saved contact. */
@@ -1902,7 +2076,9 @@ document.addEventListener(
 document.addEventListener("DOMContentLoaded", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterSwap", (e) => {
-  window.refreshIcons();
+  // afterSwap is triggered on each settled element: for an outerHTML swap it
+  // is the new element, while detail.target can still point at the old one.
+  refreshIconsIn(e.target);
 
   if (e.detail?.target?.classList?.contains("history-more")) {
     // Older messages are inserted at the top; stay at the top so the newly
@@ -1924,6 +2100,12 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
 
   // A route may have been waiting for this roster to bring its peer in.
   ghost?.reconcileRoute?.();
+});
+
+document.body.addEventListener("htmx:oobAfterSwap", (e) => {
+  // htmx triggers this on the freshly swapped elements; detail.target still
+  // points at the old, detached target, so use the event target.
+  refreshIconsIn(e.target);
 });
 
 // Native popovers light-dismiss on pointerdown, so the click handler sees an
@@ -1960,12 +2142,14 @@ document.body.addEventListener("htmx:sseBeforeMessage", (e) => {
 document.body.addEventListener("htmx:sseMessage", (e) => {
   if (e.detail.type === "Failed") {
     markMessageFailed(e.detail.data);
+    resolveFileAck(e.detail.data, false);
     return;
   }
 
   if (e.detail.type === "Ack") {
     const msgEl = document.getElementById("msg-" + e.detail.data);
     if (msgEl) msgEl.classList.add("ack");
+    resolveFileAck(e.detail.data, true);
     return;
   }
 

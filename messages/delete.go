@@ -31,26 +31,8 @@ type Deletion struct {
 // can delete only its own messages. ErrNotSent reports a successful deletion
 // that needs no remote DELETE; ErrDeleted reports an already deleted message.
 func Delete(store deletionStore, msgID string, author *types.GhostID) (Deletion, error) {
-	if store == nil {
-		return Deletion{}, errors.New("message store is nil")
-	}
-	if !domain.IsUUID(msgID) {
-		return Deletion{}, errors.New("message id is invalid")
-	}
-
-	body, err := store.RawMessage([]byte(msgID))
-	switch {
-	case errors.Is(err, ErrDeleted):
-		return Deletion{}, ErrDeleted
-	case err != nil:
-		return Deletion{}, fmt.Errorf("failed to load deleted message: %w", err)
-	}
-
-	target := new(protocol.GhostMessage)
-	if err := proto.Unmarshal(body, target); err != nil {
-		return Deletion{}, fmt.Errorf("failed to decode deleted message: %w", err)
-	}
-	if err := allowDelete(target, author); err != nil {
+	target, err := loadDeleteTarget(store, msgID, author)
+	if err != nil {
 		return Deletion{}, err
 	}
 
@@ -74,6 +56,40 @@ func Delete(store deletionStore, msgID string, author *types.GhostID) (Deletion,
 	return deletion, nil
 }
 
+// checkDelete reports whether author may wipe the stored message without
+// touching its body. The router uses it before deleting local file data, so a
+// foreign DELETE cannot remove files of another peer's message.
+func checkDelete(store deletionStore, msgID string, author *types.GhostID) error {
+	_, err := loadDeleteTarget(store, msgID, author)
+	return err
+}
+
+func loadDeleteTarget(store deletionStore, msgID string, author *types.GhostID) (*protocol.GhostMessage, error) {
+	if store == nil {
+		return nil, errors.New("message store is nil")
+	}
+	if !domain.IsUUID(msgID) {
+		return nil, errors.New("message id is invalid")
+	}
+
+	body, err := store.RawMessage([]byte(msgID))
+	switch {
+	case errors.Is(err, ErrDeleted):
+		return nil, ErrDeleted
+	case err != nil:
+		return nil, fmt.Errorf("failed to load deleted message: %w", err)
+	}
+
+	target := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(body, target); err != nil {
+		return nil, fmt.Errorf("failed to decode deleted message: %w", err)
+	}
+	if err := allowDelete(target, author); err != nil {
+		return nil, err
+	}
+	return target, nil
+}
+
 // allowDelete applies the deletion authority and the content policy. The quick
 // author check runs first: a nil author is a local-only removal, otherwise the
 // requested author must be the message sender.
@@ -86,7 +102,8 @@ func allowDelete(msg *protocol.GhostMessage, author *types.GhostID) error {
 	case protocol.GhostMessage_TEXT,
 		protocol.GhostMessage_HTML,
 		protocol.GhostMessage_IMAGE,
-		protocol.GhostMessage_FORWARD:
+		protocol.GhostMessage_FORWARD,
+		protocol.GhostMessage_FILE:
 		return nil
 	default:
 		return fmt.Errorf("message type %s cannot be deleted", msg.GetType())

@@ -78,6 +78,10 @@ const (
 	DeleteMsg SSEMessageType = "Delete"
 	// EditMsg asks the client to replace the rendered payload of a message.
 	EditMsg SSEMessageType = "Edit"
+	// FileProgressMsg replaces one FILE progress bar out of band.
+	FileProgressMsg SSEMessageType = "FileProgress"
+	// FileReadyMsg replaces an incoming FILE card after its file is stored.
+	FileReadyMsg SSEMessageType = "FileReady"
 
 	// PresenceMsg carries one rendered contact row; the row uses an htmx
 	// out-of-band swap to replace its existing #peer-<id> element.
@@ -143,6 +147,31 @@ func (b *Bus) NotifyRecvHTML(msgID, from, text string, peer types.GhostID) {
 func (b *Bus) NotifyImage(msgID, from, bs64, title string, peer types.GhostID) {
 	b.dispatcher.Dispatch(SSEMessage{
 		Type: RecvMsg, Text: htmlpart.MessageImageFrom(msgID, bs64, title, peer, from, time.Now(), "")})
+}
+
+// NotifyFile renders an incoming FILE row; the row carries the transfer
+// progress as it is known at the moment of the frame.
+func (b *Bus) NotifyFile(file htmlpart.File, from string, peer types.GhostID) {
+	b.dispatcher.Dispatch(SSEMessage{
+		Type: RecvMsg, Text: htmlpart.MessageFileFrom(file, peer, from, time.Now(), "")})
+}
+
+// NotifySendFile renders an outgoing FILE row in the open chat.
+func (b *Bus) NotifySendFile(file htmlpart.File, to types.GhostID, alias string) {
+	b.dispatcher.Dispatch(SSEMessage{
+		Type: SendMsg, Text: htmlpart.MessageFileTo(file, to, alias, time.Now(), false, false, "")})
+}
+
+// NotifyFileProgress replaces the progress bar of a FILE row.
+func (b *Bus) NotifyFileProgress(id string, percent int) {
+	b.dispatcher.Dispatch(SSEMessage{
+		Type: FileProgressMsg, Text: htmlpart.MessageFileProgress(id, percent)})
+}
+
+// NotifyFileReady replaces an incoming FILE card after its file is stored.
+func (b *Bus) NotifyFileReady(file htmlpart.File) {
+	b.dispatcher.Dispatch(SSEMessage{
+		Type: FileReadyMsg, Text: htmlpart.MessageFileReady(file)})
 }
 
 // NotifyIncomingMessage announces an incoming message to the Android listener
