@@ -68,12 +68,13 @@ func (m *Model) Update(msg core.Msg) core.Effect {
 	switch msg := msg.(type) {
 	case TransmitComplete:
 		return func() core.Msg {
-			m.notify.NotifyFileProgress(msg.ID, msg.Percent)
 			if msg.Percent < 100 || !m.repo.Ready(msg.ID) {
+				m.notify.NotifyFileProgress(msg.ID, msg.Percent)
 				return nil
 			}
 			ft, err := m.repo.File(msg.ID)
 			if err != nil {
+				m.notify.NotifyFileProgress(msg.ID, msg.Percent)
 				return nil
 			}
 			m.notify.NotifyFileReady(htmlpart.File{
@@ -84,6 +85,7 @@ func (m *Model) Update(msg core.Msg) core.Effect {
 				Percent: 100,
 				Ready:   true,
 				Icon:    htmlpart.FileIcon(ft.MIME, ft.Name),
+				Media:   htmlpart.FileMedia(ft.MIME),
 			})
 			return nil
 		}
@@ -133,6 +135,7 @@ func (m *Model) notifyFile(ft FileTransfer) {
 		Percent: percent,
 		Ready:   ready,
 		Icon:    htmlpart.FileIcon(ft.MIME, ft.Name),
+		Media:   htmlpart.FileMedia(ft.MIME),
 	}, alias, ft.Peer)
 	m.notify.NotifyIncomingMessage(alias, "File: "+ft.Name, ft.Peer)
 }

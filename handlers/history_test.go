@@ -536,7 +536,9 @@ func TestHistoryRendersFileTransfer(t *testing.T) {
 		body := rr.Body.String()
 		for _, want := range []string{
 			`href="/file/` + fileID + `"`,
-			`max="100" value="100"`,
+			`<video controls`,
+			`src="/file/` + fileID + `"`,
+			`playsinline`,
 			"film.mkv",
 		} {
 			if !strings.Contains(body, want) {
@@ -545,6 +547,9 @@ func TestHistoryRendersFileTransfer(t *testing.T) {
 		}
 		if strings.Contains(body, "receiving…") {
 			t.Fatalf("❌ ready file row still shows the receiving label:\n%s", body)
+		}
+		if strings.Contains(body, "file-progress-"+fileID) {
+			t.Fatalf("❌ ready file row still shows the progress bar:\n%s", body)
 		}
 	})
 }

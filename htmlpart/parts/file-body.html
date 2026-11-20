@@ -13,6 +13,11 @@
     <span class="flex-none text-[0.55rem] uppercase tracking-[0.15em] opacity-50">receiving…</span>
     {{end}}
   </div>
-  {{template "file-progress.html" .}}
+  {{if .ShowProgress}}{{template "file-progress.html" .}}{{end}}
+  {{if and .Ready (eq .Media "audio")}}
+  <audio controls preload="metadata" src="/file/{{.ID}}" class="mt-1 w-full"></audio>
+  {{else if and .Ready (eq .Media "video")}}
+  <video controls preload="metadata" playsinline src="/file/{{.ID}}" class="mt-1 max-h-72 w-full rounded bg-black"></video>
+  {{end}}
   {{if .Caption}}<div class="mt-1 break-words opacity-80">{{.Caption}}</div>{{end}}
 </div>

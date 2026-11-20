@@ -234,6 +234,21 @@ type File struct {
 	Percent int
 	Ready   bool
 	Icon    string
+	Media   string
+}
+
+// FileMedia returns "audio" or "video" when the browser can use a native media
+// element, and an empty string otherwise.
+func FileMedia(mimeType string) string {
+	mediaType, _, _ := mime.ParseMediaType(mimeType)
+	switch {
+	case strings.HasPrefix(mediaType, "audio/"):
+		return "audio"
+	case strings.HasPrefix(mediaType, "video/"):
+		return "video"
+	default:
+		return ""
+	}
 }
 
 // FileIcon returns the Lucide icon name for a FILE row. It prefers the MIME
@@ -309,42 +324,48 @@ func iconName(icon string) string {
 }
 
 // MessageFileFrom renders an incoming FILE message row. Percent fills the
-// progress bar until the final file is stored; Ready adds the download link.
+// progress bar until the final file is stored; Ready adds the download link and
+// the native player for audio and video.
 func MessageFileFrom(f File, peer types.GhostID, alias string, ts time.Time, reactions template.HTML) []byte {
 	return renderTemplate("file-from.html", rowData(map[string]any{
 		"ID": f.ID, "Name": f.Name, "Size": f.Size, "Caption": f.Caption,
-		"Percent": f.Percent, "Ready": f.Ready, "Icon": iconName(f.Icon),
-		"Peer": peer, "Alias": alias, "Time": ts.Format(time.TimeOnly), "Reactions": reactions,
+		"Percent": f.Percent, "Ready": f.Ready, "Icon": iconName(f.Icon), "Media": f.Media,
+		"ShowProgress": !f.Ready,
+		"Peer":         peer, "Alias": alias, "Time": ts.Format(time.TimeOnly), "Reactions": reactions,
 	}, rowFlags{wide: true}))
 }
 
 // MessageFileTo renders an outgoing FILE message row. Percent drives the
-// progress bar; at 100 the row says the file was sent.
+// progress bar; at 100 the row says the file was sent and the bar is omitted.
 func MessageFileTo(f File, peer types.GhostID, alias string, ts time.Time, acked, failed bool, reactions template.HTML) []byte {
 	return renderTemplate("file-to.html", rowData(map[string]any{
 		"ID": f.ID, "Name": f.Name, "Size": f.Size, "Caption": f.Caption,
-		"Percent": f.Percent, "Icon": iconName(f.Icon), "Peer": peer, "Alias": alias,
+		"Percent": f.Percent, "Icon": iconName(f.Icon), "Media": f.Media,
+		"ShowProgress": f.Percent < 100, "Peer": peer, "Alias": alias,
 		"Time": ts.Format(time.TimeOnly), "Acked": acked, "Failed": failed, "Reactions": reactions,
 	}, rowFlags{wide: true}))
 }
 
 // MessageFileReady renders the completed incoming FILE card for an
-// out-of-band swap. The card carries the download link and the final progress
-// bar, while the surrounding row and its menu stay in place.
+// out-of-band swap. The card carries the download link, the native media player
+// and the final progress bar that fades out and collapses.
 func MessageFileReady(f File) []byte {
 	return renderTemplate("file-body.html", map[string]any{
 		"ID": f.ID, "Name": f.Name, "Size": f.Size, "Caption": f.Caption,
-		"Percent": f.Percent, "Ready": f.Ready, "Icon": iconName(f.Icon), "OOB": true,
+		"Percent": f.Percent, "Ready": f.Ready, "Icon": iconName(f.Icon), "Media": f.Media,
+		"ShowProgress": true, "ProgressDone": true, "OOB": true,
 	})
 }
 
 // MessageFileProgress renders the out-of-band progress bar of a FILE row. Only
-// the bar is swapped, so an open message menu is untouched.
+// the bar is swapped, so an open message menu is untouched. At 100 the bar
+// fades out and collapses instead of staying as a seek-like control.
 func MessageFileProgress(id string, percent int) []byte {
 	return renderTemplate("file-progress.html", map[string]any{
-		"ID":          id,
-		"Percent":     percent,
-		"ProgressOOB": true,
+		"ID":           id,
+		"Percent":      percent,
+		"ProgressOOB":  true,
+		"ProgressDone": percent >= 100,
 	})
 }
 

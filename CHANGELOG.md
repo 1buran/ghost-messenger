@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files are stored under `<storage>/files/<id>` and resume from a Badger cursor.
 - FILE rows show MIME or extension icons, size, upload progress and a ready
   download link.
+- Completed incoming audio and video files play in the browser's native player;
+  only `audio/*` and `video/*` are served inline, while other files stay
+  downloads.
 - `SECURITY.md` documents the message and file transfer threat model.
 
 ### Changed
@@ -27,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before writing; an offline message stays `queued` and is drained when the
   peer appears.
 - Removing a contact deletes the files it transferred.
+- The FILE progress bar fades out and collapses after completion on both sides;
+  native media controls own seeking, and ready files no longer keep a transfer
+  bar. Native audio controls follow the dark scheme and the app accent.
 
 ### Fixed
 

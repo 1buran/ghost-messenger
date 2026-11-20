@@ -16,16 +16,16 @@ func (r *Repo) Ready(fileID string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// Open returns the original name and the completed local file of an incoming
+// Open returns the descriptor and the completed local file of an incoming
 // transfer. The caller must close the file.
-func (r *Repo) Open(fileID string) (string, *os.File, error) {
+func (r *Repo) Open(fileID string) (FileTransfer, *os.File, error) {
 	ft, err := r.stored(fileID)
 	if err != nil {
-		return "", nil, err
+		return FileTransfer{}, nil, err
 	}
 	f, err := os.Open(r.path(ft.ID))
 	if err != nil {
-		return "", nil, fmt.Errorf("failed to open local file: %w", err)
+		return FileTransfer{}, nil, fmt.Errorf("failed to open local file: %w", err)
 	}
-	return ft.Name, f, nil
+	return ft, f, nil
 }

@@ -191,7 +191,8 @@ func TestModelPublishesReadyFileOnCompletion(t *testing.T) {
 	select {
 	case file := <-notify.ready:
 		if file.ID != ft.ID || file.Name != ft.Name || file.Size != "10 B" ||
-			file.Percent != 100 || !file.Ready || file.Icon != "file-video" {
+			file.Percent != 100 || !file.Ready || file.Icon != "file-video" ||
+			file.Media != "video" {
 			t.Fatalf("❌ ready file = %+v", file)
 		}
 	default:

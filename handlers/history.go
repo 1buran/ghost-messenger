@@ -230,6 +230,7 @@ func historyFile(
 		Percent: percent,
 		Ready:   ready,
 		Icon:    htmlpart.FileIcon(desc.GetMime(), desc.GetName()),
+		Media:   htmlpart.FileMedia(desc.GetMime()),
 	}, item.Peer, alias, ts, reactions)
 }
 

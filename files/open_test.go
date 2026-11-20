@@ -38,14 +38,17 @@ func TestReadyAndOpen(t *testing.T) {
 		t.Fatal("❌ stored final file is not ready")
 	}
 
-	name, f, err := repo.Open(ft.ID)
+	opened, f, err := repo.Open(ft.ID)
 	if err != nil {
 		t.Fatalf("❌ failed to open final file: %v", err)
 	}
 	defer func() { _ = f.Close() }()
 
-	if name != "film.mkv" {
-		t.Fatalf("❌ name = %q, want film.mkv", name)
+	if opened.Name != "film.mkv" {
+		t.Fatalf("❌ name = %q, want film.mkv", opened.Name)
+	}
+	if opened.MIME != "application/octet-stream" {
+		t.Fatalf("❌ mime = %q, want application/octet-stream", opened.MIME)
 	}
 	data, err := io.ReadAll(f)
 	if err != nil {

@@ -286,14 +286,16 @@ func TestMessageFileFrom(t *testing.T) {
 
 	ready := MessageFileFrom(File{
 		ID: "id-1", Name: "film.mkv", Size: "18.00 GB", Percent: 100, Ready: true,
-		Icon: "file-video",
+		Icon: "file-video", Media: "video",
 	}, "ghost-1", "Alice", testTime, "")
 	for _, want := range []string{
 		`id="file-body-id-1"`,
 		`data-lucide="file-video"`,
 		`href="/file/id-1"`,
 		`download`,
-		`max="100" value="100"`,
+		`<video controls`,
+		`src="/file/id-1"`,
+		`playsinline`,
 	} {
 		if !bytes.Contains(ready, []byte(want)) {
 			t.Errorf("❌ ready file row = %s, want %q", ready, want)
@@ -301,6 +303,22 @@ func TestMessageFileFrom(t *testing.T) {
 	}
 	if bytes.Contains(ready, []byte("receiving…")) {
 		t.Fatalf("❌ ready file row = %s, want no receiving label", ready)
+	}
+	if bytes.Contains(ready, []byte("file-progress-id-1")) {
+		t.Fatalf("❌ ready file row = %s, want no progress bar", ready)
+	}
+
+	plain := MessageFileFrom(File{
+		ID: "id-2", Name: "doc.pdf", Size: "1.00 KB", Percent: 100, Ready: true,
+		Icon: "file-text",
+	}, "ghost-1", "Alice", testTime, "")
+	for _, unwanted := range []string{"file-progress-id-2", "<audio", "<video"} {
+		if bytes.Contains(plain, []byte(unwanted)) {
+			t.Fatalf("❌ ready non-media row = %s, want no %q", plain, unwanted)
+		}
+	}
+	if !bytes.Contains(plain, []byte(`href="/file/id-2"`)) {
+		t.Fatalf("❌ ready non-media row = %s, want a download link", plain)
 	}
 }
 
@@ -332,13 +350,11 @@ func TestMessageFileTo(t *testing.T) {
 	sent := MessageFileTo(File{
 		ID: "id-1", Name: "film.mkv", Size: "18.00 GB", Percent: 100,
 	}, "ghost-1", "Alice", testTime, false, false, "")
-	for _, want := range []string{
-		`max="100" value="100"`,
-		"sent",
-	} {
-		if !bytes.Contains(sent, []byte(want)) {
-			t.Errorf("❌ sent file row = %s, want %q", sent, want)
-		}
+	if !bytes.Contains(sent, []byte("sent")) {
+		t.Errorf("❌ sent file row = %s, want sent", sent)
+	}
+	if bytes.Contains(sent, []byte("file-progress-id-1")) {
+		t.Fatalf("❌ sent file row = %s, want no progress bar", sent)
 	}
 }
 
@@ -353,6 +369,37 @@ func TestMessageFileProgress(t *testing.T) {
 	} {
 		if !bytes.Contains(got, []byte(want)) {
 			t.Fatalf("❌ progress = %s, want %q", got, want)
+		}
+	}
+	if bytes.Contains(got, []byte("is-done")) {
+		t.Fatalf("❌ progress = %s, want no done class before completion", got)
+	}
+
+	done := MessageFileProgress("id-1", 100)
+	for _, want := range []string{
+		`max="100" value="100"`,
+		`is-done`,
+		`hx-swap-oob="outerHTML:#file-progress-id-1"`,
+	} {
+		if !bytes.Contains(done, []byte(want)) {
+			t.Fatalf("❌ done progress = %s, want %q", done, want)
+		}
+	}
+}
+
+func TestFileMedia(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ mime, want string }{
+		{"audio/mpeg", "audio"},
+		{"video/mp4", "video"},
+		{"application/octet-stream", ""},
+		{"image/png", ""},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		if got := FileMedia(tt.mime); got != tt.want {
+			t.Errorf("❌ FileMedia(%q) = %q, want %q", tt.mime, got, tt.want)
 		}
 	}
 }
@@ -384,16 +431,19 @@ func TestMessageFileReady(t *testing.T) {
 	t.Parallel()
 
 	got := MessageFileReady(File{
-		ID: "id-1", Name: "film.mkv", Size: "18.00 GB", Caption: "the film",
-		Percent: 100, Ready: true, Icon: "file-video",
+		ID: "id-1", Name: "song.mp3", Size: "9.00 MB", Caption: "the song",
+		Percent: 100, Ready: true, Icon: "file-audio", Media: "audio",
 	})
 	for _, want := range []string{
 		`id="file-body-id-1"`,
 		`hx-swap-oob="outerHTML:#file-body-id-1"`,
-		`data-lucide="file-video"`,
+		`data-lucide="file-audio"`,
 		`href="/file/id-1"`,
 		`max="100" value="100"`,
-		"the film",
+		`is-done`,
+		`<audio controls`,
+		`src="/file/id-1"`,
+		"the song",
 	} {
 		if !bytes.Contains(got, []byte(want)) {
 			t.Fatalf("❌ ready card = %s, want %q", got, want)

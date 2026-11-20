@@ -7,6 +7,6 @@
     </div>
     <span class="msg-file-state flex-none text-[0.55rem] uppercase tracking-[0.15em] opacity-50">{{if .Failed}}failed{{else if eq .Percent 100}}sent{{else}}sending…{{end}}</span>
   </div>
-  {{template "file-progress.html" .}}
+  {{if .ShowProgress}}{{template "file-progress.html" .}}{{end}}
   {{if .Caption}}<div class="mt-1 break-words opacity-80">{{.Caption}}</div>{{end}}
 </div>

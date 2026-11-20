@@ -1,1 +1,1 @@
-<progress id="file-progress-{{.ID}}" class="msg-file-progress mt-1.5 w-full" max="100" value="{{.Percent}}" aria-label="File transfer progress"{{if .ProgressOOB}} hx-swap-oob="outerHTML:#file-progress-{{.ID}}"{{end}}>{{.Percent}}%</progress>
+<progress id="file-progress-{{.ID}}" class="msg-file-progress mt-1.5 w-full{{if .ProgressDone}} is-done{{end}}" max="100" value="{{.Percent}}" aria-label="File transfer progress"{{if .ProgressOOB}} hx-swap-oob="outerHTML:#file-progress-{{.ID}}"{{end}}>{{.Percent}}%</progress>
