@@ -3,7 +3,7 @@
   data-msg-id="{{.ID}}"
   data-peer="{{.Peer}}"
   class="msg-chat {{if .Out}}is-out{{else}}is-in{{end}} deleted"
-  {{if .OOB}}hx-swap-oob="outerHTML" x-init="if (messageMenu.id === '{{.ID}}') { closeMessageMenu(); closeDeleteDialog(); }"{{end}}
+  {{if .OOB}}hx-swap-oob="outerHTML" x-init="if (messageMenu.id === '{{.ID}}') { closeMessageMenu(); closeDeleteDialog(); closeEdit(); }"{{end}}
 >
   <div>
     <span class="ts">{{.Time}}</span>

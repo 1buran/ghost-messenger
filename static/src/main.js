@@ -515,9 +515,9 @@ document.addEventListener("alpine:init", () => {
 
     // The action menu of one message. `id` is the message, `peer` is the
     // recipient of a reaction, `own` hides reactions on our own messages,
-    // `editable`/`text` feed the edit dialog, and `quoteText`/`forward` feed the
-    // quote and quick-forward actions. The popover is anchored to the clicked
-    // row in CSS, so there are no coordinates to track here.
+    // `editable`/`text` feed the inline editor, and `quoteText`/`forward` feed
+    // the quote and quick-forward actions. The popover is anchored to the
+    // clicked row in CSS, so there are no coordinates to track here.
     messageMenu: {
       id: "",
       peer: "",
@@ -527,6 +527,10 @@ document.addEventListener("alpine:init", () => {
       quoteText: "",
       forward: null,
     },
+
+    // The message edited in place. The row shows its textarea while `id` is
+    // set; there is one editor at a time and closing it drops the draft.
+    edit: { id: "", peer: "", text: "" },
 
     // The quick reaction slot the settings palette is replacing.
     quickSlot: 0,
@@ -763,7 +767,9 @@ document.addEventListener("alpine:init", () => {
       if (!el) return;
 
       // The old page and the old live frames are about to disappear, so a
-      // selection or an action menu that pointed at them cannot be used.
+      // selection, an action menu or the inline editor that pointed at them
+      // cannot be used.
+      this.closeEdit(false);
       this.closeMessageMenu();
       this.clearForward();
       this.selecting = false;
@@ -819,6 +825,7 @@ document.addEventListener("alpine:init", () => {
     /** Replaces the section header with the inline search form. */
     openSearch() {
       this.navMenu = false;
+      this.closeEdit();
       this.closeMessageMenu();
       this.selecting = false;
       this.clearSelected();
@@ -1146,6 +1153,10 @@ document.addEventListener("alpine:init", () => {
 
     /** Routes a chat click either to search, forwarding selection or the usual actions. */
     handleChatClick(event) {
+      // The editor owns clicks inside it: they must not open the row menu or
+      // toggle a forwarding selection.
+      if (event.target.closest(".msg-edit")) return;
+
       if (this.searchActive) {
         // The list belongs to the search form: keep the click from closing the
         // header. A message row opens the history around it instead of the menu.
@@ -1207,8 +1218,8 @@ document.addEventListener("alpine:init", () => {
       row.classList.add("msg-anchor");
 
       // TODO: edit images, forwards and formatted HTML. The domain already
-      // accepts IMAGE, FORWARD and HTML replacements, but this dialog is a
-      // textarea and POST /edit always submits TEXT. An image needs either
+      // accepts IMAGE, FORWARD and HTML replacements, but the inline editor is
+      // a textarea and POST /edit always submits TEXT. An image needs either
       // caption-only editing (keep Blob and type) or a file-picker flow; a
       // forward needs a composite editor, and an HTML row would lose its markup.
       // Until then only a plain text row of our own is editable; a deleted row
@@ -1349,31 +1360,66 @@ document.addEventListener("alpine:init", () => {
     },
 
     /**
-     * Opens the editor for the message selected in the menu. Only our own text
-     * rows reach this point; the dialog keeps its own history entry so Back
-     * closes the editor instead of leaving the chat.
+     * Opens the shared inline editor below the message selected in the menu.
+     * Only our own text rows reach this point. The extra history entry makes
+     * Back close the editor instead of leaving the chat.
      */
-    openEditDialog() {
-      if (
-        !this.messageMenu.own ||
-        !this.messageMenu.editable ||
-        !this.messageMenu.id ||
-        !this.messageMenu.peer
-      ) {
-        return;
-      }
-      this.closeMessageMenu();
+    openEdit() {
+      const { id, peer, text, editable, own } = this.messageMenu;
+      if (!own || !editable || !id || !peer) return;
 
-      const dialog = this.$refs.editDialog;
-      if (!dialog || dialog.open) return;
-      dialog.showModal();
-      this.$refs.editText?.focus();
+      const row = document.getElementById("msg-" + id);
+      const form = this.$refs.editForm;
+      if (!row || !form) return;
+
+      this.closeMessageMenu();
+      this.edit = { id, peer, text };
       history.pushState({ ghostEdit: true }, "");
+
+      form.querySelector(".msg-edit-status")?.replaceChildren();
+      row.classList.add("is-editing");
+      row.after(form);
+
+      this.$nextTick(() => {
+        const input = form.querySelector("textarea");
+        if (!input) return;
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+        this.keepEditorVisible(input);
+      });
     },
 
-    /** Closes the edit dialog. */
-    closeEditDialog() {
-      this.$refs.editDialog?.close();
+    /** Returns the shared editor to its hidden parking slot. */
+    parkEdit() {
+      const park = document.getElementById("msg-edit-park");
+      const form = this.$refs.editForm;
+      if (park && form && form.parentElement !== park) park.append(form);
+    },
+
+    /**
+     * Closes the inline editor and drops the draft. `back` is false when the
+     * caller owns the history transition, so the close must not pop it again.
+     */
+    closeEdit(back = true) {
+      if (!this.edit.id) return;
+
+      document.getElementById("msg-" + this.edit.id)?.classList.remove("is-editing");
+      this.parkEdit();
+      this.edit = { id: "", peer: "", text: "" };
+      if (back && history.state?.ghostEdit) history.back();
+    },
+
+    /**
+     * Scrolls the chat just enough to keep the growing editor above the
+     * composer; an editor that already fits does not move the view.
+     */
+    keepEditorVisible(textarea) {
+      const chat = textarea.closest("#chat-messages");
+      const form = textarea.closest(".msg-edit");
+      if (!chat || !form) return;
+
+      const overflow = form.getBoundingClientRect().bottom - chat.getBoundingClientRect().bottom;
+      if (overflow > 0) chat.scrollTop += overflow;
     },
 
     /**
@@ -1540,6 +1586,7 @@ document.addEventListener("alpine:init", () => {
      */
     applyRoute({ section, peer }) {
       this.navMenu = false;
+      this.closeEdit(false);
       this.closeSearch(false);
       const invite = route.invite();
       if (invite) {
@@ -1981,14 +2028,8 @@ document.addEventListener("alpine:init", () => {
         if (history.state?.ghostDelete) history.back();
       });
 
-      // The edit dialog follows the same contract: Back closes the editor, and
-      // the extra history entry is popped only when the close did not come from
-      // Back.
-      const editDialog = this.$refs.editDialog;
-      editDialog.addEventListener("close", () => {
-        if (history.state?.ghostEdit) history.back();
-      });
-
+      // The in-place editor keeps the same contract: Back closes it, and the
+      // popstate handler drops the draft without popping the entry again.
       window.addEventListener("popstate", () => {
         if (viewer.open) viewer.close();
         if (shareDialog.open) shareDialog.close();
@@ -1996,7 +2037,7 @@ document.addEventListener("alpine:init", () => {
         if (emojiPicker.open) emojiPicker.close();
         if (quickPicker.open) quickPicker.close();
         if (deleteDialog.open) deleteDialog.close();
-        if (editDialog.open) editDialog.close();
+        if (this.edit.id) this.closeEdit(false);
       });
 
       // The action menu is a native popover: the browser closes it on a click

@@ -13,6 +13,10 @@
       <div class="text-[0.5rem] opacity-20 italic tracking-[0.4em] mb-6 border-b border-purple-900/20 pb-2">--- SECURE_SESSION_ESTABLISHED ---</div>
     </div>
   </div>
+  <!-- The one inline editor is moved next to the edited row and parked here
+       while it is closed. It lives outside #chat-history to survive history
+       swaps. -->
+  <div id="msg-edit-park" hidden>{{template "msg-edit" .}}</div>
   <!-- State events carry no visible payload. Delete and Edit carry an OOB row
        that replaces #msg-<id>; FileProgress carries an OOB progress bar that
        replaces #file-progress-<id>; FileReady carries the completed incoming

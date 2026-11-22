@@ -536,7 +536,7 @@ func TestEditedMessageTemplates(t *testing.T) {
 	for _, want := range []string{
 		`hx-swap-oob="outerHTML"`,
 		`x-init="if (messageMenu.id === 'id-3')`,
-		"closeEditDialog",
+		"closeEdit",
 		editedMarker,
 	} {
 		if !bytes.Contains(oob, []byte(want)) {

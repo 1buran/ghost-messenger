@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   global feed and direct chats. More pagination keeps the separator at the
   page boundary.
 
+### Changed
+
+- Message editing opens one shared inline editor below the edited row instead
+  of a dialog. The row keeps its timestamp, name and delivery state; the editor
+  grows with the draft and follows the chat scroll.
+
 ## [v0.27.1] - 2026-11-20
 
 ### Changed

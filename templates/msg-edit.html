@@ -1,0 +1,53 @@
+{{define "msg-edit"}}
+<!-- One shared editor: openEdit moves it after the edited row, and closeEdit
+     returns it to the hidden park outside #chat-history. -->
+<form
+  id="msg-edit-form"
+  x-ref="editForm"
+  x-show="edit.id !== ''"
+  x-cloak
+  hx-post="/edit"
+  hx-sync="this:replace"
+  hx-target-error="#edit-status"
+  hx-disabled-elt="find button"
+  hx-on::after-request="if (event.detail.xhr?.status >= 200 && event.detail.xhr?.status < 300) window.Alpine?.$data(document.body)?.closeEdit?.()"
+  @click.outside="edit.id !== '' && closeEdit()"
+  @keydown.escape.prevent="closeEdit()"
+  class="msg-edit"
+>
+  <input type="hidden" name="messageID" :value="edit.id" />
+  <input type="hidden" name="targetID" :value="edit.peer" />
+
+  <textarea
+    id="edit-input"
+    name="msgText"
+    x-model="edit.text"
+    rows="1"
+    required
+    autocomplete="off"
+    spellcheck="false"
+    aria-label="Message text"
+    @input="keepEditorVisible($el)"
+    @keydown.enter="
+      if (!event.shiftKey && !/Android|iPhone/i.test(navigator.userAgent)) {
+        event.preventDefault();
+        $el.closest('form').requestSubmit();
+      }"
+  ></textarea>
+
+  <button type="submit" class="flex-none cursor-pointer p-1 text-ghost-neon transition-colors hover:text-cyan-300 disabled:opacity-30" aria-label="Save edit" title="Save edit">
+    <i data-lucide="check" class="h-4 w-4"></i>
+  </button>
+  <button
+    type="button"
+    @click="closeEdit()"
+    class="flex-none cursor-pointer p-1 text-purple-300/70 transition-colors hover:text-rose-400 disabled:opacity-30"
+    aria-label="Cancel edit"
+    title="Cancel edit"
+  >
+    <i data-lucide="x" class="h-4 w-4"></i>
+  </button>
+
+  <div id="edit-status" class="msg-edit-status" aria-live="polite"></div>
+</form>
+{{end}}

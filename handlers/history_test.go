@@ -220,6 +220,7 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 		"edit-control-payload",
 		"reaction-control-payload",
 		"reaction-delete-control-payload",
+		`hx-post="/edit"`,
 	} {
 		if strings.Contains(body, unwanted) {
 			t.Fatalf("❌ history body contains %q:\n%s", unwanted, body)

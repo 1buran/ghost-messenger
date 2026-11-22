@@ -166,6 +166,27 @@
   }
 }
 
+/* The shared editor is inserted right after the edited row. The row keeps its
+   service line and only hides the text being replaced. */
+.msg-chat.is-editing > div > .txt {
+  display: none;
+}
+
+.msg-edit {
+  @apply mx-2.5 mt-1 flex flex-wrap items-center gap-1;
+}
+
+.msg-edit textarea {
+  @apply min-w-0 flex-grow resize-none rounded border border-purple-900/40 bg-black px-2 py-1 font-mono text-[0.7rem] leading-tight text-cyan-300 outline-none focus:border-ghost-neon/60;
+  field-sizing: content;
+  max-height: 6rem;
+  overflow-y: auto;
+}
+
+.msg-edit-status {
+  @apply basis-full text-[0.6rem] text-ghost-alert;
+}
+
 /* A date rule between the days in the chat. */
 .day-sep {
   @apply my-3 flex items-center gap-3 px-2 text-[0.55rem] tracking-[0.3em];

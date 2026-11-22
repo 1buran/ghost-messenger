@@ -591,10 +591,13 @@ func TestRootRendersLayout(t *testing.T) {
 	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("❌ Content-Type = %q, want text/html", ct)
 	}
-	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets", `id="msg-menu"`, `id="emoji-picker"`, `id="quick-picker"`, `id="settings-quick"`, `hx-post="/react"`, `hx-post="/settings/quick"`, `openQuickPicker(0)`, `name="code"`, "👍", "❤️", `hx-get="/search"`, `hx-indicator=".search-spinner, #chat-history"`, "search-spinner", `data-lucide="chevrons-right"`, "main-nav", "search-open"} {
+	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets", `id="msg-menu"`, `id="msg-edit-park"`, `id="msg-edit-form"`, `id="emoji-picker"`, `id="quick-picker"`, `id="settings-quick"`, `hx-post="/react"`, `hx-post="/settings/quick"`, `openQuickPicker(0)`, `name="code"`, "👍", "❤️", `hx-get="/search"`, `hx-indicator=".search-spinner, #chat-history"`, "search-spinner", `data-lucide="chevrons-right"`, "main-nav", "search-open"} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ Root body does not contain %q: %s", want, rr.Body.String())
 		}
+	}
+	if got := strings.Count(rr.Body.String(), `hx-post="/edit"`); got != 1 {
+		t.Fatalf("❌ rendered %d edit forms, want one shared editor", got)
 	}
 	if strings.Contains(rr.Body.String(), `aria-label="Close menu"`) {
 		t.Fatal("❌ the message menu must close by tapping its row again, not by a close button")

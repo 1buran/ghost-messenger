@@ -214,9 +214,12 @@ of the `DELETE`.
 ## Message editing
 
 `POST /edit` takes `messageID`, `targetID` and `msgText` and replaces the stored
-payload of an own message. The edited row keeps the original ID, author and
-timestamp and is rendered with a small pencil marker at the right edge, after
-the reaction chips and next to the delivery flag. Reactions stay attached.
+payload of an own message. The web client edits a plain text message in place:
+one shared editor opens directly below the row, which keeps its service line;
+the editor has save and cancel controls. The edited row keeps the original ID,
+author and timestamp and is rendered with a small pencil marker at the right
+edge, after the reaction chips and next to the delivery flag. Reactions stay
+attached.
 
 Editing an own message that may already be on the peer also queues an `EDIT`
 control message with the target UUID in `text` and the marshaled replacement in

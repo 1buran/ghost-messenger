@@ -6,7 +6,7 @@
   {{if
   .OOB}}
   hx-swap-oob="outerHTML"
-  x-init="if (messageMenu.id === '{{.ID}}') { closeMessageMenu(); closeEditDialog(); }"
+  x-init="if (messageMenu.id === '{{.ID}}') { closeMessageMenu(); closeEdit(); }"
   {{end}}
 >
   {{if .Wide}}
