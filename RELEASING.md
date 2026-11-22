@@ -261,9 +261,73 @@ Then:
 
 The desktop client is a separate repository,
 [ghost-messenger-desktop](https://github.com/1buran/ghost-messenger-desktop).
-It consumes the core as a Go module pinned to a release tag and publishes its
-own OS-specific artifacts; it does not use the Android library.
+It consumes the core as a Go module pinned to a release tag, does not use the
+Android library, and has its own version and its own plain tag. Its release is
+a GitHub release with a Linux tarball, a Windows zip and a checksum file. The
+phone flow above stays independent.
 
-Its packaging and signing flow is not wired yet. When it is, the desktop steps
-will be added here as a separate section. The phone flow above stays
-independent.
+The desktop `core` task builds the core's web assets from the checkout at
+`../ghost-messenger`; the desktop `release` task refuses to run unless that
+checkout is at the tag pinned in `ghost.version`. Check out the core tag
+before building the desktop release, not the branch that happens to be checked
+out.
+
+### 1. Pin the core and bump the desktop version
+
+Do this when the core changed. The desktop `ghost.version` is the core tag from
+the phone/core release above.
+
+```sh
+cd ~/projects/ghost-messenger
+git checkout vX.Y.Z        # the core tag published in step 1 above
+
+cd ~/projects/ghost-messenger-desktop
+printf 'vX.Y.Z\n' > ghost.version
+xc "core"                  # sync go.mod and build the core's web assets
+git add ghost.version go.mod go.sum
+git commit -m "chore: bump core to vX.Y.Z"
+```
+
+### 2. Cut the desktop release
+
+The desktop version `vA.B.C` is independent of the core version. Move the
+`[Unreleased]` entries of `CHANGELOG.md` under
+`## [vA.B.C] - YYYY-MM-DD`, leaving `[Unreleased]` in place, then commit, tag
+and publish:
+
+```sh
+cd ~/projects/ghost-messenger-desktop
+$EDITOR CHANGELOG.md
+git add CHANGELOG.md
+git commit -m "docs: release vA.B.C"
+git push origin main
+git tag vA.B.C
+git push origin vA.B.C
+xc "release" A.B.C
+```
+
+The task requires a clean desktop tree, `HEAD` tagged `vA.B.C`, the core
+checkout at `ghost.version`, and an authenticated `gh`. It builds the two
+archives and runs `gh release create --verify-tag`; the release body is the
+`CHANGELOG.md` section of the version plus the compare link.
+
+Linux is built natively with cgo and WebKitGTK. Windows is cross-compiled on
+Linux with cgo disabled because Wails' Windows backend is pure Go; no mingw is
+needed, but the exe has to be smoke-tested on Windows before the release is
+announced. macOS is not built yet.
+
+The finished release carries:
+
+- `ghost-messenger-desktop-vA.B.C-linux-amd64.tar.gz` — binary and `LICENSE`.
+- `ghost-messenger-desktop-vA.B.C-windows-amd64.zip` — exe and `LICENSE`.
+- `ghost-messenger-desktop-vA.B.C-SHA256SUMS` — digests of both archives.
+
+Check it:
+
+```sh
+gh release view vA.B.C --json assets --jq '[.assets[].name]'
+gh release view vA.B.C --json body --jq .body
+```
+
+The core checkout is left on the tag after the build; switch it back to your
+branch when done. Signing and installers are not wired yet.

@@ -182,7 +182,8 @@ The desktop client is a separate repository,
 [ghost-messenger-desktop](https://github.com/1buran/ghost-messenger-desktop): a
 Go + Wails shell that starts the node and loads the web client in a native
 window with the system WebView. It consumes the core as a Go module pinned to a
-release tag, and does not build the core or the web assets itself.
+release tag; its release task builds the core's web assets from a checkout at
+that tag and publishes Linux and Windows archives.
 
 ## Chat modes
 
