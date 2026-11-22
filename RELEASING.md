@@ -1,8 +1,9 @@
 # Releasing
 
 How a new version of the app reaches the phone, step by step, in the three
-repositories involved. The tasks below do all of it; every step also lists the
-commands the task runs, so the same release can be cut by hand.
+repositories involved in the phone release. The tasks below do all of it; every
+step also lists the commands the task runs, so the same release can be cut by
+hand.
 
 ```
 ghost-messenger (core)                         ghost-messenger-android            phone
@@ -255,3 +256,14 @@ Then:
 | `fdroid/repo.json`                                          | The facts the index carries that the APK cannot say: licence, author, links, categories, first-publish date, icons.            |
 | `index-v1.json`, `index-v2.json`, `entry.json`, `entry.jar` | What `fdroidrepo` builds and uploads; `entry.jar` is signed and is the file the client fetches first.                          |
 | `fdroid/worker.js`                                          | The host: Basic auth on reads, admin token on writes, an R2 bucket behind it. Deployed by hand in the Cloudflare dashboard.    |
+
+## Desktop client
+
+The desktop client is a separate repository,
+[ghost-messenger-desktop](https://github.com/1buran/ghost-messenger-desktop).
+It consumes the core as a Go module pinned to a release tag and publishes its
+own OS-specific artifacts; it does not use the Android library.
+
+Its packaging and signing flow is not wired yet. When it is, the desktop steps
+will be added here as a separate section. The phone flow above stays
+independent.

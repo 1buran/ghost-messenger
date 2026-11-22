@@ -35,6 +35,11 @@ Ghost Messenger is a decentralized messenger built on libp2p:
   through are a separate repository,
   [ghost-messenger-android](https://github.com/1buran/ghost-messenger-android);
   this one publishes the core to it as a release asset.
+- the desktop client is a separate repository,
+  [ghost-messenger-desktop](https://github.com/1buran/ghost-messenger-desktop):
+  a Go + Wails shell that starts this core's loopback server and loads the web
+  client in a native window. It consumes the core as a Go module pinned to a
+  release tag; this repository does not build or ship desktop binaries.
 
 ## Security
 

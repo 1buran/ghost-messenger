@@ -35,7 +35,7 @@ digest and creates the GitHub release the Android app takes `ghost-vX.Y.Z.aar`
 from (see below). `-s -w` costs nothing for a release build and keeps the
 published APK inside the upload limit of the app's F-Droid repository.
 
-The whole release — this repository, the Android app and the F-Droid publish —
+The phone release — this repository, the Android app and the F-Droid publish —
 is a step-by-step runbook in [RELEASING.md](RELEASING.md).
 
 ## Tasks
@@ -175,6 +175,14 @@ icon. It pins the core it was built against in `ghost.version` and takes
 `ghost-vX.Y.Z.aar` from the release the `release` task publishes; the publishing
 itself is the standalone command
 [fdroidrepo](https://github.com/1buran/fdroidrepo).
+
+## The desktop app
+
+The desktop client is a separate repository,
+[ghost-messenger-desktop](https://github.com/1buran/ghost-messenger-desktop): a
+Go + Wails shell that starts the node and loads the web client in a native
+window with the system WebView. It consumes the core as a Go module pinned to a
+release tag, and does not build the core or the web assets itself.
 
 ## Chat modes
 
