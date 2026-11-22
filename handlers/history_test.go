@@ -176,6 +176,12 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	}
 
 	body := rr.Body.String()
+	if got := strings.Count(body, `class="msg-chat`); got != 8 {
+		t.Fatalf("❌ rendered %d messages, want 8:\n%s", got, body)
+	}
+	if got := strings.Count(body, `class="day-sep"`); got != 1 {
+		t.Fatalf("❌ rendered %d day rules, want 1:\n%s", got, body)
+	}
 	for _, want := range []string{
 		`class="msg-chat is-in"`,
 		`hello<br>world`,
@@ -300,6 +306,7 @@ func TestHistoryAttachesReactionsToTheirMessage(t *testing.T) {
 func TestHistoryRendersMoreButton(t *testing.T) {
 	t.Parallel()
 
+	at := time.Now()
 	items := make([]messages.Message, 0, historyLimit+1)
 	for i := range historyLimit + 1 {
 		data, err := proto.Marshal(protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello"))
@@ -310,7 +317,7 @@ func TestHistoryRendersMoreButton(t *testing.T) {
 			Cursor:    []byte("cursor-" + string(rune('a'+i))),
 			Peer:      "peer-1",
 			Direction: messages.Incoming,
-			Timestamp: time.Now().UnixNano(),
+			Timestamp: at.UnixNano(),
 			Data:      data,
 		})
 	}
@@ -320,7 +327,8 @@ func TestHistoryRendersMoreButton(t *testing.T) {
 	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	body := rr.Body.String()
-	if !strings.Contains(body, "history-more") || !strings.Contains(body, `hx-get="/history?before=cursor-b"`) {
+	moreURL := `hx-get="/history?before=cursor-b&amp;day=` + at.Format(time.DateOnly) + `"`
+	if !strings.Contains(body, "history-more") || !strings.Contains(body, moreURL) {
 		t.Fatalf("❌ history has no pagination button:\n%s", body)
 	}
 	if got := strings.Count(body, `class="msg-chat`); got != historyLimit {
@@ -340,6 +348,9 @@ func TestHistoryUsesBeforeCursor(t *testing.T) {
 
 	if string(store.before) != "cursor-z" {
 		t.Fatalf("❌ before = %q, want cursor-z", store.before)
+	}
+	if rr.Body.Len() != 0 {
+		t.Fatalf("❌ empty history rendered %q", rr.Body.String())
 	}
 }
 
@@ -371,6 +382,7 @@ func TestHistoryLoadsPeer(t *testing.T) {
 func TestHistoryPeerPaginationKeepsPeer(t *testing.T) {
 	t.Parallel()
 
+	at := time.Now()
 	items := make([]messages.Message, 0, historyLimit+1)
 	for i := range historyLimit + 1 {
 		data, err := proto.Marshal(protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello"))
@@ -381,7 +393,7 @@ func TestHistoryPeerPaginationKeepsPeer(t *testing.T) {
 			Cursor:    []byte("cursor-" + string(rune('a'+i))),
 			Peer:      "peer-1",
 			Direction: messages.Incoming,
-			Timestamp: time.Now().UnixNano(),
+			Timestamp: at.UnixNano(),
 			Data:      data,
 		})
 	}
@@ -390,7 +402,8 @@ func TestHistoryPeerPaginationKeepsPeer(t *testing.T) {
 	rr := httptest.NewRecorder()
 	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
 
-	if !strings.Contains(rr.Body.String(), `hx-get="/history?before=cursor-b&amp;peer=peer-1"`) {
+	moreURL := `hx-get="/history?before=cursor-b&amp;day=` + at.Format(time.DateOnly) + `&amp;peer=peer-1"`
+	if !strings.Contains(rr.Body.String(), moreURL) {
 		t.Fatalf("❌ peer pagination URL is wrong:\n%s", rr.Body.String())
 	}
 }
@@ -612,5 +625,194 @@ func TestHistoryRendersOutgoingFileTransfer(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("❌ outgoing file row does not contain %q:\n%s", want, body)
 		}
+	}
+}
+
+func historyRowAt(t *testing.T, text string, at time.Time) messages.Message {
+	t.Helper()
+
+	body, err := proto.Marshal(protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, text))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	return messages.Message{
+		Cursor:    []byte("cursor-" + text),
+		Peer:      "peer-1",
+		Direction: messages.Incoming,
+		Timestamp: at.UnixNano(),
+		Data:      body,
+	}
+}
+
+func TestHistoryRendersDayRules(t *testing.T) {
+	t.Parallel()
+
+	year := time.Now().Year() - 2
+	first := time.Date(year, time.January, 2, 23, 0, 0, 0, time.Local)
+	second := first.AddDate(0, 0, 1)
+	store := &fakeHistoryStore{items: []messages.Message{
+		historyRowAt(t, "first", first),
+		historyRowAt(t, "second", second),
+	}}
+
+	rr := httptest.NewRecorder()
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
+
+	body := rr.Body.String()
+	if got := strings.Count(body, `class="day-sep"`); got != 2 {
+		t.Fatalf("❌ rendered %d day rules, want 2:\n%s", got, body)
+	}
+	top := strings.Index(body, "<span>"+first.Format("Mon 02 Jan 2006")+"</span>")
+	internal := strings.Index(body, "<span>"+second.Format("Mon 02 Jan 2006")+"</span>")
+	if top < 0 || internal < 0 || top >= internal {
+		t.Fatalf("❌ day rules are out of order (%d/%d):\n%s", top, internal, body)
+	}
+}
+
+func TestHistoryRendersThePageBoundaryDayRule(t *testing.T) {
+	t.Parallel()
+
+	year := time.Now().Year()
+	first := time.Date(year, time.January, 2, 23, 0, 0, 0, time.Local)
+	second := first.AddDate(0, 0, 1)
+	current := second.AddDate(0, 0, 1)
+	store := &fakeHistoryStore{items: []messages.Message{
+		historyRowAt(t, "older", first),
+		historyRowAt(t, "middle", second),
+	}}
+
+	rr := httptest.NewRecorder()
+	url := "/history?before=cursor-current&day=" + current.Format(time.DateOnly)
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, url, nil))
+
+	body := rr.Body.String()
+	if got := strings.Count(body, `class="day-sep"`); got != 3 {
+		t.Fatalf("❌ rendered %d day rules, want 3:\n%s", got, body)
+	}
+	top := strings.Index(body, "<span>"+first.Format("Mon 02 Jan")+"</span>")
+	internal := strings.Index(body, "<span>"+second.Format("Mon 02 Jan")+"</span>")
+	boundary := strings.Index(body, "<span>"+current.Format("Mon 02 Jan")+"</span>")
+	if top < 0 || internal < 0 || boundary < 0 || (top >= internal || internal >= boundary) {
+		t.Fatalf("❌ day rules are out of order (%d/%d/%d):\n%s", top, internal, boundary, body)
+	}
+}
+
+func TestHistoryMoreUsesFirstRenderedRow(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, time.November, 17, 12, 0, 0, 0, time.Local)
+	control, err := proto.Marshal(protocol.NewTextMessage("me", protocol.GhostMessage_DELETE, "control-payload"))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &fakeHistoryStore{items: []messages.Message{
+		{
+			Cursor:    []byte("cursor-control"),
+			Peer:      "peer-1",
+			Direction: messages.Outgoing,
+			Status:    messages.Delivered,
+			Timestamp: at.UnixNano(),
+			Data:      control,
+		},
+		historyRowAt(t, "first", at),
+		historyRowAt(t, "second", at),
+	}}
+
+	rr := httptest.NewRecorder()
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+			"/history?peer=peer-1&at=cursor-control", nil))
+
+	body := rr.Body.String()
+	moreURL := `hx-get="/history?before=cursor-first&amp;day=` + at.Format(time.DateOnly) + `&amp;peer=peer-1"`
+	if !strings.Contains(body, moreURL) {
+		t.Fatalf("❌ More URL does not use the first rendered row:\n%s", body)
+	}
+	if strings.Contains(body, "control-payload") {
+		t.Fatalf("❌ control message was rendered:\n%s", body)
+	}
+	if got := strings.Count(body, `class="msg-chat`); got != 2 {
+		t.Fatalf("❌ rendered %d messages, want 2:\n%s", got, body)
+	}
+	if got := strings.Count(body, `class="day-sep"`); got != 1 {
+		t.Fatalf("❌ rendered %d day rules, want 1:\n%s", got, body)
+	}
+}
+
+func TestHistoryMoreWithoutRenderedRows(t *testing.T) {
+	t.Parallel()
+
+	day := time.Now().Format(time.DateOnly)
+	store := &fakeHistoryStore{}
+	rr := httptest.NewRecorder()
+	History(store, fakeAliaser{}, nil)(
+		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+			"/history?before=cursor-current&day="+day, nil))
+
+	body := rr.Body.String()
+	if got := strings.Count(body, `class="day-sep"`); got != 1 {
+		t.Fatalf("❌ rendered %d day rules, want 1:\n%s", got, body)
+	}
+	if strings.Contains(body, "history-head") {
+		t.Fatalf("❌ an empty older page must not create history-head:\n%s", body)
+	}
+}
+
+func TestHistoryMoreSameDayHasNoBoundaryRule(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, time.November, 17, 12, 0, 0, 0, time.Local)
+	store := &fakeHistoryStore{items: []messages.Message{
+		historyRowAt(t, "older", at),
+		historyRowAt(t, "middle", at),
+	}}
+
+	rr := httptest.NewRecorder()
+	url := "/history?before=cursor-current&day=" + at.Format(time.DateOnly)
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, url, nil))
+
+	body := rr.Body.String()
+	if got := strings.Count(body, `class="day-sep"`); got != 1 {
+		t.Fatalf("❌ rendered %d day rules, want 1:\n%s", got, body)
+	}
+}
+
+func TestHistoryMoreWithoutAnyRenderableRow(t *testing.T) {
+	t.Parallel()
+
+	control, err := proto.Marshal(protocol.NewTextMessage("me", protocol.GhostMessage_DELETE, "control-payload"))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	items := make([]messages.Message, 0, historyLimit+1)
+	for i := range historyLimit + 1 {
+		items = append(items, messages.Message{
+			Cursor:    []byte("cursor-" + string(rune('a'+i))),
+			Peer:      "peer-1",
+			Direction: messages.Outgoing,
+			Status:    messages.Delivered,
+			Timestamp: time.Now().UnixNano(),
+			Data:      control,
+		})
+	}
+	store := &fakeHistoryStore{items: items}
+
+	rr := httptest.NewRecorder()
+	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
+
+	body := rr.Body.String()
+	if !strings.Contains(body, "history-more") {
+		t.Fatalf("❌ an all-control page lost the More button:\n%s", body)
+	}
+	if got := strings.Count(body, `class="day-sep"`); got != 0 {
+		t.Fatalf("❌ rendered %d day rules, want 0:\n%s", got, body)
+	}
+	moreURL := `hx-get="/history?before=cursor-b&amp;peer=peer-1"`
+	if !strings.Contains(body, moreURL) {
+		t.Fatalf("❌ More URL does not use the oldest visible cursor:\n%s", body)
 	}
 }

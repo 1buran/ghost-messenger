@@ -2136,7 +2136,11 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
   // is the new element, while detail.target can still point at the old one.
   refreshIconsIn(e.target);
 
-  if (e.detail?.target?.classList?.contains("history-more")) {
+  if (
+    e.target?.id === "history-head" ||
+    e.detail?.target?.id === "history-head" ||
+    e.detail?.target?.classList?.contains("history-more")
+  ) {
     // Older messages are inserted at the top; stay at the top so the newly
     // loaded page is visible instead of scrolling down to the old anchor.
     const el = chatElement();

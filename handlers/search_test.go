@@ -193,7 +193,8 @@ func TestHistoryAroundCursor(t *testing.T) {
 	}
 
 	body := rr.Body.String()
-	for _, want := range []string{"one", "two", "three", `hx-get="/history?before=cursor-a&amp;peer=peer-1"`} {
+	moreURL := `hx-get="/history?before=cursor-a&amp;day=` + at.Format(time.DateOnly) + `&amp;peer=peer-1"`
+	for _, want := range []string{"one", "two", "three", moreURL} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("❌ around body does not contain %q:\n%s", want, body)
 		}

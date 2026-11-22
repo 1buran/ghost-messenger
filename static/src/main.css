@@ -166,6 +166,19 @@
   }
 }
 
+/* A date rule between the days in the chat. */
+.day-sep {
+  @apply my-3 flex items-center gap-3 px-2 text-[0.55rem] tracking-[0.3em];
+  color: color-mix(in oklab, var(--color-ghost-neon) 45%, transparent);
+
+  &::before,
+  &::after {
+    content: "";
+    @apply h-px flex-grow;
+    background: repeating-linear-gradient(to right, currentColor 0 2px, transparent 2px 6px);
+  }
+}
+
 /* A manual "> " quote: just the left rail, with text a notch smaller and
    dimmer than the reply. The body after it is a sibling block. */
 .msg-chat blockquote.msg-quote {

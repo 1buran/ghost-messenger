@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Chat history renders a day separator between local calendar days, in the
+  global feed and direct chats. More pagination keeps the separator at the
+  page boundary.
+
 ## [v0.27.1] - 2026-11-20
 
 ### Changed

@@ -87,16 +87,61 @@ func History(store MessageStorage, roster Aliaser, files FileState) http.Handler
 		}
 
 		var buf bytes.Buffer
-		if more {
-			params := url.Values{"before": {string(items[0].Cursor)}}
+		writeMore := func(first messages.Message, day string) {
+			params := url.Values{"before": {string(first.Cursor)}}
+			if day != "" {
+				params.Set("day", day)
+			}
 			if peer != "" {
 				params.Set("peer", string(peer))
 			}
-			moreURL := "/history?" + params.Encode()
-			_ = templates.UI.ExecuteTemplate(&buf, "more-button", map[string]string{"URL": moreURL})
+			_ = templates.UI.ExecuteTemplate(&buf, "more-button", map[string]string{
+				"URL":    "/history?" + params.Encode(),
+				"Target": "#history-head",
+			})
 		}
+
+		var (
+			rendered bool
+			lastDay  string
+		)
 		for _, item := range items {
-			buf.Write(historyMessage(item, roster.Alias(item.Peer), files))
+			html := historyMessage(item, roster.Alias(item.Peer), files)
+			if html == nil {
+				continue
+			}
+			day := htmlpart.DayKey(time.Unix(0, item.Timestamp))
+			if !rendered {
+				rendered = true
+				// The More button and the first day rule replace each other as
+				// one target: a prepended older page must not leave the
+				// previous page's top rule in the middle of a day.
+				buf.WriteString(`<div id="history-head">`)
+				if more {
+					writeMore(item, day)
+				}
+				buf.Write(htmlpart.DayRule(day))
+				buf.WriteString(`</div>`)
+			} else if day != lastDay {
+				buf.Write(htmlpart.DayRule(day))
+			}
+			buf.Write(html)
+			lastDay = day
+		}
+
+		if !rendered && more {
+			buf.WriteString(`<div id="history-head">`)
+			writeMore(items[0], "")
+			buf.WriteString(`</div>`)
+		}
+
+		// An older page is prepended above the rows already shown. Its last row
+		// is adjacent to the first row of the current page, whose day came in
+		// the More URL.
+		if len(before) > 0 {
+			if day := r.URL.Query().Get("day"); day != "" && (!rendered || lastDay != day) {
+				buf.Write(htmlpart.DayRule(day))
+			}
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

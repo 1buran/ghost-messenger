@@ -3,7 +3,7 @@
   type="button"
   class="history-more flex w-full items-center justify-center gap-2 py-2 text-[0.55rem] uppercase text-ghost-neon opacity-70 transition-opacity hover:opacity-100 cursor-pointer"
   hx-get="{{.URL}}"
-  hx-target="this"
+  hx-target="{{if .Target}}{{.Target}}{{else}}this{{end}}"
   hx-swap="outerHTML show:none"
   hx-disabled-elt="this"
   hx-indicator="this"
