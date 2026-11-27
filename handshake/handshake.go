@@ -31,7 +31,7 @@ const (
 
 // Roster is the contact state the handshake needs.
 type Roster interface {
-	Add(id types.PeerID, bot bool) error
+	Add(id types.GhostID, node types.PeerID, bot bool) error
 	ID(id types.PeerID) types.GhostID
 	Saved(id types.GhostID) bool
 	SetAlias(id types.GhostID, alias string)
@@ -223,7 +223,7 @@ func (h *handshake) deliver(ctx context.Context, node types.PeerID) error {
 }
 
 func (h *handshake) saveContact(id types.GhostID, node types.PeerID, alias string) error {
-	if err := h.roster.Add(node, false); err != nil {
+	if err := h.roster.Add(id, node, false); err != nil {
 		return fmt.Errorf("failed to save the met contact: %w", err)
 	}
 	h.roster.SetAlias(id, alias)

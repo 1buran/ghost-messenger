@@ -8,7 +8,7 @@ import (
 func TestCacheSetAndGet(t *testing.T) {
 	t.Parallel()
 
-	c := NewCache[string, int]()
+	c := NewCache[string, int](0)
 	c.Set("a", 1)
 	c.Set("b", 2)
 
@@ -26,7 +26,7 @@ func TestCacheSetAndGet(t *testing.T) {
 func TestCacheGetMissingKey(t *testing.T) {
 	t.Parallel()
 
-	c := NewCache[string, int]()
+	c := NewCache[string, int](0)
 	if got, ok := c.Get("missing"); ok || got != 0 {
 		t.Fatalf("❌ Get(missing) = %d, %v, want 0, false", got, ok)
 	}
@@ -35,7 +35,7 @@ func TestCacheGetMissingKey(t *testing.T) {
 func TestCacheSetOverwrites(t *testing.T) {
 	t.Parallel()
 
-	c := NewCache[string, int]()
+	c := NewCache[string, int](0)
 	c.Set("a", 1)
 	c.Set("a", 2)
 
@@ -45,10 +45,47 @@ func TestCacheSetOverwrites(t *testing.T) {
 	}
 }
 
+func TestCacheDelete(t *testing.T) {
+	t.Parallel()
+
+	c := NewCache[string, int](0)
+	c.Set("a", 1)
+	c.Delete("a")
+
+	if got, ok := c.Get("a"); ok || got != 0 {
+		t.Fatalf("❌ Get(a) after Delete = %d, %v, want 0, false", got, ok)
+	}
+
+	c.Delete("missing")
+}
+
+func TestCacheLimitEvicts(t *testing.T) {
+	t.Parallel()
+
+	c := NewCache[int, int](2)
+	c.Set(1, 1)
+	c.Set(2, 2)
+	c.Set(3, 3)
+
+	if got, ok := c.Get(3); !ok || got != 3 {
+		t.Fatalf("❌ Get(3) = %d, %v, want 3, true", got, ok)
+	}
+
+	entries := 0
+	for k := 1; k <= 3; k++ {
+		if _, ok := c.Get(k); ok {
+			entries++
+		}
+	}
+	if entries != 2 {
+		t.Fatalf("❌ cache keeps %d entries, want 2", entries)
+	}
+}
+
 func TestCacheConcurrentAccess(t *testing.T) {
 	t.Parallel()
 
-	c := NewCache[int, int]()
+	c := NewCache[int, int](0)
 
 	var wg sync.WaitGroup
 	for i := range 16 {

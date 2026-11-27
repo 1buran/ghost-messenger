@@ -49,7 +49,7 @@ message GhostMessage {
   Type type = 1;
 
   string id = 2;          // UUID (MessageID)
-  string sender_id = 3;   // PeerID
+  string sender_id = 3;   // AccountID in v2; legacy PeerID in v1
   string text = 4;        // Text, alias, target message ID or other text payload
   int64 timestamp = 5;
   bytes blob = 6;         // Binary payload; reaction code for REACTION

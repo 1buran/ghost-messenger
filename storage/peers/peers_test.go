@@ -55,6 +55,9 @@ func TestRepoKeys(t *testing.T) {
 	if got := repo.KeyAlias("ghost-1"); got != "peer:ghost-1:alias" {
 		t.Fatalf("❌ KeyAlias = %q, want peer:ghost-1:alias", got)
 	}
+	if got := repo.KeyAccountPub("ghost-1"); got != "peer:ghost-1:account_pub" {
+		t.Fatalf("❌ KeyAccountPub = %q, want peer:ghost-1:account_pub", got)
+	}
 	if got := repo.KeyTag("ghost-1", "Gym"); got != "peer:ghost-1:tag:Gym" {
 		t.Fatalf("❌ KeyTag = %q, want peer:ghost-1:tag:Gym", got)
 	}
@@ -248,5 +251,70 @@ func TestRepoTags(t *testing.T) {
 	}
 	if len(tags) != 0 {
 		t.Fatalf("❌ LoadTags after Delete = %v, want none", tags)
+	}
+}
+
+func TestRepoSaveAs(t *testing.T) {
+	t.Parallel()
+
+	repo := New(newTestDB(t))
+	if err := repo.SaveAs("account-1", "peer-1", false); err != nil {
+		t.Fatal("❌", err)
+	}
+	if !repo.Exists("account-1") {
+		t.Fatal("❌ Exists(account-1) = false, want true")
+	}
+	node, err := repo.Node("account-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if node != "peer-1" {
+		t.Fatalf("❌ Node = %q, want peer-1", node)
+	}
+	if err := repo.SaveAs("", "peer-2", false); err == nil {
+		t.Fatal("❌ SaveAs with an empty account id succeeded, want error")
+	}
+	if err := repo.SaveAs("account-2", "", false); err == nil {
+		t.Fatal("❌ SaveAs with an empty node succeeded, want error")
+	}
+}
+
+func TestRepoAccountPub(t *testing.T) {
+	t.Parallel()
+
+	repo := New(newTestDB(t))
+	if _, ok, err := repo.AccountPub("account-1"); err != nil || ok {
+		t.Fatalf("❌ AccountPub() before Save = (%v, %v), want (false, nil)", ok, err)
+	}
+	want := []byte("account-public-key")
+	if err := repo.SaveAccountPub("account-1", want); err != nil {
+		t.Fatal("❌", err)
+	}
+	got, ok, err := repo.AccountPub("account-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !ok || !slices.Equal(got, want) {
+		t.Fatalf("❌ AccountPub() = (%v, %v), want (%v, true)", got, ok, want)
+	}
+
+	got[0] = 'X'
+	again, ok, err := repo.AccountPub("account-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !ok || !slices.Equal(again, want) {
+		t.Fatalf("❌ AccountPub() after caller mutation = (%v, %v), want (%v, true)", again, ok, want)
+	}
+
+	if err := repo.Delete("account-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, ok, err := repo.AccountPub("account-1"); err != nil || ok {
+		t.Fatalf("❌ AccountPub() after Delete = (%v, %v), want (false, nil)", ok, err)
+	}
+
+	if err := repo.SaveAccountPub("", want); err == nil {
+		t.Fatal("❌ SaveAccountPub with an empty account id succeeded, want error")
 	}
 }

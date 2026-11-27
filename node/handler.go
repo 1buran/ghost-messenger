@@ -1,6 +1,7 @@
 package node
 
 import (
+	"context"
 	"errors"
 
 	"github.com/libp2p/go-libp2p/core/network"
@@ -8,33 +9,33 @@ import (
 	"github.com/1buran/ghost-messenger/contacts"
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
+	"github.com/1buran/ghost-messenger/identity"
+	"github.com/1buran/ghost-messenger/node/device"
 	"github.com/1buran/ghost-messenger/protocol"
+	"github.com/1buran/ghost-messenger/types"
 )
 
 // GhostMessageStreamHandler reads a message from the stream, validates the
-// transport envelope, and forwards the incoming message with its payload to the
-// dispatcher. Errors are logged through the logging package; message-type
-// specific handling lives in the messages router.
+// transport signature and the legacy v1 envelope or the stored device entry,
+// and forwards the incoming message with its payload to the dispatcher. A
+// cert-less message from an unknown device is buffered and answered with a
+// certificate request on the separate device control stream.
 func GhostMessageStreamHandler(
+	ctx context.Context,
 	roster *contacts.Service,
 	dispatcher *core.Dispatcher,
+	devices *device.Session,
 ) func(s network.Stream) {
 	return func(s network.Stream) {
 		defer func() { _ = s.Close() }()
 
-		in, err := protocol.ReadIncoming(
-			protocol.IdleReader(s), s.Conn().RemotePeer(), roster.PeerAddressMatch)
+		in, err := protocol.ReadEnvelope(protocol.IdleReader(s), s.Conn().RemotePeer())
 		if err != nil {
-			if errors.Is(err, protocol.ErrVerificationFailed) ||
-				errors.Is(err, protocol.ErrSenderIDMismatch) {
-				logger.Fail("message is invalid or fake", "error", err)
-				return
-			}
 			logger.Fail("failed to read message from stream", "error", err)
 			return
 		}
 
-		if !domain.IsUUID(in.Message.GetId()) {
+		if !domain.IsUUID(in.Message.GetId()) || in.Message.GetSenderId() == "" {
 			logger.Fail("malformed packet", "peer", s.Conn().RemotePeer())
 			return
 		}
@@ -47,11 +48,71 @@ func GhostMessageStreamHandler(
 		// the dispatcher: otherwise the save and ACK models would store it and
 		// try to answer a peer that is no longer a contact.
 		from := in.Message.SenderID()
-		if !roster.Saved(from) && !protocol.AllowedFromUnknown(in.Message.GetType()) {
+		known := roster.Saved(from)
+		if !known && !protocol.AllowedFromUnknown(in.Message.GetType()) {
 			logger.Warn("dropped message from an unknown peer", "peer", from, "type", in.Message.GetType().String())
 			return
 		}
 
-		dispatcher.Dispatch(in)
+		peerID := types.PeerID(in.Peer.String())
+
+		entry, ok, err := devices.Entry(peerID, from)
+		if err != nil {
+			logDeviceVerifyError(err)
+			return
+		}
+		if !ok {
+			// A certificate request is network I/O: do not start it for an
+			// envelope the transport key does not authenticate.
+			if err := protocol.VerifyTransport(in); err != nil {
+				logDeviceVerifyError(err)
+				return
+			}
+
+			// Legacy v1 clients derive the sender ID from the same PeerID, so
+			// a valid v1 envelope still works without a device store entry.
+			if roster.PeerAddressMatch(in.Peer, string(from)) {
+				dispatcher.Dispatch(in)
+				return
+			}
+
+			if !devices.Buffer(in) {
+				return
+			}
+
+			logger.Debug("requesting device cert", "peer", in.Peer)
+			entry, err = devices.RequestCert(ctx, peerID, from)
+			if err != nil {
+				logDeviceVerifyError(err)
+				return
+			}
+
+			// Buffer already owns the current message: Drain verifies and
+			// dispatches it together with the other pending messages.
+		} else {
+			if err := identity.VerifyEntry(in, entry); err != nil {
+				logDeviceVerifyError(err)
+				return
+			}
+			dispatcher.Dispatch(in)
+		}
+
+		devices.Drain(peerID, entry)
 	}
+}
+
+func logDeviceVerifyError(err error) {
+	if errors.Is(err, protocol.ErrVerificationFailed) ||
+		errors.Is(err, identity.ErrSenderMismatch) ||
+		errors.Is(err, identity.ErrTransportMismatch) ||
+		errors.Is(err, identity.ErrAccountMismatch) ||
+		errors.Is(err, identity.ErrNoDeviceEntry) ||
+		errors.Is(err, identity.ErrCertBody) ||
+		errors.Is(err, identity.ErrCertSignature) ||
+		errors.Is(err, identity.ErrCertAccount) ||
+		errors.Is(err, identity.ErrDeviceNameTooLong) {
+		logger.Fail("message is invalid or fake", "error", err)
+		return
+	}
+	logger.Fail("failed to authenticate device", "error", err)
 }

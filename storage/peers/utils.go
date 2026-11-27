@@ -1,14 +1,10 @@
 package peers
 
 import (
-	"encoding/base64"
-
-	"lukechampine.com/blake3"
-
 	"github.com/1buran/ghost-messenger/types"
 )
 
+// EncryptPeerID returns the legacy short contact ID derived from a peer ID.
 func EncryptPeerID(id types.PeerID) types.GhostID {
-	hash := blake3.Sum256([]byte(id))
-	return types.GhostID(base64.RawURLEncoding.EncodeToString(hash[:8]))
+	return types.ShortID(id)
 }

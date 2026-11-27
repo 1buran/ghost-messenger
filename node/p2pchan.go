@@ -50,7 +50,7 @@ func (c P2PChannel) Send(ctx context.Context, payload []byte, peerID types.PeerI
 		return permanentSendError(fmt.Errorf("%w: %w", ErrPeerAddress, err))
 	}
 
-	s, err := c.host.NewStream(ctx, peer, protocol.StreamID)
+	s, err := c.host.NewStream(ctx, peer, protocol.ChatStreamID)
 	if err != nil {
 		// A valid peer without addresses may appear through discovery later.
 		return retryableSendError(fmt.Errorf("%w: %w", ErrOpenStream, err))
@@ -76,6 +76,8 @@ func (c P2PChannel) Connected(peerID types.PeerID) bool {
 	return c.host.Network().Connectedness(peer) == network.Connected
 }
 
+// NewP2PChannel returns a channel that signs outgoing payloads with privKey.
+// Device certificates travel separately on the device control stream.
 func NewP2PChannel(h host.Host, privKey crypto.PrivKey) P2PChannel {
 	return P2PChannel{host: h, priv: privKey}
 }

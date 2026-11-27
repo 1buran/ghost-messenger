@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Device identity: an account key issues a `GhostDeviceCert` that authorizes a
+  separate device key to act for the account. Certificates are fetched on demand
+  over `/ghost/device/1.0.0`; a bounded pending buffer holds cert-less messages
+  until the certificate arrives, including a late unsolicited `DEVICE_CERT`.
+- `storage/devices` persists verified device certificates, and contacts pin the
+  account public key independently of the transport peer key.
+
+### Changed
+
+- Incoming chat messages accept either the legacy v1 transport-key signature or
+  a verified device certificate. Legacy v1 contacts keep their existing Ghost
+  IDs and Peer IDs without a database migration.
+- `contacts.Add` takes the account ID and the contact node explicitly, so a
+  contact is no longer derived only from the transport peer ID.
+
+### Security
+
+- `SECURITY.md` documents the device certificate model, its guarantees and the
+  remaining limits: no revocation yet, and the account key stays the root of
+  trust.
+
 ## [v0.28.0] - 2026-11-22
 
 ### Added

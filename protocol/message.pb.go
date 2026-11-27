@@ -143,7 +143,7 @@ type GhostMessage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Type          GhostMessage_Type      `protobuf:"varint,1,opt,name=type,proto3,enum=protocol.GhostMessage_Type" json:"type,omitempty"`
 	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`                             // UUID (MessageID)
-	SenderId      string                 `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"` // PeerID
+	SenderId      string                 `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"` // AccountID in v2; legacy PeerID in v1
 	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`                         // Text, alias, target message ID or other text payload
 	Timestamp     int64                  `protobuf:"varint,5,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	Blob          []byte                 `protobuf:"bytes,6,opt,name=blob,proto3" json:"blob,omitempty"` // Binary payload; reaction code for REACTION

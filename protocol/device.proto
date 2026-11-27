@@ -1,0 +1,22 @@
+syntax = "proto3";
+package protocol;
+
+option go_package = "github.com/1buran/ghost-messenger/protocol";
+
+// GhostDevice is the signed part of a GhostDeviceCert. account_id is the short
+// external account ID and must equal the ID derived from account_pub. This is
+// certificate state, not a live device record.
+message GhostDevice {
+  string account_id = 1;
+  bytes account_pub = 2;
+  bytes device_pub = 3;
+  string device_name = 4;
+  int64 issued_at = 5;
+}
+
+// GhostDeviceCert is an account-key signature over GhostDevice. It authorizes a
+// device key to act for the account.
+message GhostDeviceCert {
+  GhostDevice body = 1;
+  bytes sign = 2;
+}

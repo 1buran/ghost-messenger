@@ -31,9 +31,11 @@ const ReadTimeout = 30 * time.Second
 // forever. The budget could be a constant reserve plus the claimed length
 // divided by a guaranteed speed, for example length / 100 KiB/s.
 
-// Incoming is a validated protocol message together with its raw protobuf
-// payload as received on the wire. The payload can be stored without marshaling
-// the decoded message again.
+// Incoming is a protocol message with its raw protobuf payload as received on
+// the wire. ReadEnvelope populates Message, Payload, Peer and Sign without
+// verifying anything; use VerifyTransport for the transport signature,
+// VerifyV1 for legacy messages, or identity.VerifyEntry for a device entry
+// obtained from the device control stream.
 type Incoming struct {
 	// Message is the decoded protocol message.
 	Message *GhostMessage
@@ -41,10 +43,15 @@ type Incoming struct {
 	Payload []byte
 	// Peer is the network peer that sent the message.
 	Peer peer.ID
+	// Sign is the raw envelope signature over Payload.
+	Sign []byte
 }
 
-// ReadIncoming reads and validates a message and returns its raw payload too.
-func ReadIncoming(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender string) bool) (*Incoming, error) {
+// ReadEnvelope reads an envelope and its message without verifying the
+// signature. Use VerifyTransport for the transport signature, VerifyV1 for
+// legacy messages, or identity.VerifyEntry with a device entry obtained from the
+// device control stream.
+func ReadEnvelope(r io.Reader, peerID peer.ID) (*Incoming, error) {
 	lengthBuf := make([]byte, 4)
 	if _, err := io.ReadFull(r, lengthBuf); err != nil {
 		return nil, err
@@ -75,24 +82,60 @@ func ReadIncoming(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, se
 		return nil, err
 	}
 
-	if !identical(peerID, msg.GetSenderId()) {
-		return nil, ErrSenderIDMismatch
-	}
-
-	pubKey, err := peerID.ExtractPublicKey()
-	if err != nil {
-		return nil, fmt.Errorf("extract public key failed: %w", err)
-	}
-
-	if valid, err := pubKey.Verify(payload, envelope.GetSign()); !valid || err != nil {
-		return nil, ErrVerificationFailed
-	}
-
-	return &Incoming{Message: msg, Payload: payload, Peer: peerID}, nil
+	return &Incoming{
+		Message: msg,
+		Payload: payload,
+		Peer:    peerID,
+		Sign:    envelope.GetSign(),
+	}, nil
 }
 
-// Read reads and validates a message and returns its decoded form. Use
-// ReadIncoming when the raw payload is needed as well.
+// VerifyTransport checks that the envelope signature belongs to the transport
+// peer. It does not bind the peer to the account in sender_id; use VerifyV1 or
+// identity.VerifyEntry for that.
+func VerifyTransport(in *Incoming) error {
+	if in == nil || in.Message == nil {
+		return errors.New("incoming message is nil")
+	}
+
+	pubKey, err := in.Peer.ExtractPublicKey()
+	if err != nil {
+		return fmt.Errorf("extract public key failed: %w", err)
+	}
+	if valid, err := pubKey.Verify(in.Payload, in.Sign); !valid || err != nil {
+		return ErrVerificationFailed
+	}
+	return nil
+}
+
+// VerifyV1 validates a legacy envelope: the sender ID must match the
+// authenticated transport peer and the payload signature must verify with the
+// transport key.
+func VerifyV1(in *Incoming, identical func(peerID peer.ID, sender string) bool) error {
+	if in == nil || in.Message == nil {
+		return errors.New("incoming message is nil")
+	}
+	if !identical(in.Peer, in.Message.GetSenderId()) {
+		return ErrSenderIDMismatch
+	}
+	return VerifyTransport(in)
+}
+
+// ReadIncoming reads and validates a legacy v1 message and returns its raw
+// payload too. Use ReadEnvelope with identity.VerifyEntry for v2 messages.
+func ReadIncoming(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender string) bool) (*Incoming, error) {
+	in, err := ReadEnvelope(r, peerID)
+	if err != nil {
+		return nil, err
+	}
+	if err := VerifyV1(in, identical); err != nil {
+		return nil, err
+	}
+	return in, nil
+}
+
+// Read reads and validates a legacy v1 message and returns its decoded form.
+// Use ReadIncoming when the raw payload is needed.
 func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender string) bool) (*GhostMessage, error) {
 	in, err := ReadIncoming(r, peerID, identical)
 	if err != nil {

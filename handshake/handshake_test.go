@@ -20,11 +20,9 @@ type meetRoster struct {
 	setName string
 }
 
-func (f *meetRoster) Add(id types.PeerID, _ bool) error {
-	f.added = append(f.added, id)
-	if ghost := f.peerMap[id]; ghost != "" {
-		f.saved[ghost] = true
-	}
+func (f *meetRoster) Add(id types.GhostID, node types.PeerID, _ bool) error {
+	f.added = append(f.added, node)
+	f.saved[id] = true
 	return nil
 }
 

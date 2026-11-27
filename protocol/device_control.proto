@@ -1,0 +1,26 @@
+syntax = "proto3";
+package protocol;
+
+import "device.proto";
+
+option go_package = "github.com/1buran/ghost-messenger/protocol";
+
+// GhostDeviceControl is the frame of the device control stream. The stream is
+// separate from chat messages so certificate requests, revocations and key
+// rotations never enter the message router.
+message GhostDeviceControl {
+  enum Type {
+    CERT_REQUIRED = 0;
+    DEVICE_CERT = 1;
+    // Reserved for the next identity operations:
+    // REVOKE = 2;
+    // ROTATE = 3;
+  }
+
+  Type type = 1;
+  // account_id tells the responder which account the requester needs the
+  // certificate for. It also prevents answering a request for another account.
+  string account_id = 2;
+  // cert is set on DEVICE_CERT responses.
+  GhostDeviceCert cert = 3;
+}

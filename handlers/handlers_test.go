@@ -469,10 +469,10 @@ type aliasTestRoster struct {
 func (f *aliasTestRoster) SetAlias(id types.GhostID, alias string) {
 	f.setID, f.setName = id, alias
 }
-func (f *aliasTestRoster) Alias(types.GhostID) string    { return f.setName }
-func (f *aliasTestRoster) Add(types.PeerID, bool) error  { return nil }
-func (f *aliasTestRoster) Saved(types.GhostID) bool      { return true }
-func (f *aliasTestRoster) ID(types.PeerID) types.GhostID { return "ghost-1" }
+func (f *aliasTestRoster) Alias(types.GhostID) string                  { return f.setName }
+func (f *aliasTestRoster) Add(types.GhostID, types.PeerID, bool) error { return nil }
+func (f *aliasTestRoster) Saved(types.GhostID) bool                    { return true }
+func (f *aliasTestRoster) ID(types.PeerID) types.GhostID               { return "ghost-1" }
 
 type fakePendingMeets struct {
 	id    types.GhostID

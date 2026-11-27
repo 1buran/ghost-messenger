@@ -79,20 +79,31 @@ func (f *fakeStore) LoadPeers(fn func(id types.GhostID, alias string, bot bool) 
 func (f *fakeStore) BotFlag(id types.GhostID) bool { return f.bots[id] }
 
 func (f *fakeStore) SavePeer(id types.PeerID, bot bool) error {
-	ghost := types.GhostID(id)
-	f.nodes[ghost] = id
-	f.alias[ghost] = "ghost-" + string(ghost)
+	return f.SavePeerAs(types.GhostID(id), id, bot)
+}
+
+func (f *fakeStore) SavePeerAs(id types.GhostID, node types.PeerID, bot bool) error {
+	f.nodes[id] = node
+	f.alias[id] = "ghost-" + string(id)
 	if bot {
-		f.bots[ghost] = true
+		f.bots[id] = true
 	}
 	return nil
+}
+
+func (f *fakeStore) SaveAccountPub(types.GhostID, []byte) error { return nil }
+func (f *fakeStore) AccountPub(types.GhostID) ([]byte, bool, error) {
+	return nil, false, nil
 }
 
 func (f *fakeStore) PeerSaved(id types.GhostID) bool                 { return f.nodes[id] != "" }
 func (f *fakeStore) PeerNode(id types.GhostID) (types.PeerID, error) { return f.nodes[id], nil }
 func (f *fakeStore) GhostID(id types.PeerID) types.GhostID           { return types.GhostID(id) }
-func (f *fakeStore) SaveRoom(string) error                           { return nil }
-func (f *fakeStore) DeleteRoom(string) error                         { return nil }
+func (f *fakeStore) DeviceAccount(types.PeerID) (types.GhostID, bool) {
+	return "", false
+}
+func (f *fakeStore) SaveRoom(string) error   { return nil }
+func (f *fakeStore) DeleteRoom(string) error { return nil }
 
 func (f *fakeStore) DeleteSpec(id types.GhostID) error {
 	delete(f.specs, id)

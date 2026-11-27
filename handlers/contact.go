@@ -14,7 +14,7 @@ import (
 
 // ContactAdder is the roster side of importing a contact from an invite.
 type ContactAdder interface {
-	Add(id types.PeerID, bot bool) error
+	Add(id types.GhostID, node types.PeerID, bot bool) error
 	Alias(id types.GhostID) string
 	ID(id types.PeerID) types.GhostID
 	Saved(id types.GhostID) bool
@@ -119,7 +119,7 @@ func AddContact(roster ContactAdder, meet MeetRequester, own types.GhostID) http
 			return
 		}
 
-		if err := roster.Add(peer, false); err != nil {
+		if err := roster.Add(id, peer, false); err != nil {
 			http.Error(w, "failed to add the contact", http.StatusInternalServerError)
 			return
 		}

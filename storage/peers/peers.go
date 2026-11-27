@@ -7,16 +7,18 @@ import (
 
 	"github.com/dgraph-io/badger/v4"
 
+	"github.com/1buran/ghost-messenger/cache"
 	"github.com/1buran/ghost-messenger/storage/dbutil"
 	"github.com/1buran/ghost-messenger/types"
 )
 
 const (
-	keyPrefix   = "peer:"
-	aliasSuffix = ":alias"
-	botSuffix   = ":bot"
-	nodeSuffix  = ":node"
-	tagSuffix   = ":tag:"
+	keyPrefix        = "peer:"
+	aliasSuffix      = ":alias"
+	botSuffix        = ":bot"
+	nodeSuffix       = ":node"
+	accountPubSuffix = ":account_pub"
+	tagSuffix        = ":tag:"
 
 	internal = "ghost-" // note: used as placeholder, user cannot set similar
 )
@@ -25,16 +27,23 @@ const (
 // the network are not persisted here: a peer enters this repository only when
 // the user imports it or accepts its MEET, so every stored peer is a contact.
 type Repo struct {
-	db *badger.DB
+	db          *badger.DB
+	accountPubs *cache.Cache[types.GhostID, []byte]
 	// todo: add kv cache for EncryptedPeerID -> PeerID, PeerID -> Alias etc
 }
 
-func New(db *badger.DB) *Repo { return &Repo{db: db} }
+func New(db *badger.DB) *Repo {
+	return &Repo{
+		db:          db,
+		accountPubs: cache.NewCache[types.GhostID, []byte](0),
+	}
+}
 
 func (r Repo) Key(id types.GhostID, attr string) string { return keyPrefix + string(id) + attr }
 func (r Repo) KeyBot(id types.GhostID) string           { return r.Key(id, botSuffix) }
 func (r Repo) KeyNode(id types.GhostID) string          { return r.Key(id, nodeSuffix) }
 func (r Repo) KeyAlias(id types.GhostID) string         { return r.Key(id, aliasSuffix) }
+func (r Repo) KeyAccountPub(id types.GhostID) string    { return r.Key(id, accountPubSuffix) }
 
 // KeyTag returns the storage key of one contact tag.
 func (r Repo) KeyTag(id types.GhostID, tag string) string { return r.Key(id, tagSuffix+tag) }
@@ -94,10 +103,10 @@ func (r Repo) DeleteTag(id types.GhostID, tag string) error {
 }
 
 func (r Repo) Delete(id types.GhostID) error {
-	// todo: update cache
 	if id == "" { // note: don't remove all peers from db! Check input params!
 		return nil
 	}
+	defer r.accountPubs.Delete(id)
 	return dbutil.DeleteAll(r.db, []byte(keyPrefix+id))
 }
 
@@ -160,9 +169,22 @@ func (r Repo) Load(fn LoadFunc) error {
 	})
 }
 
-func (r Repo) Save(node types.PeerID, bot bool) (err error) {
+// Save stores a contact under the legacy short ID derived from node.
+func (r Repo) Save(node types.PeerID, bot bool) error {
+	return r.SaveAs(EncryptPeerID(node), node, bot)
+}
+
+// SaveAs stores node under the explicit account id. It is the v2 path where
+// the account ID is no longer derived from the transport PeerID.
+func (r Repo) SaveAs(id types.GhostID, node types.PeerID, bot bool) error {
+	if id == "" {
+		return errors.New("contact id is empty")
+	}
+	if node == "" {
+		return errors.New("contact node is empty")
+	}
+
 	// todo: update cache
-	id := EncryptPeerID(node)
 	alias := internal + id
 	return r.db.Update(func(txn *badger.Txn) error {
 		// save profile with openning single transaction,
@@ -180,6 +202,40 @@ func (r Repo) Save(node types.PeerID, bot bool) (err error) {
 		}
 		return nil
 	})
+}
+
+// SaveAccountPub pins the account public key for the contact.
+func (r Repo) SaveAccountPub(id types.GhostID, pub []byte) error {
+	if id == "" {
+		return errors.New("contact id is empty")
+	}
+	if len(pub) == 0 {
+		return errors.New("account public key is empty")
+	}
+	if err := dbutil.Save(r.db, r.KeyAccountPub(id), pub); err != nil {
+		return err
+	}
+	r.accountPubs.Set(id, bytes.Clone(pub))
+	return nil
+}
+
+// AccountPub returns the pinned account public key and whether it exists.
+func (r Repo) AccountPub(id types.GhostID) ([]byte, bool, error) {
+	if id == "" {
+		return nil, false, nil
+	}
+	if pub, ok := r.accountPubs.Get(id); ok {
+		return bytes.Clone(pub), true, nil
+	}
+	pub, err := dbutil.Load(r.db, r.KeyAccountPub(id))
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	r.accountPubs.Set(id, bytes.Clone(pub))
+	return pub, true, nil
 }
 
 func (r Repo) Exists(id types.GhostID) bool {

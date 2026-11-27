@@ -51,7 +51,7 @@ transfer integration checklist live in [SECURITY.md](SECURITY.md).
 All Go commands run from the repository root (that is where `go.mod` lives):
 
 ```sh
-cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto
+cd protocol && protoc --go_out=. --go_opt=paths=source_relative device.proto device_control.proto message.proto
 cd ..
 go build ./...
 go test ./...
@@ -101,7 +101,8 @@ writes a repository index.
 - `sse/` — Server-Sent Events for the UI (technical messages, errors).
 - `logging/` — application logger: fans records out to the console and the UI log
   tab, and owns the record format.
-- `protocol/` — protobuf messages (generated from `message.proto`).
+- `protocol/` — protobuf messages and the device control stream (generated from
+  `message.proto`, `device.proto` and `device_control.proto`).
 - `types/` — domain types: `GhostID` (short internal ID) and `PeerID` (libp2p peer.ID).
 
 The SDK for bots and other clients is a separate module,

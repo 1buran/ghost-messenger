@@ -27,6 +27,7 @@ import (
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/node"
+	"github.com/1buran/ghost-messenger/node/device"
 	"github.com/1buran/ghost-messenger/presence"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/settings"
@@ -118,7 +119,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	logging.SetSink(sse.NotifyLog)
 
 	logger.WithPrefix("⡫").Info("⟨SYSTEM⟩ Boot...")
-	logger.WithPrefix("⢷").Info("Protocol " + protocol.StreamID)
+	logger.WithPrefix("⢷").Info("Protocol " + protocol.ChatStreamID)
 	logger.WithPrefix("⡻").Info("Version " + Version)
 
 	tz, _ := time.Now().Zone()
@@ -156,6 +157,15 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	id := store.GhostID(nodeID)
 	getPeerID = func() string { return string(id) }
 
+	// The current single-device account uses the same key as the account key
+	// and the master device key, so the legacy PeerID and GhostID stay valid.
+	deviceCert, err := identity.IssueCert(priv, priv.GetPublic(), deviceName(nodeID), time.Now())
+	if err != nil {
+		logger.Error("failed to issue the local device cert", "error", err)
+		return
+	}
+	deviceRepo := identity.NewRepo()
+
 	roster := contacts.NewService(store)
 	roster.JoinRoom(node.GlobalRoom)
 	sweeperRuntime := sweeper.NewRuntime(store)
@@ -179,6 +189,17 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	getP2PPort = func() int { return node.ExtractPort(h) }
 	connectToPeer = func(addr string) string { return node.ConnectToPeer(h, addr) }
+
+	deviceService, err := device.NewService(h, deviceCert)
+	if err != nil {
+		logger.Error("create device service failed", "error", err)
+		return
+	}
+	devices, err := device.NewSession(deviceService, store, deviceRepo, roster, dispatcher)
+	if err != nil {
+		logger.Error("create device session failed", "error", err)
+		return
+	}
 
 	dis, err := node.NewDiscoveryService(h, store, func(peers []types.PeerID) {
 		dispatcher.Dispatch(ui.NearbyUpdate{Peers: peers})
@@ -332,8 +353,9 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	// previous run are left. It does not poll after this.
 	dispatcher.Dispatch(sweeper.Sweep{})
 
-	h.SetStreamHandler(protocol.StreamID,
-		node.GhostMessageStreamHandler(roster, dispatcher))
+	h.SetStreamHandler(protocol.ChatStreamID,
+		node.GhostMessageStreamHandler(ctx, roster, dispatcher, devices))
+	h.SetStreamHandler(protocol.DeviceControlStreamID, devices.HandleControl)
 	h.SetStreamHandler(protocol.FileStreamID, fileTransferSrv.StreamHandler())
 
 	// Listening on random port:

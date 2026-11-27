@@ -8,6 +8,8 @@ import (
 	"github.com/dgraph-io/badger/v4"
 
 	msg "github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/protocol"
+	"github.com/1buran/ghost-messenger/storage/devices"
 	"github.com/1buran/ghost-messenger/storage/events"
 	"github.com/1buran/ghost-messenger/storage/meet"
 	"github.com/1buran/ghost-messenger/storage/messages"
@@ -32,6 +34,7 @@ type Storage struct {
 	rooms    *rooms.Repo
 	specs    *specs.Repo
 	peers    *peers.Repo
+	devices  *devices.Repo
 	meet     *meet.Repo
 	events   *events.Repo
 	messages *messages.Repo
@@ -135,11 +138,54 @@ func (s Storage) BotFlag(id types.GhostID) bool { return s.peers.BotFlag(id) }
 // SavePeer saves the peer with the given bot flag.
 func (s Storage) SavePeer(id types.PeerID, bot bool) error { return s.peers.Save(id, bot) }
 
+// SavePeerAs saves node under the explicit account id.
+func (s Storage) SavePeerAs(id types.GhostID, node types.PeerID, bot bool) error {
+	return s.peers.SaveAs(id, node, bot)
+}
+
+// SaveAccountPub pins the account public key for the contact.
+func (s Storage) SaveAccountPub(id types.GhostID, pub []byte) error {
+	return s.peers.SaveAccountPub(id, pub)
+}
+
+// AccountPub returns the pinned account public key and whether it exists.
+func (s Storage) AccountPub(id types.GhostID) ([]byte, bool, error) {
+	return s.peers.AccountPub(id)
+}
+
+// SaveDevice stores a verified device certificate.
+func (s Storage) SaveDevice(id types.PeerID, cert *protocol.GhostDeviceCert) error {
+	return s.devices.Save(id, cert)
+}
+
+// LoadDevice returns the verified device certificate and whether it exists.
+func (s Storage) LoadDevice(id types.PeerID) (*protocol.GhostDeviceCert, bool, error) {
+	return s.devices.Load(id)
+}
+
+// DeleteDevice removes the verified device certificate.
+func (s Storage) DeleteDevice(id types.PeerID) error { return s.devices.Delete(id) }
+
 // PeerSaved reports whether the contact exists in the peers repository.
 func (s Storage) PeerSaved(id types.GhostID) bool { return s.peers.Exists(id) }
 
+// DeviceAccount returns the account ID of a stored device certificate.
+func (s Storage) DeviceAccount(id types.PeerID) (types.GhostID, bool) {
+	cert, ok, err := s.devices.Load(id)
+	if err != nil || !ok || cert.GetBody() == nil {
+		return "", false
+	}
+	return types.GhostID(cert.GetBody().GetAccountId()), true
+}
+
 // ContactExists reports whether the node belongs to a saved contact.
-func (s Storage) ContactExists(id types.PeerID) bool { return s.PeerSaved(s.GhostID(id)) }
+func (s Storage) ContactExists(id types.PeerID) bool {
+	if s.PeerSaved(s.GhostID(id)) {
+		return true
+	}
+	accountID, ok := s.DeviceAccount(id)
+	return ok && s.PeerSaved(accountID)
+}
 
 // GhostID returns the internal GhostID of the peer.
 func (s Storage) GhostID(id types.PeerID) types.GhostID { return peers.EncryptPeerID(id) }
@@ -397,6 +443,7 @@ func InitStore(ctx context.Context, basePath string) (*Storage, error) {
 	s.rooms = rooms.New(db)
 	s.specs = specs.New(db)
 	s.peers = peers.New(db)
+	s.devices = devices.New(db)
 	s.meet = meet.New(db)
 	s.events = events.New(db)
 	s.messages = messages.New(db)

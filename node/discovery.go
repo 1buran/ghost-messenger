@@ -205,10 +205,10 @@ func (d *Discovery) ConnectedPeers() (peers, bots []types.PeerID) { // todo: cha
 			logger.Fail("failed to get peer protocols", "error", err)
 		}
 		for _, proto := range protocols {
-			if proto == protocol.StreamID {
+			if proto == protocol.ChatStreamID {
 				peers = append(peers, types.PeerID(peer.String()))
 			}
-			if proto == protocol.BotID {
+			if proto == protocol.BotProtocolID {
 				bots = append(bots, types.PeerID(peer.String()))
 			}
 		}

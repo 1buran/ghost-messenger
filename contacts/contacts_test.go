@@ -1,9 +1,12 @@
 package contacts
 
 import (
+	"bytes"
+	"crypto/rand"
 	"slices"
 	"testing"
 
+	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/1buran/ghost-messenger/types"
@@ -76,11 +79,24 @@ func (f *fakeRepo) SavePeer(id types.PeerID, bot bool) error {
 	f.savedPeer, f.savedBot = id, bot
 	return nil
 }
+func (f *fakeRepo) SavePeerAs(id types.GhostID, node types.PeerID, bot bool) error {
+	f.savedPeer, f.savedBot = node, bot
+	f.saved[id] = true
+	f.nodeByID[id] = node
+	return nil
+}
+func (f *fakeRepo) SaveAccountPub(types.GhostID, []byte) error { return nil }
+func (f *fakeRepo) AccountPub(types.GhostID) ([]byte, bool, error) {
+	return nil, false, nil
+}
 func (f *fakeRepo) PeerSaved(id types.GhostID) bool { return f.saved[id] }
 func (f *fakeRepo) PeerNode(id types.GhostID) (types.PeerID, error) {
 	return f.nodeByID[id], nil
 }
 func (f *fakeRepo) GhostID(id types.PeerID) types.GhostID { return f.ghostByPeer[id] }
+func (f *fakeRepo) DeviceAccount(types.PeerID) (types.GhostID, bool) {
+	return "", false
+}
 func (f *fakeRepo) SaveRoom(room string) error {
 	f.savedRoom = room
 	return nil
@@ -158,11 +174,11 @@ func TestServiceAdd(t *testing.T) {
 
 	svc, repo := newTestService()
 
-	if err := svc.Add("peer-2", true); err != nil {
+	if err := svc.Add("ghost-2", "peer-2", true); err != nil {
 		t.Fatal("❌", err)
 	}
-	if repo.savedPeer != "peer-2" || !repo.savedBot {
-		t.Fatalf("❌ SavePeer(%q, %v), want (peer-2, true)", repo.savedPeer, repo.savedBot)
+	if repo.nodeByID["ghost-2"] != "peer-2" || !repo.saved["ghost-2"] || !repo.savedBot {
+		t.Fatalf("❌ Add(ghost-2, peer-2, true) was not saved")
 	}
 }
 
@@ -328,4 +344,34 @@ type fakeFiles struct {
 func (f *fakeFiles) DeletePeer(id types.GhostID) error {
 	f.deleted = id
 	return nil
+}
+
+func TestServiceAccountPubFallsBackToNode(t *testing.T) {
+	t.Parallel()
+
+	svc, repo := newTestService()
+	priv, pub, err := crypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	node, err := peer.IDFromPrivateKey(priv)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	repo.nodeByID["ghost-1"] = types.PeerID(node.String())
+
+	got, ok, err := svc.AccountPub("ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !ok {
+		t.Fatal("❌ AccountPub() = false, want true")
+	}
+	want, err := crypto.MarshalPublicKey(pub)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("❌ AccountPub() = %x, want %x", got, want)
+	}
 }

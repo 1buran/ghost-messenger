@@ -9,7 +9,8 @@ private F-Droid repository and the SDK are separate repositories and are not
 covered here.
 
 In one sentence: the core guarantees that messages are authentic and unmodified,
-that they come from the PeerID they claim, that conversation data from unknown
+that v1 messages come from the PeerID they claim and v2 messages come from a
+device authorized by the saved account key, that conversation data from unknown
 peers is dropped, that file bytes match the signed whole-file hash, and that
 streams are encrypted and authenticated by libp2p. It does not guarantee
 confidentiality from the recipient, at-rest encryption, anonymity, anti-replay,
@@ -37,15 +38,167 @@ transfers; they do not replace local validation.
 ## Identity
 
 - On first start `node.LoadOrCreateKey` generates an Ed25519 key with
-  `crypto.GenerateEd25519Key(rand.Reader)`.
-- The key is marshaled with `crypto.MarshalPrivateKey` and stored in BadgerDB
-  under `ghost.key`. It is **not encrypted at rest** (see the TODO in
-  `node/key.go`).
-- The libp2p PeerID is derived from the public key. `GhostID` is the base58
-  PeerID string; contacts store the mapping between the two.
-- There is no key rotation or recovery. Losing the database, or a read error
-  that falls through to key generation, changes the identity and every contact
-  loses the old peer.
+  `crypto.GenerateEd25519Key(rand.Reader)`. The key is marshaled with
+  `crypto.MarshalPrivateKey` and stored in BadgerDB under `ghost.key`. It is
+  **not encrypted at rest** (see the TODO in `node/key.go`).
+- That key is the device key, and the libp2p PeerID is derived from its public
+  part. In the current compatibility mode the same key is also the account key;
+  a linked device is expected to hold only its device key and an account-signed
+  certificate.
+- `AccountID` is the 11-character external ID: the first 8 bytes of BLAKE3 over
+  the account PeerID string, base64url-encoded. `GhostID` is the same short ID;
+  the legacy PeerID remains the device transport ID.
+- `GhostDeviceCert` is an account-key signature over `{account_id, account_pub,
+  device_pub, device_name, issued_at}`. The account public key is the trust
+  anchor; `AccountID` is only a short UI/storage key.
+- The current master issues a self-signed certificate because its account key
+  and device key are the same. A linked device must receive a certificate issued
+  by the account key; the account key must not leave the master.
+- Verified device certificates are stored persistently by device PeerID
+  (`device:<PeerID>`). The in-memory cache is only an optimization. A contact
+  pins the account public key; the first contact is TOFU, and accepting the MEET
+  is the consent step.
+- There is no key rotation, recovery or revocation yet. Losing the database, or
+  a read error that falls through to key generation, changes the identity and
+  every contact loses the old peer. Compromise of the account key compromises
+  the account; a compromised secondary device is bounded by its certificate,
+  but cannot be revoked yet.
+
+## Cryptographic flow
+
+These diagrams use the current compatibility mode: the master's account key and
+device key are the same. The receive path already accepts a second device with
+a separately issued certificate; provisioning that certificate during linking
+is the next step.
+
+### Keys, IDs and certificates
+
+```text
+Account A
+  KA_priv   account private key, master only
+  KA_pub    account public key, pinned by contacts
+  accA      AccountID = base64url(BLAKE3(PeerID(KA_pub))[:8])
+
+     |
+     |  Sign_KA(canonical cert body)
+     |
+     +--> C1 = GhostDeviceCert{ body: {accA, KA_pub, K1_pub, "Pixel 7"}, sign }
+     |         device A1: K1_priv, P1 = PeerID(K1_pub)
+     |
+     +--> C2 = GhostDeviceCert{ body: {accA, KA_pub, K2_pub, "Laptop"}, sign }
+               device A2: K2_priv, P2 = PeerID(K2_pub)
+
+Current master: KA == K1, so C1 is self-signed.
+```
+
+### First message from a new device
+
+```text
+A2 (P2, K2, C2)                                  B (contact accA, pins KA_pub)
+      |                                                    |
+      | 1. /ghost/chat/1.0.1                               |
+      |    Envelope { payload, sign = Sign_K2(payload) }   |
+      |    payload.sender_id = accA                        |
+      |--------------------------------------------------->|
+      |                                                    | device:P2 not found
+      |                                                    | pending[M] = envelope
+      | 2. /ghost/device/1.0.0                             |
+      |    CERT_REQUIRED { account_id: accA }              |
+      |<---------------------------------------------------|
+      |                                                    |
+      | 3. DEVICE_CERT { cert: C2 }                        |
+      |--------------------------------------------------->|
+      |                                                    | verify C2 against pinned KA_pub
+      |                                                    | store device:P2 -> C2
+      |                                                    | verify pending[M] with K2_pub
+      |                                                    | dispatch + ACK
+```
+
+The receiver opens the control stream back to the device that sent the message.
+The old master does not have to be online.
+
+### Established device
+
+```text
+A2 (P2, K2)                                  B
+      |  Envelope { payload, sign = Sign_K2(payload) }     |
+      |  no cert                                           |
+      |--------------------------------------------------->|
+      |                                                    | device:P2 exists
+      |                                                    | sender_id == accA
+      |                                                    | K2_pub.Verify(payload, sign)
+      |                                                    | dispatch
+```
+
+B's state:
+
+```text
+contact: accA -> pinned KA_pub
+device:  P2   -> C2 (account accA, device K2_pub)
+```
+
+### What B verifies
+
+```text
+pinned KA_pub
+   |
+   | 1. verify C2.sign over the canonical certificate body
+   v
+C2.body
+   |-- account_id == sender_id (accA)
+   |-- AccountID(C2.account_pub) == account_id
+   |-- C2.account_pub == pinned KA_pub
+   |-- DevicePeerID(C2.device_pub) == transport PeerID P2
+   |
+   | 2. K2_pub.Verify(payload, sign)
+   v
+accept into conversation accA
+```
+
+The in-memory certificate cache is only an optimization. The persistent trust
+and routing record is `device:<PeerID>` in BadgerDB.
+
+### v1 compatibility
+
+```text
+A1 (P1, K1)                                  B
+   |  Envelope { payload, sign = Sign_K1(payload) }      |
+   |  payload.sender_id = GhostID(P1)                    |
+   |---------------------------------------------------->|
+   |                                                     | GhostID(sender_id) == GhostID(P1)
+   |                                                     | P1.ExtractPublicKey().Verify(payload, sign)
+   |                                                     | dispatch
+```
+
+v1 has no `GhostDeviceCert`: the transport key is the identity. This path is tried
+only when no device entry exists and the short sender ID matches the transport
+peer. It compares the 64-bit GhostID; the full PeerID is not compared in v1.
+
+### Who signs what
+
+```text
+signer          signature over                    verifier
+--------------  --------------------------------  ------------------------------
+KA_priv         canonical GhostDeviceCert body  KA_pub pinned for the account
+K2_priv         exact Envelope.payload bytes      C2.device_pub from device:P2
+K1_priv (v1)    exact Envelope.payload bytes      public key extracted from P1
+```
+
+### Chat frame layout
+
+```text
+/ghost/chat/1.0.1
+
+  +----------------+--------------------------------------+
+  | uint32 length  | Envelope (protobuf)                  |
+  +----------------+--------------------------------------+
+                   | payload: GhostMessage{sender_id,...} |
+                   | sign:    Sign_K2(payload)            |
+                   +--------------------------------------+
+```
+
+`sender_id` is the AccountID in v2 and the legacy GhostID in v1. New clients
+request the certificate over `/ghost/device/1.0.0`; chat envelopes never carry it.
 
 ## Transport
 
@@ -74,24 +227,29 @@ message Envelope {
 }
 ```
 
-- `sign` is the sender's signature over `payload`.
-- With the generated identity the algorithm is Ed25519 (libp2p `PrivKey.Sign`);
-  the signature is 64 bytes.
-- The length prefix is **not signed**. The signature covers the protobuf payload
-  only.
-- The message stream is `/ghost/chat/1.0.1`.
+- The message stream is `/ghost/chat/1.0.1`; the length prefix is **not signed**.
+- In v1 `sign` is an Ed25519 signature by the transport key and `sender_id` is
+  the legacy GhostID. The receiver compares the short ID with the authenticated
+  peer and verifies `sign` with the public key extracted from that PeerID.
+- In v2 `sign` is an Ed25519 signature by the device key and `sender_id` is the
+  AccountID. The certificate never travels in the chat envelope: a cert-less
+  message from a device the receiver has not stored is buffered and the receiver
+  requests the certificate on the separate `/ghost/device/1.0.0` stream
+  (`CERT_REQUIRED` -> `DEVICE_CERT`). The receiver verifies the certificate
+  against the pinned account key and the transport PeerID, stores
+  `device:<PeerID>`, and drains the buffered messages. All chat envelopes carry
+  only `payload` and `sign`, so their wire size matches v1.
 
-`protocol.ReadIncoming`, used by `node.GhostMessageStreamHandler`, does in order:
+`node.GhostMessageStreamHandler` reads the envelope without verifying it, checks
+the UUID and the contact policy, then verifies the sender:
 
-1. reads the length prefix and the declared number of body bytes;
-2. unmarshals `Envelope` and `GhostMessage`;
-3. checks `sender_id` against the authenticated peer ID through
-   `contacts.PeerAddressMatch`;
-4. extracts the public key from the peer ID and verifies `sign` over `payload`.
+1. a stored device entry exists: check `sender_id == account_id` and verify
+   `sign` with the stored device key;
+2. no entry: try the legacy v1 check (transport key and short sender ID); if it
+   fails, buffer the message and request the certificate.
 
-Only after that does `node.GhostMessageStreamHandler` check the UUID and apply
-the contact policy, and `messages.Router` repeats the contact policy before
-handling the type.
+Only verified messages reach the dispatcher. `messages.Router` repeats the
+contact policy before handling the type.
 
 `protocol.AllowedFromUnknown` allows only MEET*, SPEC and ACK from a peer that is
 not a saved contact. Conversation data (TEXT, HTML, IMAGE, FORWARD, FILE, ...)
@@ -99,15 +257,19 @@ is dropped from unknown peers.
 
 ### What message signing guarantees
 
-- Authenticity: a message dispatched by the core was signed by the key behind
-  `sender_id`.
+- v1 authenticity: the payload was signed by the key behind the authenticated
+  transport PeerID, and `sender_id` is that PeerID's short GhostID.
+- v2 authenticity: the payload was signed by a device key whose `GhostDeviceCert` is
+  signed by the account key pinned for the contact. The sender account ID and
+  the transport device PeerID are both checked.
 - Integrity: a modified payload fails verification.
-- Sender binding: `sender_id` must match the PeerID that authenticated the
-  libp2p stream, so a peer cannot claim another sender.
 - Transport protection: message bytes are encrypted and authenticated by
   libp2p.
 - Authorship is publicly verifiable from the signed payload and the sender's
   public key. Ed25519 signatures are non-repudiable.
+- A new device is accepted without adding a second contact: the same account ID
+  maps to the same conversation, and the certificate proves the device belongs
+  to the account.
 
 ### What message signing does not guarantee
 
@@ -118,7 +280,17 @@ is dropped from unknown peers.
   recorded signed message can be replayed. Storage rejects a duplicate message
   ID, but a replay can still reach the dispatcher, ACK path and UI handlers;
   handlers are expected to be idempotent.
-- Protection from a compromised identity key: its holder can sign as the peer.
+- v1 identity binding is only the 64-bit GhostID: the full transport PeerID is
+  not compared by `VerifyV1`. v2 pins the full account public key and compares
+  the full device PeerID.
+- Protection from account-key compromise: its holder can issue device
+  certificates and sign as the account. There is no revocation, rotation or
+  recovery yet.
+- Protection from a compromised secondary device: it can sign as the account
+  until its certificate is revoked; revocation is not implemented yet. It
+  cannot issue certificates without the account key.
+- Certificate privacy: the certificate and its `device_name` are public to
+  contacts.
 - Protection from a malicious contact: a signature proves authorship, not
   intent.
 - Metadata privacy: PeerIDs, addresses, timestamps, message sizes and traffic
@@ -226,7 +398,7 @@ Mitigations already in place:
 Gaps:
 
 - an incoming `GhostMessage` body has no configured cap beyond the 32-bit length
-  prefix; `protocol.ReadIncoming` buffers the declared body in memory. A peer
+  prefix; `protocol.ReadEnvelope` buffers the declared body in memory. A peer
   can stream up to about 4 GiB and hold the stream with periodic bytes (TODO in
   `protocol/io.go`);
 - there is no total transfer progress budget for either messages or files;
@@ -264,11 +436,14 @@ Gaps:
 
 | Area | Mechanism | Code |
 | --- | --- | --- |
-| Identity | Ed25519 key, libp2p crypto | `node/key.go` |
+| Identity | Ed25519 device key; account key + `AccountID` | `node/key.go`, `identity/account.go` |
+| Device authorization | `GhostDeviceCert` signed by the account key, stored by device PeerID | `identity/cert.go`, `node/device/`, `storage/devices/` |
 | Transport | go-libp2p v0.49.0, TLS 1.3/Noise, TCP/QUIC, yamux | `node/init.go` |
-| Message signing | Ed25519 over the protobuf payload, `Envelope` | `protocol/io.go` |
+| Message signing | v1 transport key, v2 device key; Ed25519 over `Envelope.payload` | `protocol/io.go` |
 | Message parsing | length-prefixed protobuf frames | `protocol/io.go`, `protocol/message.proto` |
-| Sender binding | `sender_id` vs authenticated PeerID | `protocol/io.go`, `contacts/contacts.go` |
+| Sender binding | v1 short GhostID vs PeerID; v2 account ID + full device PeerID | `protocol/io.go`, `identity/verify.go`, `node/handler.go` |
+| Device control | `/ghost/device/1.0.0`, `CERT_REQUIRED` -> `DEVICE_CERT` | `protocol/device_control.proto`, `node/device/service.go` |
+| Pending messages | bounded per-peer buffer, 1-minute TTL | `node/device/pending.go` |
 | Contact policy | `AllowedFromUnknown`, `roster.Saved` | `protocol/helpers.go`, `node/handler.go`, `messages/router.go` |
 | File hashes | SHA-256 for chunks and an optional whole file | `transfer/sender.go`, `transfer/receiver.go` |
 | File peer binding | `Transfer.Peer == stream.Conn().RemotePeer()` | `transfer/service.go` |

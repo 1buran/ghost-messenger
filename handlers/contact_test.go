@@ -23,9 +23,9 @@ type fakeContactRoster struct {
 	set     map[types.GhostID]string
 }
 
-func (f *fakeContactRoster) Add(peer types.PeerID, _ bool) error {
+func (f *fakeContactRoster) Add(id types.GhostID, peer types.PeerID, _ bool) error {
 	f.added = append(f.added, peer)
-	f.saved[f.id] = true
+	f.saved[id] = true
 	return nil
 }
 

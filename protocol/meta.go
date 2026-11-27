@@ -1,7 +1,15 @@
 package protocol
 
 const (
-	StreamID     = "/ghost/chat/1.0.1"
+	// ChatStreamID is the main chat message stream.
+	ChatStreamID = "/ghost/chat/1.0.1"
+
+	// FileStreamID is the file transfer stream.
 	FileStreamID = "/ghost/file/1.0.0"
-	BotID        = "/ghost/bot/1.0.1"
+
+	// DeviceControlStreamID carries device control frames.
+	DeviceControlStreamID = "/ghost/device/1.0.0"
+
+	// BotProtocolID marks peers that serve the bot protocol.
+	BotProtocolID = "/ghost/bot/1.0.1"
 )

@@ -231,6 +231,34 @@ func TestReadRejectsSenderMismatch(t *testing.T) {
 	}
 }
 
+func TestVerifyTransportSeparatesSignatureFromSenderBinding(t *testing.T) {
+	t.Parallel()
+
+	priv, id := newTestKey(t)
+	msg := NewTextMessage("ghost-other", GhostMessage_TEXT, "hello")
+
+	var buf bytes.Buffer
+	if _, err := Write(&buf, msg, priv); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	in, err := ReadEnvelope(&buf, id)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := VerifyTransport(in); err != nil {
+		t.Fatalf("❌ VerifyTransport() error = %v, want nil", err)
+	}
+	if err := VerifyV1(in, func(peer.ID, string) bool { return false }); !errors.Is(err, ErrSenderIDMismatch) {
+		t.Fatalf("❌ VerifyV1() error = %v, want ErrSenderIDMismatch", err)
+	}
+
+	in.Sign[0] ^= 0xff
+	if err := VerifyTransport(in); !errors.Is(err, ErrVerificationFailed) {
+		t.Fatalf("❌ VerifyTransport() error = %v, want ErrVerificationFailed", err)
+	}
+}
+
 func TestReadRejectsTamperedSignature(t *testing.T) {
 	t.Parallel()
 

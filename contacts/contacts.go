@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"iter"
 
+	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/1buran/ghost-messenger/types"
@@ -19,9 +20,13 @@ type Repository interface {
 	LoadPeers(fn func(id types.GhostID, alias string, bot bool) bool) error
 	BotFlag(id types.GhostID) bool
 	SavePeer(id types.PeerID, bot bool) error
+	SavePeerAs(id types.GhostID, node types.PeerID, bot bool) error
+	SaveAccountPub(id types.GhostID, pub []byte) error
+	AccountPub(id types.GhostID) ([]byte, bool, error)
 	PeerSaved(id types.GhostID) bool
 	PeerNode(id types.GhostID) (types.PeerID, error)
 	GhostID(id types.PeerID) types.GhostID
+	DeviceAccount(id types.PeerID) (types.GhostID, bool)
 
 	// tags contract:
 	LoadTags(id types.GhostID) ([]string, error)
@@ -81,12 +86,57 @@ func (s *Service) PeerID(id types.GhostID) types.PeerID {
 	return node
 }
 
-func (s *Service) Saved(id types.GhostID) bool         { return s.repo.PeerSaved(id) }
-func (s *Service) Add(id types.PeerID, bot bool) error { return s.repo.SavePeer(id, bot) }
-func (s *Service) Bot(id types.GhostID) bool           { return s.repo.BotFlag(id) }
-func (s *Service) Alias(id types.GhostID) string       { return s.repo.Alias(id) }
-func (s *Service) AliasPeer(id types.PeerID) string    { return s.repo.AliasPeer(id) }
-func (s *Service) ID(node types.PeerID) types.GhostID  { return s.repo.GhostID(node) }
+func (s *Service) Saved(id types.GhostID) bool      { return s.repo.PeerSaved(id) }
+func (s *Service) Bot(id types.GhostID) bool        { return s.repo.BotFlag(id) }
+func (s *Service) Alias(id types.GhostID) string    { return s.repo.Alias(id) }
+func (s *Service) AliasPeer(id types.PeerID) string { return s.repo.AliasPeer(id) }
+func (s *Service) ID(node types.PeerID) types.GhostID {
+	if id, ok := s.repo.DeviceAccount(node); ok {
+		return id
+	}
+	return s.repo.GhostID(node)
+}
+
+// Add saves node under the explicit account ID. The v2 handshake uses it
+// because the sender account ID is not derived from the transport PeerID.
+func (s *Service) Add(id types.GhostID, node types.PeerID, bot bool) error {
+	return s.repo.SavePeerAs(id, node, bot)
+}
+
+// PinAccount stores the account public key that a contact is bound to.
+func (s *Service) PinAccount(id types.GhostID, pub []byte) error {
+	return s.repo.SaveAccountPub(id, pub)
+}
+
+// AccountPub returns the pinned account public key and whether it exists. For
+// legacy contacts the key is derived from :node and pinned on first use.
+func (s *Service) AccountPub(id types.GhostID) ([]byte, bool, error) {
+	pub, ok, err := s.repo.AccountPub(id)
+	if err != nil || ok {
+		return pub, ok, err
+	}
+
+	node := s.PeerID(id)
+	if node == "" {
+		return nil, false, nil
+	}
+	p, err := node.Decode()
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to decode contact node: %w", err)
+	}
+	key, err := p.ExtractPublicKey()
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to extract contact account key: %w", err)
+	}
+	raw, err := crypto.MarshalPublicKey(key)
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to marshal contact account key: %w", err)
+	}
+	if err := s.repo.SaveAccountPub(id, raw); err != nil {
+		return nil, false, fmt.Errorf("failed to pin contact account key: %w", err)
+	}
+	return raw, true, nil
+}
 
 // Tags returns the tags of the contact.
 func (s *Service) Tags(id types.GhostID) ([]string, error) { return s.repo.LoadTags(id) }
