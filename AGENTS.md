@@ -51,7 +51,7 @@ transfer integration checklist live in [SECURITY.md](SECURITY.md).
 All Go commands run from the repository root (that is where `go.mod` lives):
 
 ```sh
-cd protocol && protoc --go_out=. --go_opt=paths=source_relative device.proto device_control.proto message.proto
+cd protocol && protoc --go_out=. --go_opt=paths=source_relative device.proto device_control.proto pairing.proto message.proto
 cd ..
 go build ./...
 go test ./...
@@ -93,16 +93,20 @@ writes a repository index.
 - `bridge.go` — entry point for Android (`StartNode`); starts the
   libp2p host and a local HTTP service on `127.0.0.1:0`.
 - `node/` — libp2p host setup, DHT discovery, stream handlers.
-- `storage/` — BadgerDB, repositories (`peers`, `rooms`, `events`, `specs`) and migrations.
-- `identity/` — local alias, Ghost ID and alias broadcast.
+- `node/device/` — device certificates and the cert-on-demand receive state.
+- `node/pairing/` — joining-device token and the short one-frame
+  master/secondary certificate exchange.
+- `storage/` — BadgerDB, repositories (`peers`, `devices`, `rooms`, `events`, `specs`) and migrations.
+- `identity/` — local alias, account/device IDs, keys and certificates.
 - `handshake/` — MEET handshake: actions, events and pending request state.
 - `chat/`, `contacts/`, `cache/` — services.
 - `handlers/` — HTTP handlers for the WebView.
 - `sse/` — Server-Sent Events for the UI (technical messages, errors).
 - `logging/` — application logger: fans records out to the console and the UI log
   tab, and owns the record format.
-- `protocol/` — protobuf messages and the device control stream (generated from
-  `message.proto`, `device.proto` and `device_control.proto`).
+- `protocol/` — protobuf messages, the device control stream and pairing
+  (generated from `message.proto`, `device.proto`, `device_control.proto` and
+  `pairing.proto`).
 - `types/` — domain types: `GhostID` (short internal ID) and `PeerID` (libp2p peer.ID).
 
 The SDK for bots and other clients is a separate module,
@@ -165,6 +169,30 @@ repository does not carry it.
   contains the only affected view, and never trigger events from a GET.
 
 ## Conventions
+
+### Wire protocol
+
+- Read and write are separate functions: a function that reads from a wire
+  stream must not also write to it; writing lives in a dedicated helper. Do not
+  mix the two directions in one function.
+- Read one frame, then `switch` on its message type and call a short, narrow
+  handler for that case. Do not inline per-type handling into the read
+  function.
+
+### Network resilience
+
+- Do not hold a stream open and wait for a response inside the operation that
+  sent the request. Send one frame, close the stream and return; the reply
+  arrives later on a new inbound stream.
+- Every handshake stage is a short one-way exchange: the sender opens a stream,
+  writes one frame and closes it; the receiver's stream handler handles the
+  frame and opens its own short stream for the next stage.
+- The side that expects a reply keeps short-lived per-attempt state with a TTL
+  and correlates replies by peer and a one-time secret. Never assume a stream
+  survives the next frame; a lost reply is retried with a new attempt.
+- Retry a failed final-stage send, but do not wait for its ACK in the sender:
+  keep the completed state until the ACK arrives or the TTL expires, and
+  process the ACK in the stream handler.
 
 - Wrap errors with `fmt.Errorf("...: %w", err)`.
 - Log through `logging` (`logging.New`), which fans records out to the

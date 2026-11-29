@@ -2,6 +2,8 @@ package node
 
 import (
 	"crypto/rand"
+	"errors"
+	"fmt"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/libp2p/go-libp2p/core/crypto"
@@ -11,34 +13,65 @@ import (
 
 const keyName = "ghost.key"
 
-// keyStore is the only storage capability LoadOrCreateKey needs.
+// ErrKeyNotFound reports that the device has no local key yet.
+var ErrKeyNotFound = errors.New("local key has not been created yet")
+
+// keyStore is the only storage capability the key helpers need.
 type keyStore interface {
 	Database() *badger.DB
 }
 
-func LoadOrCreateKey(store keyStore) (priv crypto.PrivKey, err error) {
-	// todo: distinguish badger.ErrKeyNotFound from other read errors. A corrupted
-	// DB or a read failure currently falls through and silently generates a new
-	// identity, so the node loses its old peer ID (and contacts lose it too).
-	// todo: the private key is stored unencrypted in BadgerDB; consider
-	// encrypting it at rest (Android Keystore/encrypted storage).
-	if data, err := dbutil.Load(store.Database(), keyName); err == nil { // key already generated and saved
-		return crypto.UnmarshalPrivateKey(data)
+// LoadKey returns the stored private key. It returns ErrKeyNotFound when the
+// store has no key yet.
+func LoadKey(store keyStore) (crypto.PrivKey, error) {
+	data, err := dbutil.Load(store.Database(), keyName)
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return nil, ErrKeyNotFound
 	}
-
-	// generate a new one (Ed25519)
-	priv, _, err = crypto.GenerateEd25519Key(rand.Reader)
 	if err != nil {
-		return
+		return nil, fmt.Errorf("failed to load key: %w", err)
 	}
 
-	var data []byte
-	data, err = crypto.MarshalPrivateKey(priv)
+	priv, err := crypto.UnmarshalPrivateKey(data)
 	if err != nil {
-		return
+		return nil, fmt.Errorf("failed to unmarshal key: %w", err)
+	}
+	return priv, nil
+}
+
+// CreateKey generates and stores a new Ed25519 private key. It refuses to
+// overwrite an existing key.
+func CreateKey(store keyStore) (crypto.PrivKey, error) {
+	if _, err := LoadKey(store); err == nil {
+		return nil, errors.New("key already exists")
+	} else if !errors.Is(err, ErrKeyNotFound) {
+		return nil, err
 	}
 
-	err = dbutil.Save(store.Database(), keyName, data)
+	priv, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate key: %w", err)
+	}
+	data, err := crypto.MarshalPrivateKey(priv)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal key: %w", err)
+	}
+	if err := dbutil.Save(store.Database(), keyName, data); err != nil {
+		return nil, fmt.Errorf("failed to save key: %w", err)
+	}
+	return priv, nil
+}
 
-	return
+// LoadOrCreateKey loads the stored key or creates the first one. The explicit
+// LoadKey/CreateKey pair is preferred when the caller has to distinguish a
+// fresh install from an existing identity.
+func LoadOrCreateKey(store keyStore) (crypto.PrivKey, error) {
+	priv, err := LoadKey(store)
+	if errors.Is(err, ErrKeyNotFound) {
+		return CreateKey(store)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return priv, nil
 }

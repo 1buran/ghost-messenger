@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   until the certificate arrives, including a late unsolicited `DEVICE_CERT`.
 - `storage/devices` persists verified device certificates, and contacts pin the
   account public key independently of the transport peer key.
+- Device pairing: a joining device shows a one-time
+  `ghost://pair/device/...` link; the master approves it from Settings, and the
+  short one-frame `/ghost/pair/1.0.0` exchange issues and stores the device
+  certificate.
+- First-launch onboarding: create a new account or join an existing one. A
+  joined device restarts under the paired account.
+- The `#pair/<encoded link>` deep link opens Settings with the pairing link
+  filled in; the form is not submitted automatically.
 
 ### Changed
 
@@ -23,12 +31,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   IDs and Peer IDs without a database migration.
 - `contacts.Add` takes the account ID and the contact node explicitly, so a
   contact is no longer derived only from the transport peer ID.
+- Existing installations without a device certificate keep their key and
+  contacts, issue a self-signed certificate for the same device key, and remain
+  account masters without onboarding.
 
 ### Security
 
-- `SECURITY.md` documents the device certificate model, its guarantees and the
-  remaining limits: no revocation yet, and the account key stays the root of
-  trust.
+- `SECURITY.md` documents the device certificate and pairing model, its
+  guarantees and the remaining limits: no revocation yet, and the account key
+  stays the root of trust.
 
 ## [v0.28.0] - 2026-11-22
 

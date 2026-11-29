@@ -158,6 +158,14 @@ func TestAddContactRejectsInvalidLink(t *testing.T) {
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
 	}
+	for _, want := range []string{
+		"invalid invite link: expected a ghost://add link or a peer id",
+		`class="input-error"`,
+	} {
+		if !strings.Contains(rr.Body.String(), want) {
+			t.Fatalf("❌ body = %q, want it to contain %q", rr.Body.String(), want)
+		}
+	}
 	if len(roster.added) != 0 {
 		t.Fatalf("❌ added = %v, want no calls", roster.added)
 	}

@@ -10,6 +10,9 @@ const (
 	// DeviceControlStreamID carries device control frames.
 	DeviceControlStreamID = "/ghost/device/1.0.0"
 
+	// PairingStreamID carries the account-device pairing exchange.
+	PairingStreamID = "/ghost/pair/1.0.0"
+
 	// BotProtocolID marks peers that serve the bot protocol.
 	BotProtocolID = "/ghost/bot/1.0.1"
 )

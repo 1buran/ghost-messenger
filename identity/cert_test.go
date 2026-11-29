@@ -39,7 +39,7 @@ func newTestPeerID(tb testing.TB, pub crypto.PubKey) peer.ID {
 func newTestCert(tb testing.TB, account crypto.PrivKey, device crypto.PubKey) *protocol.GhostDeviceCert {
 	tb.Helper()
 
-	cert, err := IssueCert(account, device, "phone", time.Unix(1, 0))
+	cert, err := IssueCert(account, device, "phone", false, time.Unix(1, 0))
 	if err != nil {
 		tb.Fatalf("failed to issue cert: %v", err)
 	}
@@ -108,6 +108,23 @@ func TestIssueCertAndVerify(t *testing.T) {
 	}
 }
 
+func TestIssueCertCarriesDesktop(t *testing.T) {
+	t.Parallel()
+
+	account := newTestKey(t)
+	device := newTestKey(t)
+	cert, err := IssueCert(account, device.GetPublic(), "desktop", true, time.Unix(1, 0))
+	if err != nil {
+		t.Fatalf("IssueCert() error = %v", err)
+	}
+	if _, err := VerifyCert(cert); err != nil {
+		t.Fatalf("VerifyCert() error = %v", err)
+	}
+	if !cert.GetBody().GetDesktop() {
+		t.Fatal("certificate lost the desktop flag")
+	}
+}
+
 func TestVerifyCertRejectsTamperedBody(t *testing.T) {
 	t.Parallel()
 
@@ -144,7 +161,7 @@ func TestIssueCertRejectsLongName(t *testing.T) {
 	account := newTestKey(t)
 	device := newTestKey(t)
 
-	if _, err := IssueCert(account, device.GetPublic(), strings.Repeat("a", MaxDeviceName+1), time.Unix(1, 0)); !errors.Is(err, ErrDeviceNameTooLong) {
+	if _, err := IssueCert(account, device.GetPublic(), strings.Repeat("a", MaxDeviceName+1), false, time.Unix(1, 0)); !errors.Is(err, ErrDeviceNameTooLong) {
 		t.Fatalf("IssueCert() error = %v, want %v", err, ErrDeviceNameTooLong)
 	}
 }

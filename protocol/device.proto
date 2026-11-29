@@ -12,6 +12,8 @@ message GhostDevice {
   bytes device_pub = 3;
   string device_name = 4;
   int64 issued_at = 5;
+  // desktop is true for web and desktop clients; mobile clients leave it false.
+  bool desktop = 6;
 }
 
 // GhostDeviceCert is an account-key signature over GhostDevice. It authorizes a

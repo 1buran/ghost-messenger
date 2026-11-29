@@ -1,10 +1,11 @@
 /**
  * The screen of the client lives in the URL fragment: `#roster`, `#logs`,
  * `#settings`, `#chat/<peer>` for the peer a reply is aimed at, and
- * `#add/<encoded invite>` for the link an Android deep link or a QR scan hands
- * over. The fragment is the source of truth — a reload, a bookmark, a deep link
- * and the Android app (which remembers it) all come back through it — and the
- * browser owns the history, so Back and Forward arrive here as `hashchange`
+ * `#add/<encoded invite>` or `#pair/<encoded link>` for the links an Android
+ * deep link or a QR scan hands over. The fragment is the source of truth — a
+ * reload, a bookmark, a deep link and the Android app (which remembers it) all
+ * come back through it — and the browser owns the history, so Back and Forward
+ * arrive here as `hashchange`
  * instead of having to be mirrored by hand.
  *
  * The module knows nothing about Alpine: it turns a fragment into a route, a
@@ -16,6 +17,7 @@
 const SECTIONS = ["roster", "logs", "settings", "chat"];
 const CHAT = "chat/";
 const ADD = "add/";
+const PAIR = "pair/";
 
 /** The route of a fragment: the screen, and the peer a reply is aimed at. */
 export function read(fragment = window.location.hash) {
@@ -39,11 +41,25 @@ export function read(fragment = window.location.hash) {
  * side owns the one parser that validates it.
  */
 export function invite(fragment = window.location.hash) {
+  return payload(fragment, ADD);
+}
+
+/**
+ * Returns the pairing link carried by a `#pair/<encoded link>` fragment, or an
+ * empty string when the fragment is not a pairing link. The settings form is
+ * only filled in with it; pressing the button stays the approval.
+ */
+export function pair(fragment = window.location.hash) {
+  return payload(fragment, PAIR);
+}
+
+/** Decodes the value of a fragment that starts with prefix. */
+function payload(fragment, prefix) {
   const raw = (fragment || "").replace(/^#/, "");
-  if (!raw.startsWith(ADD)) return "";
+  if (!raw.startsWith(prefix)) return "";
 
   try {
-    return decodeURIComponent(raw.slice(ADD.length));
+    return decodeURIComponent(raw.slice(prefix.length));
   } catch {
     return "";
   }

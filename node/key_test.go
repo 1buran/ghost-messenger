@@ -2,9 +2,12 @@ package node
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/dgraph-io/badger/v4"
+
+	"github.com/1buran/ghost-messenger/storage/dbutil"
 )
 
 type testKeyStore struct {
@@ -53,5 +56,50 @@ func TestLoadOrCreateKeyGeneratesAndReuses(t *testing.T) {
 
 	if !bytes.Equal(rawFirst, rawSecond) {
 		t.Fatal("❌ LoadOrCreateKey generated different keys, want the saved key to be reused")
+	}
+}
+
+func TestLoadKeyReportsMissingKey(t *testing.T) {
+	t.Parallel()
+
+	store := testKeyStore{db: newTestDB(t)}
+	key, err := LoadKey(store)
+	if !errors.Is(err, ErrKeyNotFound) {
+		t.Fatalf("❌ LoadKey error = %v, want %v", err, ErrKeyNotFound)
+	}
+	if key != nil {
+		t.Fatal("❌ LoadKey returned a key for an empty store")
+	}
+}
+
+func TestCreateKeyRefusesExistingKey(t *testing.T) {
+	t.Parallel()
+
+	store := testKeyStore{db: newTestDB(t)}
+	if _, err := CreateKey(store); err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := CreateKey(store); err == nil {
+		t.Fatal("❌ CreateKey overwrote an existing key")
+	}
+}
+
+func TestLoadKeyReportsCorruptData(t *testing.T) {
+	t.Parallel()
+
+	store := testKeyStore{db: newTestDB(t)}
+	if err := dbutil.Save(store.db, keyName, []byte("not-a-key")); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	key, err := LoadKey(store)
+	if err == nil {
+		t.Fatal("❌ LoadKey accepted corrupt key data")
+	}
+	if errors.Is(err, ErrKeyNotFound) {
+		t.Fatalf("❌ LoadKey error = %v, want a corruption error", err)
+	}
+	if key != nil {
+		t.Fatal("❌ LoadKey returned a key for corrupt data")
 	}
 }

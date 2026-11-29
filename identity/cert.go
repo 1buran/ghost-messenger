@@ -33,8 +33,9 @@ func certPayload(body *protocol.GhostDevice) ([]byte, error) {
 }
 
 // IssueCert returns a device certificate signed by the account key. The device
-// key stays on its device; the account key stays on the master.
-func IssueCert(account crypto.PrivKey, device crypto.PubKey, name string, now time.Time) (*protocol.GhostDeviceCert, error) {
+// key stays on its device; the account key stays on the master. desktop marks
+// the web and desktop clients; mobile clients pass false.
+func IssueCert(account crypto.PrivKey, device crypto.PubKey, name string, desktop bool, now time.Time) (*protocol.GhostDeviceCert, error) {
 	if account == nil {
 		return nil, errors.New("account key is nil")
 	}
@@ -64,6 +65,7 @@ func IssueCert(account crypto.PrivKey, device crypto.PubKey, name string, now ti
 		DevicePub:  devicePub,
 		DeviceName: name,
 		IssuedAt:   now.Unix(),
+		Desktop:    desktop,
 	}
 	payload, err := certPayload(body)
 	if err != nil {

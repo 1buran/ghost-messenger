@@ -25,7 +25,13 @@ type QuickReactionSource interface {
 // would keep the old name in the name field and on the settings screen. A
 // pending meet request is rendered with the page too, so a request stored
 // before a restart is shown again instead of waiting for the next MEET.
-func Root(myPeerID types.GhostID, alias Aliaser, meet PendingMeetSource, quick QuickReactionSource) func(http.ResponseWriter, *http.Request) {
+func Root(
+	myPeerID types.GhostID,
+	alias Aliaser,
+	meet PendingMeetSource,
+	quick QuickReactionSource,
+	onboarding OnboardingSource,
+) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data := struct {
 			PeerID         types.GhostID
@@ -34,12 +40,19 @@ func Root(myPeerID types.GhostID, alias Aliaser, meet PendingMeetSource, quick Q
 			QuickReactions []domain.Reaction
 			QuickPalette   []domain.ReactionGroup
 			ReactionGroups []domain.ReactionGroup
+			Onboarding     bool
+			JoinLink       string
 		}{
 			PeerID:         myPeerID,
 			Meet:           alias.Alias(myPeerID),
 			QuickReactions: quick.QuickReactions(),
 			QuickPalette:   domain.QuickPaletteGroups(),
 			ReactionGroups: domain.ReactionGroups,
+		}
+
+		if onboarding != nil && onboarding.Active() {
+			data.Onboarding = true
+			data.JoinLink = onboarding.Link()
 		}
 
 		if id, alias, ok := meet.NextIncoming(); ok {

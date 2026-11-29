@@ -1,0 +1,44 @@
+{{define "settings-devices"}}
+{{if .Devices}}
+<div class="divide-y divide-purple-900/20">
+  {{range .Devices}}
+  <div class="flex items-center gap-2 py-1.5 first:pt-0 last:pb-0">
+    {{if .Desktop}}
+    <i data-lucide="monitor" stroke-width="1.5" class="h-3.5 w-3.5 flex-none opacity-60"></i>
+    {{else}}
+    <i data-lucide="tablet-smartphone" stroke-width="1.5" class="h-3.5 w-3.5 flex-none opacity-60"></i>
+    {{end}}
+    <div class="min-w-0 flex-1">
+      <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span class="break-all font-mono text-[0.6rem] text-cyan-300">{{.ID}}</span>
+        {{if .Master}}
+        <span class="rounded border border-amber-700/40 px-1 text-[0.5rem] uppercase tracking-wider text-amber-400">Master</span>
+        {{end}}
+        {{if .Current}}
+        <span class="text-[0.5rem] uppercase tracking-wider text-cyan-500/60">This device</span>
+        {{end}}
+      </div>
+      {{if .Name}}
+      <div class="mt-0.5 truncate text-[0.65rem] opacity-60">{{.Name}}</div>
+      {{end}}
+      {{if .Issued}}
+      <div class="text-[0.55rem] opacity-40">Issued {{.Issued}}</div>
+      {{end}}
+    </div>
+    <button
+      type="button"
+      disabled
+      data-device-id="{{.ID}}"
+      aria-label="Revoke {{.ID}}"
+      title="Revoke is not implemented yet"
+      class="flex flex-none items-center justify-center rounded p-0.5 text-red-400/70 disabled:cursor-not-allowed disabled:opacity-30"
+    >
+      <i data-lucide="x" stroke-width="1.5" class="h-3.5 w-3.5"></i>
+    </button>
+  </div>
+  {{end}}
+</div>
+{{else}}
+<p class="text-[0.6rem] opacity-40">No devices.</p>
+{{end}}
+{{end}}

@@ -58,7 +58,7 @@ func newTestHost(t *testing.T, priv crypto.PrivKey) host.Host {
 func issueTestCert(t *testing.T, account crypto.PrivKey, device crypto.PubKey) *protocol.GhostDeviceCert {
 	t.Helper()
 
-	cert, err := identity.IssueCert(account, device, "test device", time.Unix(1, 0))
+	cert, err := identity.IssueCert(account, device, "test device", false, time.Unix(1, 0))
 	if err != nil {
 		t.Fatal("❌", err)
 	}

@@ -58,7 +58,7 @@ func (c P2PChannel) Send(ctx context.Context, payload []byte, peerID types.PeerI
 	defer func() { _ = s.Close() }() // todo: check how we can keep alive it
 
 	if _, err := protocol.WritePayload(s, payload, c.priv); err != nil {
-		if errors.Is(err, protocol.ErrMessageTooLarge) {
+		if errors.Is(err, protocol.ErrFrameTooLarge) {
 			return permanentSendError(fmt.Errorf("%w: %w", ErrWriteStream, err))
 		}
 		return retryableSendError(fmt.Errorf("%w: %w", ErrWriteStream, err))

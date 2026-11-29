@@ -6,6 +6,7 @@ import (
 	"github.com/dgraph-io/badger/v4"
 
 	"github.com/1buran/ghost-messenger/protocol"
+	"github.com/1buran/ghost-messenger/types"
 )
 
 func newTestDB(t *testing.T) *badger.DB {
@@ -52,6 +53,33 @@ func TestRepoSaveLoadDelete(t *testing.T) {
 	}
 	if _, ok, err := repo.Load("peer-1"); err != nil || ok {
 		t.Fatalf("❌ Load() after Delete = (%v, %v), want (false, nil)", ok, err)
+	}
+}
+
+func TestRepoList(t *testing.T) {
+	t.Parallel()
+
+	repo := New(newTestDB(t))
+	for _, id := range []string{"peer-1", "peer-2"} {
+		if err := repo.Save(types.PeerID(id), &protocol.GhostDeviceCert{
+			Body: &protocol.GhostDevice{AccountId: "account-1", DeviceName: id},
+		}); err != nil {
+			t.Fatal("❌", err)
+		}
+	}
+
+	var ids []string
+	if err := repo.List(func(id types.PeerID, cert *protocol.GhostDeviceCert) bool {
+		ids = append(ids, string(id)+":"+cert.GetBody().GetDeviceName())
+		return true
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(ids) != 2 || ids[0] != "peer-1:peer-1" || ids[1] != "peer-2:peer-2" {
+		t.Fatalf("❌ List() = %v", ids)
+	}
+	if err := repo.List(nil); err == nil {
+		t.Fatal("❌ List(nil) succeeded, want error")
 	}
 }
 

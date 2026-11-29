@@ -290,16 +290,16 @@ func TestReadRejectsShortInput(t *testing.T) {
 	}
 }
 
-func TestReadDoesNotAllocateTheClaimedLength(t *testing.T) {
+func TestReadRejectsOversizedFrameBeforeAllocating(t *testing.T) {
 	// no t.Parallel here: the measurement must not race with the allocations of
 	// the other tests.
 	_, id := newTestKey(t)
 
-	// the peer claims 4 GiB in the prefix and sends ten bytes of body: the
-	// buffer has to grow with the bytes that arrived, not with the length
-	// prefix, otherwise every such stream reserves 4 GiB of the address space
-	// and the heap before the sender and the signature are even checked.
-	wire := make([]byte, 4+10)
+	// the peer claims 4 GiB in the prefix: the frame limit has to reject it
+	// before the claimed length is allocated, otherwise every such stream
+	// reserves 4 GiB of the heap before the sender and the signature are even
+	// checked.
+	wire := make([]byte, 4)
 	binary.BigEndian.PutUint32(wire, ^uint32(0))
 
 	var before, after runtime.MemStats
@@ -310,11 +310,11 @@ func TestReadDoesNotAllocateTheClaimedLength(t *testing.T) {
 
 	runtime.ReadMemStats(&after)
 
-	if err == nil {
-		t.Fatal("❌ Read succeeded on a truncated message, want an error")
+	if !errors.Is(err, ErrFrameTooLarge) {
+		t.Fatalf("❌ Read error = %v, want ErrFrameTooLarge", err)
 	}
 	if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
-		t.Fatalf("❌ Read allocated %d bytes for a ten byte body, want less than 1 MiB", got)
+		t.Fatalf("❌ Read allocated %d bytes for an oversized frame, want less than 1 MiB", got)
 	}
 }
 

@@ -1,7 +1,6 @@
 package protocol
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -15,11 +14,96 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
+// MaxMessageSize bounds one GhostMessage frame. File bodies travel over the
+// separate file stream and are not bounded by this value.
+const MaxMessageSize = 8 << 20
+
 var (
 	ErrVerificationFailed = errors.New("signature verification failed")
 	ErrSenderIDMismatch   = errors.New("sender ID does not match network peer")
-	ErrMessageTooLarge    = errors.New("message too large")
+	// ErrFrameTooLarge reports a frame above the caller's size limit.
+	ErrFrameTooLarge = errors.New("frame too large")
 )
+
+// ReadProto reads one length-prefixed protobuf frame into msg. The frame body
+// is allocated exactly after the declared length passes the max check.
+func ReadProto(r io.Reader, msg proto.Message, max uint32) error {
+	if msg == nil {
+		return errors.New("frame message is nil")
+	}
+
+	data, err := readFrame(r, max)
+	if err != nil {
+		return err
+	}
+	if err := proto.Unmarshal(data, msg); err != nil {
+		return fmt.Errorf("failed to unmarshal frame: %w", err)
+	}
+	return nil
+}
+
+// WriteProto marshals msg and writes one length-prefixed protobuf frame.
+func WriteProto(w io.Writer, msg proto.Message, max uint32) (int, error) {
+	if msg == nil {
+		return 0, errors.New("frame message is nil")
+	}
+
+	data, err := proto.Marshal(msg)
+	if err != nil {
+		return 0, fmt.Errorf("failed to marshal frame: %w", err)
+	}
+	return writeFrame(w, data, max)
+}
+
+func readFrame(r io.Reader, max uint32) ([]byte, error) {
+	var lengthBuf [4]byte
+	if _, err := io.ReadFull(r, lengthBuf[:]); err != nil {
+		return nil, err
+	}
+
+	length := binary.BigEndian.Uint32(lengthBuf[:])
+	if length > max {
+		return nil, fmt.Errorf("%w: %d bytes", ErrFrameTooLarge, length)
+	}
+
+	data := make([]byte, length)
+	if _, err := io.ReadFull(r, data); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+func writeFrame(w io.Writer, data []byte, max uint32) (int, error) {
+	if uint64(len(data)) > uint64(max) {
+		return 0, fmt.Errorf("%w: %d bytes", ErrFrameTooLarge, len(data))
+	}
+
+	var lengthBuf [4]byte
+	binary.BigEndian.PutUint32(lengthBuf[:], uint32(len(data))) //nolint:gosec // length is bounded by the check above
+
+	n, err := writeAll(w, lengthBuf[:])
+	if err != nil {
+		return n, err
+	}
+	nn, err := writeAll(w, data)
+	return n + nn, err
+}
+
+func writeAll(w io.Writer, p []byte) (int, error) {
+	total := 0
+	for len(p) > 0 {
+		n, err := w.Write(p)
+		total += n
+		if err != nil {
+			return total, err
+		}
+		if n == 0 {
+			return total, io.ErrShortWrite
+		}
+		p = p[n:]
+	}
+	return total, nil
+}
 
 // ReadTimeout is the time a peer may stay silent in the middle of a message:
 // every chunk that arrives renews the deadline, so a slow transfer runs as long
@@ -27,9 +111,9 @@ var (
 const ReadTimeout = 30 * time.Second
 
 // todo: budget the whole message, not only the silence between its chunks: a
-// peer that dribbles a byte every few seconds holds the stream, and the buffer,
-// forever. The budget could be a constant reserve plus the claimed length
-// divided by a guaranteed speed, for example length / 100 KiB/s.
+// peer that dribbles a byte every few seconds holds the stream and its bounded
+// buffer for a long time. The budget could be a constant reserve plus the
+// claimed length divided by a guaranteed speed, for example length / 100 KiB/s.
 
 // Incoming is a protocol message with its raw protobuf payload as received on
 // the wire. ReadEnvelope populates Message, Payload, Peer and Sign without
@@ -52,27 +136,11 @@ type Incoming struct {
 // legacy messages, or identity.VerifyEntry with a device entry obtained from the
 // device control stream.
 func ReadEnvelope(r io.Reader, peerID peer.ID) (*Incoming, error) {
-	lengthBuf := make([]byte, 4)
-	if _, err := io.ReadFull(r, lengthBuf); err != nil {
-		return nil, err
-	}
-	length := binary.BigEndian.Uint32(lengthBuf)
-
-	// The length prefix is not authenticated: the sender and the signature are
-	// checked after the body is read. The buffer therefore grows with the bytes
-	// the peer actually sends instead of being allocated for the claimed
-	// length, otherwise four bytes of the prefix reserve 4 GiB of the address
-	// space and the heap for every stream that claims them.
-	var data bytes.Buffer
-	if _, err := io.CopyN(&data, r, int64(length)); err != nil {
-		return nil, err
-	}
-
 	// todo: chunked blob transfer with the body saved on disk: the whole message
 	// is assembled in memory here and the payload is copied again by Unmarshal,
 	// so big data (a 4K video) cannot go this way.
 	envelope := &Envelope{}
-	if err := proto.Unmarshal(data.Bytes(), envelope); err != nil {
+	if err := ReadProto(r, envelope, MaxMessageSize); err != nil {
 		return nil, err
 	}
 
@@ -185,28 +253,9 @@ func WritePayload(w io.Writer, payload []byte, priv crypto.PrivKey) (int, error)
 		Sign:    sign,
 	}
 
-	// write message prefix - length of message
 	data, err := proto.Marshal(envelope)
 	if err != nil {
 		return 0, err
 	}
-
-	if uint64(len(data)) > uint64(^uint32(0)) {
-		return 0, fmt.Errorf("%w: %d bytes", ErrMessageTooLarge, len(data))
-	}
-
-	lengthBuf := make([]byte, 4)
-	binary.BigEndian.PutUint32(lengthBuf, uint32(len(data))) //nolint:gosec // length is bounded by the check above
-
-	var n int
-	if n, err = w.Write(lengthBuf); err != nil {
-		return n, err
-	}
-
-	// write the message
-	// todo: check for short writes (nn < len(data) with err == nil) for
-	// correctness with custom writers.
-	nn, err := w.Write(data)
-	n += nn
-	return n, err
+	return writeFrame(w, data, MaxMessageSize)
 }

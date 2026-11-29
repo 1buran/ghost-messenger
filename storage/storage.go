@@ -163,6 +163,11 @@ func (s Storage) LoadDevice(id types.PeerID) (*protocol.GhostDeviceCert, bool, e
 	return s.devices.Load(id)
 }
 
+// LoadDevices iterates over all verified device certificates.
+func (s Storage) LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error {
+	return s.devices.List(fn)
+}
+
 // DeleteDevice removes the verified device certificate.
 func (s Storage) DeleteDevice(id types.PeerID) error { return s.devices.Delete(id) }
 

@@ -63,6 +63,39 @@ func (r Repo) Load(id types.PeerID) (*protocol.GhostDeviceCert, bool, error) {
 	return cert, true, nil
 }
 
+// List iterates over stored device certificates in key order.
+func (r Repo) List(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error {
+	if fn == nil {
+		return errors.New("device list callback is nil")
+	}
+	return r.db.View(func(txn *badger.Txn) error {
+		it := txn.NewIterator(badger.DefaultIteratorOptions)
+		defer it.Close()
+
+		prefix := []byte(keyPrefix)
+		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+			item := it.Item()
+			key := item.Key()
+			if len(key) <= len(prefix) {
+				continue
+			}
+			id := types.PeerID(string(key[len(prefix):]))
+			data, err := item.ValueCopy(nil)
+			if err != nil {
+				return fmt.Errorf("failed to read device cert: %w", err)
+			}
+			cert := new(protocol.GhostDeviceCert)
+			if err := proto.Unmarshal(data, cert); err != nil {
+				return fmt.Errorf("failed to unmarshal device cert: %w", err)
+			}
+			if !fn(id, cert) {
+				break
+			}
+		}
+		return nil
+	})
+}
+
 // Delete removes the stored certificate of the device.
 func (r Repo) Delete(id types.PeerID) error {
 	if id == "" {

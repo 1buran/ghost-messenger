@@ -34,7 +34,7 @@ func TestReadDeviceControlRejectsOversizedFrame(t *testing.T) {
 
 	var buf bytes.Buffer
 	buf.Write([]byte{0, 1, 0, 1}) // 65537 bytes, one above the limit.
-	if _, err := ReadDeviceControl(&buf); !errors.Is(err, ErrDeviceControlTooLarge) {
-		t.Fatalf("❌ ReadDeviceControl() error = %v, want %v", err, ErrDeviceControlTooLarge)
+	if _, err := ReadDeviceControl(&buf); !errors.Is(err, ErrFrameTooLarge) {
+		t.Fatalf("❌ ReadDeviceControl() error = %v, want %v", err, ErrFrameTooLarge)
 	}
 }

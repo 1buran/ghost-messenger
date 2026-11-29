@@ -19,6 +19,9 @@ import {
   Bot,
   CodeXml,
   Menu,
+  Monitor,
+  MonitorSmartphone,
+  TabletSmartphone,
   Power,
   ArrowUpRight,
   X,
@@ -55,6 +58,9 @@ const icons = {
   Paperclip,
   Send,
   Menu,
+  Monitor,
+  MonitorSmartphone,
+  TabletSmartphone,
   Ghost,
   CodeXml,
   MessageSquare,
@@ -553,6 +559,10 @@ document.addEventListener("alpine:init", () => {
     // or the #add/<link> fragment the Android app hands over.
     invite: "",
     pendingInvite: "",
+
+    // The pairing link the #pair/<link> fragment puts into Settings. It is only
+    // filled in: the Pair button stays the approval.
+    pairLink: "",
 
     get selectionFull() {
       return this.selected.length >= FORWARD_MESSAGE_LIMIT;
@@ -1594,6 +1604,12 @@ document.addEventListener("alpine:init", () => {
         return;
       }
 
+      const pair = route.pair();
+      if (pair) {
+        this.applyPair(pair);
+        return;
+      }
+
       this.direct = Boolean(peer);
       this.pendingPeer = peer;
       if (peer) {
@@ -1967,6 +1983,22 @@ document.addEventListener("alpine:init", () => {
       this.$nextTick(() => this.$refs.addContactForm?.requestSubmit());
     },
 
+    /**
+     * Handles the #pair/<encoded link> fragment: opens Settings with the link
+     * filled in. The form is not submitted here, so a link handed over by
+     * another app cannot pair a device without the user pressing Pair.
+     */
+    applyPair(link) {
+      if (!link) return;
+
+      this.pairLink = link;
+      this.direct = false;
+      this.pendingPeer = "";
+      this.section = "settings";
+      route.go("settings", "", { replace: true });
+      this.$nextTick(() => this.$refs.pairingLink?.focus());
+    },
+
     init() {
       // The page is a single document and the screens are sections of it, so
       // nothing tells the WebView that it moved: the fragment is what makes the
@@ -1978,7 +2010,8 @@ document.addEventListener("alpine:init", () => {
       // what carries it on to the roster once the node announces itself. Only a
       // chat route has to keep the console in place: it is waiting there for the
       // roster to bring its peer in.
-      this.skipWelcome = Boolean(route.read().peer) || Boolean(route.invite());
+      this.skipWelcome =
+        Boolean(route.read().peer) || Boolean(route.invite()) || Boolean(route.pair());
       route.follow((r) => this.applyRoute(r));
 
       // The viewer entry is pushed when an image opens. Every way of closing

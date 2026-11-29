@@ -49,27 +49,44 @@ transfers; they do not replace local validation.
   the account PeerID string, base64url-encoded. `GhostID` is the same short ID;
   the legacy PeerID remains the device transport ID.
 - `GhostDeviceCert` is an account-key signature over `{account_id, account_pub,
-  device_pub, device_name, issued_at}`. The account public key is the trust
-  anchor; `AccountID` is only a short UI/storage key.
+  device_pub, device_name, issued_at, desktop}`. The account public key is the
+  trust anchor; `AccountID` is only a short UI/storage key; `desktop` is display
+  metadata that selects the device icon.
 - The current master issues a self-signed certificate because its account key
-  and device key are the same. A linked device must receive a certificate issued
-  by the account key; the account key must not leave the master.
+  and device key are the same. A linked device receives a certificate through
+  pairing, signed by the account key; the account key never leaves the master.
+- Pairing starts on the new device: it shows a one-time
+  `ghost://pair/device` link with its PeerID, listen addresses and a 32-byte
+  secret (5-minute TTL). Adding that link is the master's explicit consent; the
+  remaining exchange is automatic. Every stage is one short
+  `/ghost/pair/1.0.0` stream carrying one frame; the sender closes it and does
+  not wait for a reply. The master sends `PAIR_HELLO`; the device public key is
+  derived from the authenticated transport peer. The joiner validates the hello
+  and opens its own stream with `PAIR_ACK` (or `PAIR_ERROR`), the master issues
+  the certificate and sends `PAIR_ACCEPT`, and the joiner opens a stream with
+  `PAIR_COMPLETE` after saving it. The master acknowledges `PAIR_COMPLETE`; the
+  joiner retries failed sends and keeps the completed state until that ACK,
+  `PAIR_ERROR`, or the TTL expires. Completed stages are not reset when one
+  stream breaks. After a failure the master
+  repeats the request or the joiner generates a new link. The joining device
+  must restart to run under the paired account.
 - Verified device certificates are stored persistently by device PeerID
   (`device:<PeerID>`). The in-memory cache is only an optimization. A contact
   pins the account public key; the first contact is TOFU, and accepting the MEET
   is the consent step.
-- There is no key rotation, recovery or revocation yet. Losing the database, or
-  a read error that falls through to key generation, changes the identity and
-  every contact loses the old peer. Compromise of the account key compromises
-  the account; a compromised secondary device is bounded by its certificate,
-  but cannot be revoked yet.
+- There is no key rotation, recovery or revocation yet. Losing the database
+  changes the identity and every contact loses the old peer. Compromise of the
+  account key compromises the account; a compromised secondary device is
+  bounded by its certificate, but cannot be revoked yet.
 
 ## Cryptographic flow
 
 These diagrams use the current compatibility mode: the master's account key and
-device key are the same. The receive path already accepts a second device with
-a separately issued certificate; provisioning that certificate during linking
-is the next step.
+device key are the same. A second device receives a separately issued
+certificate through `/ghost/pair/1.0.0`: it shows a one-time
+`ghost://pair/device/...` link, and the master approves it by pasting or opening
+that link in Settings. The joining device restarts under the account after the
+certificate is saved.
 
 ### Keys, IDs and certificates
 
@@ -289,8 +306,8 @@ is dropped from unknown peers.
 - Protection from a compromised secondary device: it can sign as the account
   until its certificate is revoked; revocation is not implemented yet. It
   cannot issue certificates without the account key.
-- Certificate privacy: the certificate and its `device_name` are public to
-  contacts.
+- Certificate privacy: the certificate, its `device_name` and its `desktop`
+  flag are public to contacts.
 - Protection from a malicious contact: a signature proves authorship, not
   intent.
 - Metadata privacy: PeerIDs, addresses, timestamps, message sizes and traffic
@@ -390,6 +407,9 @@ Mitigations already in place:
 - libp2p resource and connection managers bound transport memory and streams
   (`node/init.go`);
 - message reads use an idle read deadline of 30 seconds (`protocol.ReadTimeout`);
+- incoming `GhostMessage` frames are capped at 8 MiB (`protocol.MaxMessageSize`)
+  and allocated exactly after the length check; the `/send-image` body is capped
+  at the same limit (`handlers/send.go`);
 - file frames are capped at 8 MiB and 5 minutes per read/write
   (`transfer/frame.go`);
 - the dispatcher buffer is bounded and drops messages when full
@@ -397,11 +417,9 @@ Mitigations already in place:
 
 Gaps:
 
-- an incoming `GhostMessage` body has no configured cap beyond the 32-bit length
-  prefix; `protocol.ReadEnvelope` buffers the declared body in memory. A peer
-  can stream up to about 4 GiB and hold the stream with periodic bytes (TODO in
-  `protocol/io.go`);
-- there is no total transfer progress budget for either messages or files;
+- there is no total transfer progress budget for either messages or files, so a
+  peer that dribbles bytes can hold a stream and its buffers up to the idle
+  deadline (TODO in `protocol/io.go`);
 - there is no per-peer application quota or concurrent-transfer limit yet.
 
 ## File transfer integration checklist
@@ -438,6 +456,7 @@ Gaps:
 | --- | --- | --- |
 | Identity | Ed25519 device key; account key + `AccountID` | `node/key.go`, `identity/account.go` |
 | Device authorization | `GhostDeviceCert` signed by the account key, stored by device PeerID | `identity/cert.go`, `node/device/`, `storage/devices/` |
+| Device pairing | joining-device `ghost://pair/device` link, 32-byte secret, 5-minute TTL, one-frame `PAIR_HELLO`/`PAIR_ACK`/`PAIR_ACCEPT`/`PAIR_COMPLETE`/`PAIR_ERROR` stages; `PAIR_COMPLETE` is retried until ACK or error | `protocol/pairing.proto`, `node/pairing/` |
 | Transport | go-libp2p v0.49.0, TLS 1.3/Noise, TCP/QUIC, yamux | `node/init.go` |
 | Message signing | v1 transport key, v2 device key; Ed25519 over `Envelope.payload` | `protocol/io.go` |
 | Message parsing | length-prefixed protobuf frames | `protocol/io.go`, `protocol/message.proto` |

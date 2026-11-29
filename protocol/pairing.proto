@@ -1,0 +1,35 @@
+syntax = "proto3";
+package protocol;
+
+import "device.proto";
+
+option go_package = "github.com/1buran/ghost-messenger/protocol";
+
+// GhostPairing is one frame of one short pairing stream. The joining device
+// shows a one-time ghost://pair/device link; the account master scans it and
+// starts the exchange. Each stage travels on its own stream, which the sender
+// closes after one frame. The device public key is derived from the
+// authenticated transport peer and never travels in the frame.
+message GhostPairing {
+  enum Type {
+    // PAIR_HELLO is sent by the master with the account to join.
+    PAIR_HELLO = 0;
+    // PAIR_ACK accepts the previous stage: the hello on the joining device,
+    // or the complete frame on the master.
+    PAIR_ACK = 1;
+    // PAIR_ACCEPT carries the certificate issued by the master.
+    PAIR_ACCEPT = 2;
+    // PAIR_COMPLETE tells the master that the certificate was saved. The
+    // joining device retries it until the master acknowledges it.
+    PAIR_COMPLETE = 3;
+    // PAIR_ERROR rejects the previous stage and clears the matching state; the
+    // reason stays local.
+    PAIR_ERROR = 4;
+  }
+
+  Type type = 1;
+  bytes secret = 2;         // one-time secret correlating the attempt
+  string account_id = 3;    // PAIR_HELLO: the account being joined
+  bytes account_pub = 4;    // PAIR_HELLO: the pinned account public key
+  GhostDeviceCert cert = 5; // PAIR_ACCEPT
+}

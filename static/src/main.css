@@ -101,6 +101,27 @@
   font-size: 0.8rem;
 }
 
+.status {
+  @apply rounded border border-cyan-700/40 bg-cyan-900/10 px-2 py-1 text-[0.65rem] text-cyan-300;
+}
+
+.status.ok {
+  @apply border-green-700/40 bg-green-900/10 text-green-400;
+}
+
+.input-error {
+  @apply max-h-40 overflow-hidden text-red-400;
+  animation: input-error-fade 0.2s ease-out 3s forwards;
+}
+
+@keyframes input-error-fade {
+  to {
+    max-height: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 /* Sidebar Buttons */
 .nav-btn {
   @apply transition-all duration-100 cursor-pointer;
@@ -387,7 +408,9 @@
 .msg-chat.search-target {
   background: color-mix(in oklab, var(--color-ghost-neon) 10%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ghost-neon) 45%, transparent);
-  transition: background 500ms, box-shadow 500ms;
+  transition:
+    background 500ms,
+    box-shadow 500ms;
 }
 
 /* A result row links to the history around it, so the controls inside the
@@ -719,6 +742,7 @@
 .roster-panel,
 #msgText,
 #section-logs,
+#section-settings,
 #quick-reply-list,
 #emoji-list,
 #quick-picker-list {

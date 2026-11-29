@@ -87,6 +87,30 @@ func TestRosterNoticeTemplate(t *testing.T) {
 	}
 }
 
+func TestStatusTemplate(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		state string
+		class string
+	}{
+		{state: "pending", class: `class="status pending"`},
+		{state: "ok", class: `class="status ok"`},
+		{state: "error", class: `class="input-error"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.state, func(t *testing.T) {
+			t.Parallel()
+			html := Status("status text", tt.state)
+			for _, want := range []string{tt.class, `hx-on:animationend="this.remove()"`} {
+				if !bytes.Contains(html, []byte(want)) {
+					t.Fatalf("❌ Status() = %s, want %q", html, want)
+				}
+			}
+		})
+	}
+}
+
 func TestMessageTemplates(t *testing.T) {
 	t.Parallel()
 

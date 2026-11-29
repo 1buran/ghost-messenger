@@ -213,6 +213,42 @@ func TestSendImageDispatchesOutgoingImage(t *testing.T) {
 	}
 }
 
+func TestSendImageRejectsOversizedUpload(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	file, err := mw.CreateFormFile("file", "large.png")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := file.Write(bytes.Repeat([]byte{1}, maxImageBody+1)); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := mw.WriteField("targetID", "peer-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/send-image", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rr := httptest.NewRecorder()
+	SendImage(d, savedContacts{"peer-1": true})(rr, req)
+
+	if rr.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusRequestEntityTooLarge)
+	}
+	select {
+	case msg := <-capture.got:
+		t.Fatalf("❌ dispatched message = %T, want none", msg)
+	default:
+	}
+}
+
 func TestReactDispatchesReaction(t *testing.T) {
 	t.Parallel()
 
@@ -586,14 +622,19 @@ func TestRootRendersLayout(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions())(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil)(rr, req)
 
 	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("❌ Content-Type = %q, want text/html", ct)
 	}
-	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets", `id="msg-menu"`, `id="msg-edit-park"`, `id="msg-edit-form"`, `id="emoji-picker"`, `id="quick-picker"`, `id="settings-quick"`, `hx-post="/react"`, `hx-post="/settings/quick"`, `openQuickPicker(0)`, `name="code"`, "👍", "❤️", `hx-get="/search"`, `hx-indicator=".search-spinner, #chat-history"`, "search-spinner", `data-lucide="chevrons-right"`, "main-nav", "search-open"} {
+	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets", `id="msg-menu"`, `id="msg-edit-park"`, `id="msg-edit-form"`, `id="emoji-picker"`, `id="quick-picker"`, `id="settings-quick"`, `id="pairing-form"`, `hx-post="/settings/pairing"`, `x-ref="pairingLink"`, `x-model="pairLink"`, `data-lucide="monitor-smartphone"`, `sse-swap="Paired,PairFailed"`, `id="settings-devices"`, `hx-get="/settings/devices"`, `hx-trigger="load, sse:Paired, sse:Devices"`, `hx-post="/react"`, `hx-post="/settings/quick"`, `openQuickPicker(0)`, `name="code"`, "👍", "❤️", `hx-get="/search"`, `hx-indicator=".search-spinner, #chat-history"`, "search-spinner", `data-lucide="chevrons-right"`, "main-nav", "search-open"} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ Root body does not contain %q: %s", want, rr.Body.String())
+		}
+	}
+	for _, unwanted := range []string{`:disabled="!pairLink.trim()"`, `:disabled="!invite.trim()"`} {
+		if strings.Contains(rr.Body.String(), unwanted) {
+			t.Fatalf("❌ action buttons must stay enabled, found %q", unwanted)
 		}
 	}
 	if got := strings.Count(rr.Body.String(), `hx-post="/edit"`); got != 1 {
@@ -627,7 +668,7 @@ func TestRootReplaysAPendingMeetRequest(t *testing.T) {
 		alias: "Alice",
 		ok:    true,
 	}
-	Root("me", fakeAliaser{"me": "Me"}, meets, newFakeQuickReactions())(rr, req)
+	Root("me", fakeAliaser{"me": "Me"}, meets, newFakeQuickReactions(), nil)(rr, req)
 
 	for _, want := range []string{
 		"ghost-AbCdEf12345",

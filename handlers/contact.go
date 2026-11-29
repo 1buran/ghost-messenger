@@ -86,19 +86,19 @@ func AddContact(roster ContactAdder, meet MeetRequester, own types.GhostID) http
 
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if err := r.ParseForm(); err != nil {
-			http.Error(w, "failed to read the invite", http.StatusBadRequest)
+			writeStatus(w, http.StatusBadRequest, "failed to read the invite", "error")
 			return
 		}
 
 		peer, alias, err := identity.ParseInvite(r.FormValue("link"))
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeStatus(w, http.StatusBadRequest, err.Error(), "error")
 			return
 		}
 
 		id := roster.ID(peer)
 		if id == own {
-			http.Error(w, "this is your own ghost id", http.StatusBadRequest)
+			writeStatus(w, http.StatusBadRequest, "this is your own ghost id", "error")
 			return
 		}
 
@@ -120,14 +120,14 @@ func AddContact(roster ContactAdder, meet MeetRequester, own types.GhostID) http
 		}
 
 		if err := roster.Add(id, peer, false); err != nil {
-			http.Error(w, "failed to add the contact", http.StatusInternalServerError)
+			writeStatus(w, http.StatusInternalServerError, "failed to add the contact", "error")
 			return
 		}
 		if alias != "" {
 			roster.SetAlias(id, alias)
 		}
 		if err := meet.Request(peer); err != nil {
-			http.Error(w, "failed to send the meet request", http.StatusInternalServerError)
+			writeStatus(w, http.StatusInternalServerError, "failed to send the meet request", "error")
 			return
 		}
 

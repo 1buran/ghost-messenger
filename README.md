@@ -138,7 +138,7 @@ done
 Rebuild protobuf things
 
 ```
-cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto file.proto device.proto device_control.proto
+cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto file.proto device.proto device_control.proto pairing.proto
 ```
 
 ### web client
@@ -271,8 +271,17 @@ A client imports an invite with `POST /contact` (`link=<invite or peer ID>`).
 The web client also accepts a `#add/<encodeURIComponent(link)>` fragment. That
 is the contract the Android app uses: it registers `ghost://add/...` and loads
 the local page with that fragment, so a scanned or clicked invite is added
-without a new bridge method. The in-app QR scanner and the intent filter live in
-the Android repository; the core owns the payload and the import.
+without a new bridge method. The intent filter lives in the Android repository;
+a QR scanner or another app hands the link over as a VIEW intent, and the core
+owns the payload and the import.
+
+Pairing uses the same handover under a separate fragment:
+`#pair/<encodeURIComponent(link)>`, where the link is the
+`ghost://pair/device/...` link shown by the joining device. The web client opens
+Settings and fills the Pair device field, but does not submit it: pressing the
+button stays the approval. The Android app registers `ghost://pair/...` for it,
+so a QR scanner or another app can hand the link over; the intent filter lives
+in the Android repository.
 
 A client removes a saved contact with `DELETE /contact?id=<ghostID>`. A plain
 contact goes at once, together with the whole conversation, message bodies and

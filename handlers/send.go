@@ -1,14 +1,21 @@
 package handlers
 
 import (
+	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
 
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
+
+// maxImageBody bounds the multipart image upload. An image becomes a
+// GhostMessage blob, so it must fit in one frame together with the envelope.
+const maxImageBody = protocol.MaxMessageSize
 
 // contactStore reports whether a Ghost ID belongs to a saved contact.
 type contactStore interface {
@@ -63,6 +70,17 @@ func SendImage(dispatcher *core.Dispatcher, contacts contactStore) http.HandlerF
 			return
 		}
 
+		r.Body = http.MaxBytesReader(w, r.Body, maxImageBody)
+		if err := r.ParseMultipartForm(maxImageBody); err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) || errors.Is(err, multipart.ErrMessageTooLarge) {
+				http.Error(w, "image is too large", http.StatusRequestEntityTooLarge)
+				return
+			}
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
 		to := types.GhostID(r.FormValue("targetID"))
 		if !contacts.Saved(to) {
 			http.Error(w, "unknown contact", http.StatusBadRequest)
@@ -77,8 +95,6 @@ func SendImage(dispatcher *core.Dispatcher, contacts contactStore) http.HandlerF
 		defer func() { _ = file.Close() }()
 
 		bytes, err := io.ReadAll(file)
-		// todo: io.ReadAll loads the whole image into memory with no size cap;
-		// use http.MaxBytesReader (e.g. 8 MiB) to prevent OOM from a huge upload.
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return

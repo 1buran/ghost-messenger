@@ -82,6 +82,12 @@ const (
 	FileProgressMsg SSEMessageType = "FileProgress"
 	// FileReadyMsg replaces an incoming FILE card after its file is stored.
 	FileReadyMsg SSEMessageType = "FileReady"
+	// PairedMsg replaces the pairing status with a success line.
+	PairedMsg SSEMessageType = "Paired"
+	// PairFailedMsg replaces the pairing status with a failure line.
+	PairFailedMsg SSEMessageType = "PairFailed"
+	// DevicesMsg asks the Settings device list to reload.
+	DevicesMsg SSEMessageType = "Devices"
 
 	// PresenceMsg carries one rendered contact row; the row uses an htmx
 	// out-of-band swap to replace its existing #peer-<id> element.
@@ -227,6 +233,27 @@ func (b *Bus) NotifyAlert(text string) {
 
 func (b *Bus) NotifyInfo(text string) {
 	b.dispatcher.Dispatch(SSEMessage{Type: InfoMsg, Text: htmlpart.MessageInfo(text)})
+}
+
+// PairingSucceeded replaces the pairing status with the success line.
+func (b *Bus) PairingSucceeded(types.PeerID) {
+	b.dispatcher.Dispatch(SSEMessage{
+		Type: PairedMsg,
+		Text: htmlpart.Status("Pairing complete", "ok"),
+	})
+}
+
+// PairingFailed replaces the pairing status with the failure line.
+func (b *Bus) PairingFailed(types.PeerID) {
+	b.dispatcher.Dispatch(SSEMessage{
+		Type: PairFailedMsg,
+		Text: htmlpart.Status("Pairing failed", "error"),
+	})
+}
+
+// Devices asks the settings device list to reload.
+func (b *Bus) Devices() {
+	b.dispatcher.Dispatch(SSEMessage{Type: DevicesMsg})
 }
 
 func (b *Bus) NotifyAck(messageID string) {

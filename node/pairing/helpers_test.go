@@ -1,0 +1,207 @@
+package pairing_test
+
+import (
+	"crypto/rand"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/host"
+
+	"github.com/1buran/ghost-messenger/identity"
+	"github.com/1buran/ghost-messenger/node/pairing"
+	"github.com/1buran/ghost-messenger/protocol"
+	"github.com/1buran/ghost-messenger/types"
+)
+
+type fakeStore struct {
+	mu    sync.Mutex
+	certs map[types.PeerID]*protocol.GhostDeviceCert
+}
+
+func newFakeStore() *fakeStore {
+	return &fakeStore{certs: make(map[types.PeerID]*protocol.GhostDeviceCert)}
+}
+
+func (f *fakeStore) SaveDevice(id types.PeerID, cert *protocol.GhostDeviceCert) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.certs[id] = cert
+	return nil
+}
+
+func (f *fakeStore) cert(id types.PeerID) (*protocol.GhostDeviceCert, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	cert, ok := f.certs[id]
+	return cert, ok
+}
+
+func (f *fakeStore) ids() []types.PeerID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ids := make([]types.PeerID, 0, len(f.certs))
+	for id := range f.certs {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+func (f *fakeStore) waitCert(t *testing.T, id types.PeerID) *protocol.GhostDeviceCert {
+	t.Helper()
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if cert, ok := f.cert(id); ok {
+			return cert
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("❌ pairing certificate was not stored for %s, have %v", id, f.ids())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func (f *fakeStore) waitNoCert(t *testing.T, id types.PeerID) {
+	t.Helper()
+
+	deadline := time.Now().Add(300 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if _, ok := f.cert(id); ok {
+			t.Fatal("❌ an unexpected pairing certificate was stored")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+type fakeNotifier struct {
+	succeeded chan types.PeerID
+	failed    chan types.PeerID
+}
+
+func newFakeNotifier() *fakeNotifier {
+	return &fakeNotifier{
+		succeeded: make(chan types.PeerID, 1),
+		failed:    make(chan types.PeerID, 1),
+	}
+}
+
+func (f *fakeNotifier) PairingSucceeded(peer types.PeerID) {
+	select {
+	case f.succeeded <- peer:
+	default:
+	}
+}
+
+func (f *fakeNotifier) PairingFailed(peer types.PeerID) {
+	select {
+	case f.failed <- peer:
+	default:
+	}
+}
+
+func (f *fakeNotifier) Devices() {}
+
+func waitNotification(t *testing.T, ch <-chan types.PeerID) types.PeerID {
+	t.Helper()
+
+	select {
+	case peer := <-ch:
+		return peer
+	case <-time.After(3 * time.Second):
+		t.Fatal("❌ pairing notification was not delivered")
+		return ""
+	}
+}
+
+type pairFixture struct {
+	master         *pairing.Service
+	joiner         *pairing.Service
+	masterHost     host.Host
+	joinerHost     host.Host
+	accountID      types.GhostID
+	masterStore    *fakeStore
+	joinerStore    *fakeStore
+	masterNotifier *fakeNotifier
+	joinerNotifier *fakeNotifier
+}
+
+func newPairFixture(t *testing.T) pairFixture {
+	t.Helper()
+
+	masterKey := newTestKey(t)
+	joinerKey := newTestKey(t)
+	masterHost := newTestHost(t, masterKey)
+	joinerHost := newTestHost(t, joinerKey)
+
+	accountID, err := identity.AccountID(masterKey.GetPublic())
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	masterStore := newFakeStore()
+	masterNotifier := newFakeNotifier()
+	master, err := pairing.NewService(
+		masterHost, accountID, masterKey, masterStore, masterNotifier, false,
+	)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	joinerStore := newFakeStore()
+	joinerNotifier := newFakeNotifier()
+	joiner, err := pairing.NewService(joinerHost, "", nil, joinerStore, joinerNotifier, true)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	masterHost.SetStreamHandler(protocol.PairingStreamID, master.Handle)
+	joinerHost.SetStreamHandler(protocol.PairingStreamID, joiner.Handle)
+
+	return pairFixture{
+		master:         master,
+		joiner:         joiner,
+		masterHost:     masterHost,
+		joinerHost:     joinerHost,
+		accountID:      accountID,
+		masterStore:    masterStore,
+		joinerStore:    joinerStore,
+		masterNotifier: masterNotifier,
+		joinerNotifier: joinerNotifier,
+	}
+}
+
+func newTestKey(t *testing.T) crypto.PrivKey {
+	t.Helper()
+
+	key, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	return key
+}
+
+func newTestHost(t *testing.T, key crypto.PrivKey) host.Host {
+	t.Helper()
+
+	h, err := libp2p.New(
+		libp2p.Identity(key),
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+	)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	t.Cleanup(func() { _ = h.Close() })
+	return h
+}
+
+func mustParseToken(t *testing.T, raw string) pairing.Token {
+	t.Helper()
+
+	token, err := pairing.ParseToken(raw)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	return token
+}

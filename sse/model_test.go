@@ -83,6 +83,55 @@ func TestBusNotifyFailedGoesThroughDispatcher(t *testing.T) {
 	}
 }
 
+func TestBusNotifyPairingGoesThroughDispatcher(t *testing.T) {
+	// Serial: the test consumes from the shared package-level SSEMEssageBus.
+	for len(SSEMEssageBus) > 0 {
+		<-SSEMEssageBus
+	}
+
+	ctx := t.Context()
+
+	d := core.NewDispatcher()
+	d.RegisterConsumer(&SSEMessage{})
+	go d.Run(ctx)
+
+	bus := NewBus(d)
+	peer := types.PeerID("peer-1")
+
+	bus.PairingSucceeded(peer)
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		if !strings.Contains(got, "event: Paired") || !strings.Contains(got, "Pairing complete") {
+			t.Fatalf("❌ unexpected frame: %s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the success frame")
+	}
+
+	bus.PairingFailed(peer)
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		if !strings.Contains(got, "event: PairFailed") || !strings.Contains(got, "Pairing failed") {
+			t.Fatalf("❌ unexpected frame: %s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the failure frame")
+	}
+
+	bus.Devices()
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		if !strings.Contains(got, "event: Devices") {
+			t.Fatalf("❌ unexpected frame: %s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the devices frame")
+	}
+}
+
 func TestBusNotifyDeletedGoesThroughDispatcher(t *testing.T) {
 	// Serial: the test consumes from the shared package-level SSEMEssageBus.
 	for len(SSEMEssageBus) > 0 {

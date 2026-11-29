@@ -97,6 +97,15 @@ func RosterNotice(text string) []byte {
 	return renderTemplate("roster-notice.html", map[string]any{"Text": text})
 }
 
+// Status renders a short status line. State is "pending", "ok" or "error".
+func Status(text, state string) []byte {
+	class := "status " + state
+	if state == "error" {
+		class = "input-error"
+	}
+	return renderTemplate("status.html", map[string]any{"Text": text, "Class": class})
+}
+
 // rowFlags carries the optional decorations shared by the message rows.
 type rowFlags struct {
 	redacted bool

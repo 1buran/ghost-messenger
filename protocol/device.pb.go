@@ -25,12 +25,14 @@ const (
 // external account ID and must equal the ID derived from account_pub. This is
 // certificate state, not a live device record.
 type GhostDevice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	AccountPub    []byte                 `protobuf:"bytes,2,opt,name=account_pub,json=accountPub,proto3" json:"account_pub,omitempty"`
-	DevicePub     []byte                 `protobuf:"bytes,3,opt,name=device_pub,json=devicePub,proto3" json:"device_pub,omitempty"`
-	DeviceName    string                 `protobuf:"bytes,4,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	IssuedAt      int64                  `protobuf:"varint,5,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	AccountId  string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	AccountPub []byte                 `protobuf:"bytes,2,opt,name=account_pub,json=accountPub,proto3" json:"account_pub,omitempty"`
+	DevicePub  []byte                 `protobuf:"bytes,3,opt,name=device_pub,json=devicePub,proto3" json:"device_pub,omitempty"`
+	DeviceName string                 `protobuf:"bytes,4,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	IssuedAt   int64                  `protobuf:"varint,5,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
+	// desktop is true for web and desktop clients; mobile clients leave it false.
+	Desktop       bool `protobuf:"varint,6,opt,name=desktop,proto3" json:"desktop,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -100,6 +102,13 @@ func (x *GhostDevice) GetIssuedAt() int64 {
 	return 0
 }
 
+func (x *GhostDevice) GetDesktop() bool {
+	if x != nil {
+		return x.Desktop
+	}
+	return false
+}
+
 // GhostDeviceCert is an account-key signature over GhostDevice. It authorizes a
 // device key to act for the account.
 type GhostDeviceCert struct {
@@ -158,7 +167,7 @@ var File_device_proto protoreflect.FileDescriptor
 
 const file_device_proto_rawDesc = "" +
 	"\n" +
-	"\fdevice.proto\x12\bprotocol\"\xaa\x01\n" +
+	"\fdevice.proto\x12\bprotocol\"\xc4\x01\n" +
 	"\vGhostDevice\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\tR\taccountId\x12\x1f\n" +
@@ -168,7 +177,8 @@ const file_device_proto_rawDesc = "" +
 	"device_pub\x18\x03 \x01(\fR\tdevicePub\x12\x1f\n" +
 	"\vdevice_name\x18\x04 \x01(\tR\n" +
 	"deviceName\x12\x1b\n" +
-	"\tissued_at\x18\x05 \x01(\x03R\bissuedAt\"P\n" +
+	"\tissued_at\x18\x05 \x01(\x03R\bissuedAt\x12\x18\n" +
+	"\adesktop\x18\x06 \x01(\bR\adesktop\"P\n" +
 	"\x0fGhostDeviceCert\x12)\n" +
 	"\x04body\x18\x01 \x01(\v2\x15.protocol.GhostDeviceR\x04body\x12\x12\n" +
 	"\x04sign\x18\x02 \x01(\fR\x04signB,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"

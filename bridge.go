@@ -6,6 +6,7 @@ package ghost
 import (
 	"context"
 	"embed"
+	"errors"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -14,7 +15,7 @@ import (
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/host"
-	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/network"
 
 	"github.com/1buran/ghost-messenger/chat"
 	"github.com/1buran/ghost-messenger/contacts"
@@ -28,6 +29,7 @@ import (
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/node"
 	"github.com/1buran/ghost-messenger/node/device"
+	"github.com/1buran/ghost-messenger/node/pairing"
 	"github.com/1buran/ghost-messenger/presence"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/settings"
@@ -141,29 +143,67 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		return
 	}
 
-	priv, err := node.LoadOrCreateKey(store)
-	if err != nil {
-		logger.Error("load or create key failed", "error", err)
-	} else {
-		logger.WithPrefix("⡷").Info("Key loaded")
-	}
-
-	rid, err := peer.IDFromPrivateKey(priv)
-	if err != nil {
-		logger.Error("get id from priv key failed", "error", err)
-	}
-
-	nodeID := types.PeerID(rid.String())
-	id := store.GhostID(nodeID)
-	getPeerID = func() string { return string(id) }
-
-	// The current single-device account uses the same key as the account key
-	// and the master device key, so the legacy PeerID and GhostID stay valid.
-	deviceCert, err := identity.IssueCert(priv, priv.GetPublic(), deviceName(nodeID), time.Now())
-	if err != nil {
-		logger.Error("failed to issue the local device cert", "error", err)
+	deviceKey, err := node.LoadKey(store)
+	newDevice := errors.Is(err, node.ErrKeyNotFound)
+	if err != nil && !newDevice {
+		logger.Error("load key failed", "error", err)
 		return
 	}
+	if newDevice {
+		// The marker goes before the key: a crash between the two writes must
+		// not turn a fresh install into an existing one on the next launch.
+		if err := store.SaveRuntime(onboardingPendingKey, []byte{1}); err != nil {
+			logger.Warn("failed to save onboarding marker", "error", err)
+		}
+		deviceKey, err = node.CreateKey(store)
+		if err != nil {
+			logger.Error("create key failed", "error", err)
+			return
+		}
+	}
+	logger.WithPrefix("⡷").Info("Key loaded")
+
+	deviceID, err := identity.DevicePeerID(deviceKey.GetPublic())
+	if err != nil {
+		logger.Error("failed to derive the device peer id", "error", err)
+		return
+	}
+	desktop := desktopPlatform()
+	localName := deviceName(deviceID)
+	deviceCert, localEntry, err := loadLocalCert(store, deviceKey, localName, time.Now())
+	if err != nil {
+		logger.Error("failed to load the local device cert", "error", err)
+		return
+	}
+
+	id := localEntry.AccountID
+	getPeerID = func() string { return string(id) }
+
+	// The account private key lives only on the master. There the account key
+	// and the master device key are the same, so the legacy PeerID and GhostID
+	// stay valid.
+	accountKey := deviceKey
+	if derived, err := identity.AccountID(deviceKey.GetPublic()); err != nil || derived != id {
+		accountKey = nil
+	}
+	// The master device key is the account key, so the account public key
+	// yields the master PeerID. A secondary renders this ID without storing
+	// or requesting the master certificate.
+	masterID, err := identity.DevicePeerID(localEntry.AccountPub)
+	if err != nil {
+		logger.Error("failed to derive the master peer id", "error", err)
+		return
+	}
+
+	pending, pendingErr := onboardingFlag(store, onboardingPendingKey)
+	if pendingErr != nil {
+		logger.Warn("failed to read onboarding marker", "error", pendingErr)
+	}
+	done, doneErr := onboardingFlag(store, onboardingDoneKey)
+	if doneErr != nil {
+		logger.Warn("failed to read onboarding completion", "error", doneErr)
+	}
+	onboardingActive := onboardingRequired(newDevice, pending, done, accountKey != nil)
 	deviceRepo := identity.NewRepo()
 
 	roster := contacts.NewService(store)
@@ -178,7 +218,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	logger.Success("DHT enabled")
 
-	h, err := node.NewHost(priv, true)
+	h, err := node.NewHost(deviceKey, true)
 	if err != nil {
 		logger.Error("create new host failed", "error", err)
 		return
@@ -211,6 +251,23 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	dis.Start(ctx)
 
 	alias := roster.Alias(id)
+	pairingService, err := pairing.NewService(h, id, accountKey, store, bus, desktop)
+	if err != nil {
+		logger.Error("create pairing service failed", "error", err)
+		return
+	}
+
+	onboarding := newOnboardingState(false, store, nil, localName)
+	var onboardingPairing *pairing.Service
+	if onboardingActive {
+		onboardingPairing, err = pairing.NewService(h, "", nil, store, bus, desktop)
+		if err != nil {
+			logger.Error("create onboarding pairing service failed", "error", err)
+			return
+		}
+		onboarding = newOnboardingState(true, store, onboardingPairing, localName)
+	}
+
 	fileTransferRepo, err := files.New(store, roster, filepath.Join(storagePath, "files"))
 	if err != nil {
 		logger.Error("create file transfer repo failed", "error", err)
@@ -220,7 +277,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	// injection after the files/contacts boundary is split.
 	roster.SetFileStore(fileTransferRepo)
 	messenger := chat.NewService(
-		id, alias, node.NewP2PChannel(h, priv), roster, time.Minute, bus, store, fileTransferRepo)
+		id, alias, node.NewP2PChannel(h, deviceKey), roster, time.Minute, bus, store, fileTransferRepo)
 
 	fileTransferModel, err := files.NewModel(fileTransferRepo, messenger, bus, roster)
 	if err != nil {
@@ -356,6 +413,13 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	h.SetStreamHandler(protocol.ChatStreamID,
 		node.GhostMessageStreamHandler(ctx, roster, dispatcher, devices))
 	h.SetStreamHandler(protocol.DeviceControlStreamID, devices.HandleControl)
+	h.SetStreamHandler(protocol.PairingStreamID, func(stream network.Stream) {
+		if onboarding.Active() && onboardingPairing != nil {
+			onboardingPairing.Handle(stream)
+			return
+		}
+		pairingService.Handle(stream)
+	})
 	h.SetStreamHandler(protocol.FileStreamID, fileTransferSrv.StreamHandler())
 
 	// Listening on random port:
@@ -373,7 +437,12 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences))
+	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences, onboarding))
+	if onboardingActive {
+		mux.HandleFunc("POST /onboarding/create", handlers.CreateAccount(onboarding))
+		mux.HandleFunc("POST /onboarding/join", handlers.JoinAccount(onboarding))
+		mux.HandleFunc("GET /onboarding/qr", handlers.OnboardingQR(onboarding))
+	}
 	mux.HandleFunc("/ping", handlers.Ping)
 	mux.HandleFunc("POST /send", handlers.Send(dispatcher, roster))
 	mux.HandleFunc("POST /send-image", handlers.SendImage(dispatcher, roster))
@@ -385,6 +454,8 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("POST /delete", handlers.Delete(dispatcher, roster))
 	mux.HandleFunc("POST /edit", handlers.Edit(dispatcher, roster))
 	mux.HandleFunc("POST /settings/quick", handlers.QuickReaction(preferences))
+	mux.HandleFunc("POST /settings/pairing", handlers.PairDevice(pairingService))
+	mux.HandleFunc("GET /settings/devices", handlers.SettingsDevices(store, id, deviceID, masterID, desktop))
 	mux.HandleFunc("/events", handlers.Events(bus))
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))
@@ -393,8 +464,10 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/search", handlers.Search(store, roster, fileTransferRepo))
 	mux.HandleFunc("GET /file/{id}", handlers.File(fileTransferRepo))
 	mux.HandleFunc("POST /set-alias", handlers.Alias(ident, domain.ValidateAlias))
-	mux.HandleFunc("/share", handlers.Share(nodeID, id, roster))
-	mux.HandleFunc("/share/qr", handlers.ShareQR(nodeID, id, roster))
+	// todo: a linked device must share an invite carrying the account ID and
+	// account public key; its own device peer id derives a different GhostID.
+	mux.HandleFunc("/share", handlers.Share(deviceID, id, roster))
+	mux.HandleFunc("/share/qr", handlers.ShareQR(deviceID, id, roster))
 	mux.HandleFunc("POST /contact", handlers.AddContact(roster, meet, id))
 	mux.HandleFunc("DELETE /contact", handlers.RemoveContact(roster, rmbot, dispatcher))
 	mux.HandleFunc("GET /contacts/tags/{id}", handlers.ContactTags(roster, ui.TagsPanel))
