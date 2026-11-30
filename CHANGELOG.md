@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Pairing links no longer carry loopback or duplicate endpoints, and the
+  onboarding QR is rendered larger, so a phone camera can scan it reliably.
+
 ## [v0.29.0] - 2026-11-30
 
 ### Added

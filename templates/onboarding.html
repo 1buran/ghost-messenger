@@ -51,7 +51,11 @@
 {{define "onboarding-join"}}
 <p class="text-[0.7rem] leading-relaxed opacity-70">Add this device from the master: Settings → Pair device. Scan the code or paste the link.</p>
 
-<img src="/onboarding/qr" alt="Pairing QR code" class="mx-auto mt-3 h-44 w-44 rounded bg-white p-2" />
+<img
+  src="/onboarding/qr"
+  alt="Pairing QR code"
+  class="mx-auto mt-3 block h-auto w-full max-w-[20rem] rounded bg-white p-2 [image-rendering:pixelated]"
+/>
 
 <textarea
   readonly

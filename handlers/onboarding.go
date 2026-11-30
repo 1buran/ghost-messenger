@@ -80,7 +80,9 @@ func OnboardingQR(source OnboardingSource) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		png, err := qrcode.Encode(link, qrcode.Medium, 512)
+		// A negative size makes every QR module an integer number of pixels;
+		// the CSS scales the whole image down, so module edges stay sharp.
+		png, err := qrcode.Encode(link, qrcode.Medium, -10)
 		if err != nil {
 			http.Error(w, "failed to build the qr code", http.StatusInternalServerError)
 			return

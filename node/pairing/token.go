@@ -21,6 +21,7 @@ const (
 	tokenDevicePath = "/device/"
 	tokenSecretSize = 32
 	maxTokenAddrs   = 16
+	maxJoinAddrs    = 4
 	maxTokenLen     = 8192
 )
 
@@ -136,21 +137,70 @@ func ParseToken(raw string) (Token, error) {
 	return NewToken(peerID, u.Query().Get("name"), u.Query().Get("desktop") == "1", addrs, secret)
 }
 
+// selectTokenAddrs keeps the addresses a peer may actually dial. Loopback and
+// unspecified endpoints are dropped because another device cannot reach them;
+// duplicate paths to one IP over the same transport add QR density without
+// adding a connection option.
 func selectTokenAddrs(addrs []multiaddr.Multiaddr) []multiaddr.Multiaddr {
+	selected := collectTokenAddrs(addrs, false)
+	if len(selected) == 0 {
+		// A loopback-only host is a same-machine pairing; keep it usable when
+		// there is nothing else to dial.
+		selected = collectTokenAddrs(addrs, true)
+	}
+	return selected
+}
+
+func collectTokenAddrs(addrs []multiaddr.Multiaddr, includeLoopback bool) []multiaddr.Multiaddr {
 	seen := make(map[string]struct{}, len(addrs))
-	out := make([]multiaddr.Multiaddr, 0, len(addrs))
+	out := make([]multiaddr.Multiaddr, 0, maxJoinAddrs)
 	for _, addr := range addrs {
-		value := addr.String()
-		if _, ok := seen[value]; ok {
+		if !includeLoopback && !reachableTokenAddr(addr) {
 			continue
 		}
-		seen[value] = struct{}{}
+		key := tokenAddrKey(addr)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
 		out = append(out, addr)
-		if len(out) == maxTokenAddrs {
+		if len(out) == maxJoinAddrs {
 			break
 		}
 	}
 	return out
+}
+
+// reachableTokenAddr reads the address already carried by the multiaddr. It
+// does not enumerate interfaces: Android denies that and libp2p then reports
+// loopback. node.deviceIPs already discovers the LAN endpoints by a UDP probe
+// before binding, so they are present in host.Addrs() when the token is built.
+func reachableTokenAddr(addr multiaddr.Multiaddr) bool {
+	if ip, err := addr.ValueForProtocol(multiaddr.P_IP4); err == nil {
+		return ip != "0.0.0.0" && !strings.HasPrefix(ip, "127.") && !strings.HasPrefix(ip, "169.254.")
+	}
+	if ip, err := addr.ValueForProtocol(multiaddr.P_IP6); err == nil {
+		ip = strings.ToLower(ip)
+		return ip != "::" && ip != "::1" && !strings.HasPrefix(ip, "fe80:")
+	}
+	return true
+}
+
+func tokenAddrKey(addr multiaddr.Multiaddr) string {
+	var host string
+	if ip, err := addr.ValueForProtocol(multiaddr.P_IP4); err == nil {
+		host = "ip4/" + ip
+	} else if ip, err := addr.ValueForProtocol(multiaddr.P_IP6); err == nil {
+		host = "ip6/" + strings.ToLower(ip)
+	} else {
+		return addr.String()
+	}
+
+	transport := "udp"
+	if _, err := addr.ValueForProtocol(multiaddr.P_TCP); err == nil {
+		transport = "tcp"
+	}
+	return host + "/" + transport
 }
 
 func parseTokenAddrs(raw []string) ([]multiaddr.Multiaddr, error) {
