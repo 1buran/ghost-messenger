@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.29.0] - 2026-11-30
+
 ### Added
 
 - Device identity: an account key issues a `GhostDeviceCert` that authorizes a
@@ -23,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   joined device restarts under the paired account.
 - The `#pair/<encoded link>` deep link opens Settings with the pairing link
   filled in; the form is not submitted automatically.
+- Settings shows the account devices. The master sees every attached device
+  with its name, PeerID, platform icon and issue date; a secondary sees only
+  the master. The list refreshes when pairing completes.
 
 ### Changed
 
@@ -34,12 +39,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Existing installations without a device certificate keep their key and
   contacts, issue a self-signed certificate for the same device key, and remain
   account masters without onboarding.
+- Device certificates carry a signed `desktop` display hint, passed from the
+  joining device in its pairing link, so the roster distinguishes desktop and
+  mobile clients. Certificates issued before the field still verify.
+- Pairing sends no master certificate: each side stores only its own mandate,
+  and the account public key remains the trust anchor.
+- Settings orders actions by frequency: add contact, pair device, account
+  devices, quick reactions. The action buttons share one fixed size, and both
+  inputs use native required validation.
+
+### Fixed
+
+- Malformed or empty pairing links are rejected before a session is created.
+  Add-contact and pairing failures share the same transient status line, which
+  clears itself instead of lingering on the page.
 
 ### Security
 
 - `SECURITY.md` documents the device certificate and pairing model, its
   guarantees and the remaining limits: no revocation yet, and the account key
-  stays the root of trust.
+  stays the root of trust. The signed `desktop` field is public display metadata.
 
 ## [v0.28.0] - 2026-11-22
 
