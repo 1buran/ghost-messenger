@@ -20,6 +20,7 @@ import (
 	"github.com/1buran/ghost-messenger/chat"
 	"github.com/1buran/ghost-messenger/contacts"
 	"github.com/1buran/ghost-messenger/core"
+	"github.com/1buran/ghost-messenger/devicelist"
 	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/files"
 	"github.com/1buran/ghost-messenger/handlers"
@@ -251,22 +252,6 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	dis.Start(ctx)
 
 	alias := roster.Alias(id)
-	pairingService, err := pairing.NewService(h, id, accountKey, store, bus, desktop)
-	if err != nil {
-		logger.Error("create pairing service failed", "error", err)
-		return
-	}
-
-	onboarding := newOnboardingState(false, store, nil, localName)
-	var onboardingPairing *pairing.Service
-	if onboardingActive {
-		onboardingPairing, err = pairing.NewService(h, "", nil, store, bus, desktop)
-		if err != nil {
-			logger.Error("create onboarding pairing service failed", "error", err)
-			return
-		}
-		onboarding = newOnboardingState(true, store, onboardingPairing, localName)
-	}
 
 	fileTransferRepo, err := files.New(store, roster, filepath.Join(storagePath, "files"))
 	if err != nil {
@@ -278,6 +263,37 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	roster.SetFileStore(fileTransferRepo)
 	messenger := chat.NewService(
 		id, alias, node.NewP2PChannel(h, deviceKey), roster, time.Minute, bus, store, fileTransferRepo)
+
+	var deviceAnnouncer pairing.DeviceAnnouncer
+	if accountKey != nil {
+		deviceLists, err := devicelist.NewService(
+			accountKey, id, store, roster, messenger, dispatcher,
+		)
+		if err != nil {
+			logger.Error("create device list service failed", "error", err)
+			return
+		}
+		deviceAnnouncer = deviceLists
+	}
+
+	pairingService, err := pairing.NewService(
+		h, id, accountKey, store, bus, deviceAnnouncer, desktop,
+	)
+	if err != nil {
+		logger.Error("create pairing service failed", "error", err)
+		return
+	}
+
+	onboarding := newOnboardingState(false, store, nil, localName)
+	var onboardingPairing *pairing.Service
+	if onboardingActive {
+		onboardingPairing, err = pairing.NewService(h, "", nil, store, bus, nil, desktop)
+		if err != nil {
+			logger.Error("create onboarding pairing service failed", "error", err)
+			return
+		}
+		onboarding = newOnboardingState(true, store, onboardingPairing, localName)
+	}
 
 	fileTransferModel, err := files.NewModel(fileTransferRepo, messenger, bus, roster)
 	if err != nil {
@@ -338,6 +354,13 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		return
 	}
 	dispatcher.RegisterConsumer(saveModel)
+
+	deviceListModel, err := devicelist.NewModel(roster, store, messenger)
+	if err != nil {
+		logger.Error("create device list model failed", "error", err)
+		return
+	}
+	dispatcher.RegisterConsumer(deviceListModel)
 
 	reactionModel, err := messages.NewReactionModel(store)
 	if err != nil {

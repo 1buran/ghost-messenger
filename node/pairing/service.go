@@ -57,6 +57,12 @@ type Notifier interface {
 	Devices()
 }
 
+// DeviceAnnouncer broadcasts the account device list after the master saves a
+// newly paired certificate. A secondary has no account key and passes nil.
+type DeviceAnnouncer interface {
+	Broadcast() error
+}
+
 // Service pairs another device with the local account. A device without the
 // account key can still join another account, but it cannot issue certificates.
 // One pairing stage is one inbound stream carrying one frame; the service never
@@ -75,14 +81,16 @@ type Service struct {
 
 // NewService returns the pairing service. accountKey is nil on a device that
 // does not hold the account private key. An empty accountID with a nil
-// accountKey means the device is still choosing an account to join. desktop
-// marks the local web or desktop client in its join token.
+// accountKey means the device is still choosing an account to join. announcer
+// is set only on the account master; desktop marks the local web or desktop
+// client in its join token.
 func NewService(
 	h host.Host,
 	accountID types.GhostID,
 	accountKey crypto.PrivKey,
 	store Store,
 	notifier Notifier,
+	announcer DeviceAnnouncer,
 	desktop bool,
 ) (*Service, error) {
 	switch {
@@ -108,7 +116,7 @@ func NewService(
 	sessions := newSessions()
 	sender := newSender(h)
 	handler := newHandler(
-		sessions, sender, store, accountKey, types.PeerID(h.ID().String()), notifier,
+		sessions, sender, store, accountKey, types.PeerID(h.ID().String()), notifier, announcer,
 	)
 
 	return &Service{

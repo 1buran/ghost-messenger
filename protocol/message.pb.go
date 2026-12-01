@@ -62,6 +62,9 @@ const (
 	// FILE is the durable file transfer. Its blob carries a
 	// GhostFileTransfer and its text carries the caption.
 	GhostMessage_FILE GhostMessage_Type = 19
+	// DEVICE_LIST carries a marshaled GhostDeviceList in blob. It is account
+	// control metadata and is never shown in history.
+	GhostMessage_DEVICE_LIST GhostMessage_Type = 20
 )
 
 // Enum value maps for GhostMessage_Type.
@@ -87,6 +90,7 @@ var (
 		17: "EDIT",
 		18: "EDIT_ACK",
 		19: "FILE",
+		20: "DEVICE_LIST",
 	}
 	GhostMessage_Type_value = map[string]int32{
 		"TEXT":            0,
@@ -109,6 +113,7 @@ var (
 		"EDIT":            17,
 		"EDIT_ACK":        18,
 		"FILE":            19,
+		"DEVICE_LIST":     20,
 	}
 )
 
@@ -279,14 +284,14 @@ var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\bprotocol\"\xc9\x03\n" +
+	"\rmessage.proto\x12\bprotocol\"\xda\x03\n" +
 	"\fGhostMessage\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x12\n" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12\x1c\n" +
 	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\x12\x12\n" +
-	"\x04blob\x18\x06 \x01(\fR\x04blob\"\x94\x02\n" +
+	"\x04blob\x18\x06 \x01(\fR\x04blob\"\xa5\x02\n" +
 	"\x04Type\x12\b\n" +
 	"\x04TEXT\x10\x00\x12\b\n" +
 	"\x04MEET\x10\x01\x12\t\n" +
@@ -309,7 +314,8 @@ const file_message_proto_rawDesc = "" +
 	"\x06DELETE\x10\x10\x12\b\n" +
 	"\x04EDIT\x10\x11\x12\f\n" +
 	"\bEDIT_ACK\x10\x12\x12\b\n" +
-	"\x04FILE\x10\x13\"8\n" +
+	"\x04FILE\x10\x13\x12\x0f\n" +
+	"\vDEVICE_LIST\x10\x14\"8\n" +
 	"\bEnvelope\x12\x18\n" +
 	"\apayload\x18\x01 \x01(\fR\apayload\x12\x12\n" +
 	"\x04sign\x18\x02 \x01(\fR\x04signB,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"

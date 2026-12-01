@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/1buran/ghost-messenger/identity"
 	"github.com/1buran/ghost-messenger/node/pairing"
@@ -29,6 +30,16 @@ func TestPairIssuesCertificate(t *testing.T) {
 
 	joinerCert := fixture.joinerStore.waitCert(t, joinerID)
 	fixture.masterStore.waitCert(t, joinerID)
+	select {
+	case <-fixture.masterNotifier.devices:
+	case <-time.After(3 * time.Second):
+		t.Fatal("❌ master did not refresh the device roster")
+	}
+	select {
+	case <-fixture.masterAnnouncer.called:
+	case <-time.After(3 * time.Second):
+		t.Fatal("❌ master did not broadcast the device list")
+	}
 
 	joinerEntry, err := identity.VerifyCert(joinerCert)
 	if err != nil {
@@ -146,16 +157,16 @@ func TestNewServiceRejectsInvalidConfig(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 
-	if _, err := pairing.NewService(nil, "", nil, newFakeStore(), nil, false); err == nil {
+	if _, err := pairing.NewService(nil, "", nil, newFakeStore(), nil, nil, false); err == nil {
 		t.Fatal("❌ NewService accepted a nil host")
 	}
-	if _, err := pairing.NewService(h, "", nil, nil, nil, false); err == nil {
+	if _, err := pairing.NewService(h, "", nil, nil, nil, nil, false); err == nil {
 		t.Fatal("❌ NewService accepted a nil store")
 	}
-	if _, err := pairing.NewService(h, "", key, newFakeStore(), nil, false); err == nil {
+	if _, err := pairing.NewService(h, "", key, newFakeStore(), nil, nil, false); err == nil {
 		t.Fatal("❌ NewService accepted a master without an account id")
 	}
-	if _, err := pairing.NewService(h, otherAccountID, key, newFakeStore(), nil, false); err == nil {
+	if _, err := pairing.NewService(h, otherAccountID, key, newFakeStore(), nil, nil, false); err == nil {
 		t.Fatal("❌ NewService accepted a mismatched account id")
 	}
 }

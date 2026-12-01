@@ -79,12 +79,14 @@ func (f *fakeStore) waitNoCert(t *testing.T, id types.PeerID) {
 type fakeNotifier struct {
 	succeeded chan types.PeerID
 	failed    chan types.PeerID
+	devices   chan struct{}
 }
 
 func newFakeNotifier() *fakeNotifier {
 	return &fakeNotifier{
 		succeeded: make(chan types.PeerID, 1),
 		failed:    make(chan types.PeerID, 1),
+		devices:   make(chan struct{}, 1),
 	}
 }
 
@@ -102,7 +104,28 @@ func (f *fakeNotifier) PairingFailed(peer types.PeerID) {
 	}
 }
 
-func (f *fakeNotifier) Devices() {}
+func (f *fakeNotifier) Devices() {
+	select {
+	case f.devices <- struct{}{}:
+	default:
+	}
+}
+
+type fakeAnnouncer struct {
+	called chan struct{}
+}
+
+func newFakeAnnouncer() *fakeAnnouncer {
+	return &fakeAnnouncer{called: make(chan struct{}, 1)}
+}
+
+func (f *fakeAnnouncer) Broadcast() error {
+	select {
+	case f.called <- struct{}{}:
+	default:
+	}
+	return nil
+}
 
 func waitNotification(t *testing.T, ch <-chan types.PeerID) types.PeerID {
 	t.Helper()
@@ -117,15 +140,16 @@ func waitNotification(t *testing.T, ch <-chan types.PeerID) types.PeerID {
 }
 
 type pairFixture struct {
-	master         *pairing.Service
-	joiner         *pairing.Service
-	masterHost     host.Host
-	joinerHost     host.Host
-	accountID      types.GhostID
-	masterStore    *fakeStore
-	joinerStore    *fakeStore
-	masterNotifier *fakeNotifier
-	joinerNotifier *fakeNotifier
+	master          *pairing.Service
+	joiner          *pairing.Service
+	masterHost      host.Host
+	joinerHost      host.Host
+	accountID       types.GhostID
+	masterStore     *fakeStore
+	joinerStore     *fakeStore
+	masterNotifier  *fakeNotifier
+	joinerNotifier  *fakeNotifier
+	masterAnnouncer *fakeAnnouncer
 }
 
 func newPairFixture(t *testing.T) pairFixture {
@@ -143,8 +167,9 @@ func newPairFixture(t *testing.T) pairFixture {
 
 	masterStore := newFakeStore()
 	masterNotifier := newFakeNotifier()
+	masterAnnouncer := newFakeAnnouncer()
 	master, err := pairing.NewService(
-		masterHost, accountID, masterKey, masterStore, masterNotifier, false,
+		masterHost, accountID, masterKey, masterStore, masterNotifier, masterAnnouncer, false,
 	)
 	if err != nil {
 		t.Fatal("❌", err)
@@ -152,7 +177,7 @@ func newPairFixture(t *testing.T) pairFixture {
 
 	joinerStore := newFakeStore()
 	joinerNotifier := newFakeNotifier()
-	joiner, err := pairing.NewService(joinerHost, "", nil, joinerStore, joinerNotifier, true)
+	joiner, err := pairing.NewService(joinerHost, "", nil, joinerStore, joinerNotifier, nil, true)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -160,15 +185,16 @@ func newPairFixture(t *testing.T) pairFixture {
 	joinerHost.SetStreamHandler(protocol.PairingStreamID, joiner.Handle)
 
 	return pairFixture{
-		master:         master,
-		joiner:         joiner,
-		masterHost:     masterHost,
-		joinerHost:     joinerHost,
-		accountID:      accountID,
-		masterStore:    masterStore,
-		joinerStore:    joinerStore,
-		masterNotifier: masterNotifier,
-		joinerNotifier: joinerNotifier,
+		master:          master,
+		joiner:          joiner,
+		masterHost:      masterHost,
+		joinerHost:      joinerHost,
+		accountID:       accountID,
+		masterStore:     masterStore,
+		joinerStore:     joinerStore,
+		masterNotifier:  masterNotifier,
+		joinerNotifier:  joinerNotifier,
+		masterAnnouncer: masterAnnouncer,
 	}
 }
 

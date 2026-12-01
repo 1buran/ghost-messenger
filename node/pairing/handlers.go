@@ -22,6 +22,7 @@ type handler struct {
 	accountKey crypto.PrivKey
 	local      types.PeerID
 	notifier   Notifier
+	announcer  DeviceAnnouncer
 }
 
 func newHandler(
@@ -31,6 +32,7 @@ func newHandler(
 	accountKey crypto.PrivKey,
 	local types.PeerID,
 	notifier Notifier,
+	announcer DeviceAnnouncer,
 ) *handler {
 	return &handler{
 		sessions:   sessions,
@@ -39,6 +41,7 @@ func newHandler(
 		accountKey: accountKey,
 		local:      local,
 		notifier:   notifier,
+		announcer:  announcer,
 	}
 }
 
@@ -57,6 +60,15 @@ func (h *handler) notifyFailed(peer types.PeerID) {
 func (h *handler) notifyDevices() {
 	if h.notifier != nil {
 		h.notifier.Devices()
+	}
+}
+
+func (h *handler) announceDevices() {
+	if h.announcer == nil {
+		return
+	}
+	if err := h.announcer.Broadcast(); err != nil {
+		logger.Warn("failed to broadcast the account device list", "error", err)
 	}
 }
 
@@ -188,6 +200,7 @@ func (h *handler) handleHelloAck(
 		return err
 	}
 	h.notifyDevices()
+	h.announceDevices()
 	return nil
 }
 

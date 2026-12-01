@@ -390,6 +390,37 @@ func TestServiceSendText(t *testing.T) {
 	}
 }
 
+func TestServiceQueueDeviceListStoresDurableControl(t *testing.T) {
+	t.Parallel()
+
+	svc, _, _, notify, rec := newTestService()
+	payload := []byte("signed-device-list")
+
+	id, err := svc.QueueDeviceList("ghost-1", payload)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if id == "" {
+		t.Fatal("❌ QueueDeviceList returned an empty message ID")
+	}
+	if len(rec.records) != 1 {
+		t.Fatalf("❌ stored records = %d, want 1", len(rec.records))
+	}
+	record := rec.records[0]
+	if record.msg.GetType() != protocol.GhostMessage_DEVICE_LIST {
+		t.Fatalf("❌ message type = %v, want DEVICE_LIST", record.msg.GetType())
+	}
+	if !bytes.Equal(record.msg.GetBlob(), payload) {
+		t.Fatal("❌ stored device list payload changed")
+	}
+	if record.status != messages.Queued || record.direction != messages.Outgoing {
+		t.Fatalf("❌ stored status = %v, direction = %v", record.status, record.direction)
+	}
+	if notify.sendID != "" {
+		t.Fatalf("❌ a control message was rendered in the chat: %q", notify.sendID)
+	}
+}
+
 func TestServiceSendTextWithoutStore(t *testing.T) {
 	t.Parallel()
 

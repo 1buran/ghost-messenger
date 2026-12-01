@@ -22,3 +22,11 @@ message GhostDeviceCert {
   GhostDevice body = 1;
   bytes sign = 2;
 }
+
+// GhostDeviceList is the account-key-signed set of devices that may act for the
+// account. version orders broadcasts and is reserved for add/remove updates.
+message GhostDeviceList {
+  uint64 version = 1;
+  repeated GhostDeviceCert devices = 2;
+  bytes sign = 3;
+}

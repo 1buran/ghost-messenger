@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- After a device is paired, the account master sends saved contacts a signed
+  account device list as a durable `DEVICE_LIST` control message. The list is
+  retried while a contact is offline, acknowledged after the certificates are
+  verified and stored, and never appears in chat history.
+
 ### Fixed
 
 - Pairing links no longer carry loopback or duplicate endpoints, and the

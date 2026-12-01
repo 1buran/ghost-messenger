@@ -729,6 +729,25 @@ func (s Service) SendBotStop(peer types.PeerID, to types.GhostID) {
 	}
 }
 
+// QueueDeviceList stores a signed account device list in the durable outgoing
+// queue. The list is a control message: it is retried while the contact is
+// offline and acknowledged like a regular message, but it is not shown in the
+// conversation.
+func (s Service) QueueDeviceList(to types.GhostID, payload []byte) (string, error) {
+	if len(payload) == 0 {
+		return "", errors.New("device list payload is empty")
+	}
+	msg := protocol.NewBlobMessage(s.fromID, protocol.GhostMessage_DEVICE_LIST, payload, "")
+	data, err := s.marshal(msg, to)
+	if err != nil {
+		return msg.GetId(), err
+	}
+	if err := s.save(msg, data, to); err != nil {
+		return msg.GetId(), err
+	}
+	return msg.GetId(), nil
+}
+
 // SendAck acknowledges a message from a saved contact.
 func (s Service) SendAck(msgID string, to types.GhostID) error {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_ACK, msgID)

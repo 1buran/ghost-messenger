@@ -44,6 +44,9 @@ message GhostMessage {
     // FILE is the durable file transfer. Its blob carries a
     // GhostFileTransfer and its text carries the caption.
     FILE = 19;
+    // DEVICE_LIST carries a marshaled GhostDeviceList in blob. It is account
+    // control metadata and is never shown in history.
+    DEVICE_LIST = 20;
   }
 
   Type type = 1;
