@@ -17,6 +17,12 @@ Instructions for AI agents working in this repository.
 - Before implementing a non-trivial design change, show the proposed code
   snippet and wait for explicit approval. Do not change files on a guess, even
   if the work is left uncommitted.
+- The git index is the maintainer's review state: never stage, unstage, reset
+  the index, or otherwise change what is staged. The maintainer stages files to
+  mark them reviewed.
+- Review starts when you report a change set as complete and continues until the
+  user explicitly approves committing, releasing, or pushing. Do not commit,
+  tag, push, update `CHANGELOG.md`, or write the worklog while review is active.
 
 ## Language policy
 
@@ -247,7 +253,7 @@ repository does not carry it.
 
 ## Commit & Pull Request Guidelines
 
-- Never commit or push without explicit approval from the user. Prepare the changes, show what was done, and wait for the user's go-ahead.
+- Never commit or push without explicit approval from the user. Prepare the changes, show what was done, and wait for the user's go-ahead. Review remains active from that report until the explicit approval.
 - Before committing Go changes, run `golangci-lint run --fix` from the repository root and make sure it reports 0 issues; it uses the project `.golangci.yml` and covers `gofmt`/`go vet`.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#specification): `type: description`, lowercase and imperative (e.g. `fix: prevent racing of requests`, `feat: add send media content`, `docs: document the public api`).
 - Keep the commit subject within 50 characters
