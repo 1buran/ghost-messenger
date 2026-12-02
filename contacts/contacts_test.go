@@ -19,6 +19,7 @@ type fakeRepo struct {
 	nodeByID    map[types.GhostID]types.PeerID
 	saved       map[types.GhostID]bool
 	bot         map[types.GhostID]bool
+	accountPubs map[types.GhostID][]byte
 	spec        map[types.GhostID][]byte
 	peers       []struct {
 		id    types.GhostID
@@ -56,6 +57,11 @@ func (f *fakeRepo) DeleteMessages(id types.GhostID) error {
 func (f *fakeRepo) RmbotPending(types.GhostID) bool { return false }
 func (f *fakeRepo) DeletePeer(id types.GhostID) error {
 	f.deletedPeer = id
+	delete(f.saved, id)
+	delete(f.nodeByID, id)
+	delete(f.bot, id)
+	delete(f.tags, id)
+	delete(f.accountPubs, id)
 	return nil
 }
 func (f *fakeRepo) MarkPeerAsBot(id types.GhostID) error {
@@ -85,9 +91,16 @@ func (f *fakeRepo) SavePeerAs(id types.GhostID, node types.PeerID, bot bool) err
 	f.nodeByID[id] = node
 	return nil
 }
-func (f *fakeRepo) SaveAccountPub(types.GhostID, []byte) error { return nil }
-func (f *fakeRepo) AccountPub(types.GhostID) ([]byte, bool, error) {
-	return nil, false, nil
+func (f *fakeRepo) SaveAccountPub(id types.GhostID, pub []byte) error {
+	if f.accountPubs == nil {
+		f.accountPubs = make(map[types.GhostID][]byte)
+	}
+	f.accountPubs[id] = bytes.Clone(pub)
+	return nil
+}
+func (f *fakeRepo) AccountPub(id types.GhostID) ([]byte, bool, error) {
+	pub, ok := f.accountPubs[id]
+	return bytes.Clone(pub), ok, nil
 }
 func (f *fakeRepo) PeerSaved(id types.GhostID) bool { return f.saved[id] }
 func (f *fakeRepo) PeerNode(id types.GhostID) (types.PeerID, error) {
@@ -117,10 +130,17 @@ func (f *fakeRepo) UpdateSpec(id types.GhostID, bs64 []byte) error {
 func (f *fakeRepo) LoadTags(id types.GhostID) ([]string, error) { return f.tags[id], nil }
 func (f *fakeRepo) SaveTag(id types.GhostID, tag string) error {
 	f.savedTag, f.savedTagVal = id, tag
+	if f.tags == nil {
+		f.tags = make(map[types.GhostID][]string)
+	}
+	if !slices.Contains(f.tags[id], tag) {
+		f.tags[id] = append(f.tags[id], tag)
+	}
 	return nil
 }
 func (f *fakeRepo) DeleteTag(id types.GhostID, tag string) error {
 	f.deletedTag, f.deletedTagVal = id, tag
+	f.tags[id] = slices.DeleteFunc(f.tags[id], func(item string) bool { return item == tag })
 	return nil
 }
 

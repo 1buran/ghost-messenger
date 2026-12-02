@@ -127,6 +127,44 @@ func (f *fakeAnnouncer) Broadcast() error {
 	return nil
 }
 
+type fakeContactsSyncer struct {
+	mu     sync.Mutex
+	called chan types.PeerID
+	status chan struct{}
+	err    error
+}
+
+func newFakeContactsSyncer() *fakeContactsSyncer {
+	return &fakeContactsSyncer{
+		called: make(chan types.PeerID, 1),
+		status: make(chan struct{}, 1),
+	}
+}
+
+func (f *fakeContactsSyncer) setErr(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
+}
+
+func (f *fakeContactsSyncer) PullContacts(peer types.PeerID) error {
+	f.mu.Lock()
+	err := f.err
+	f.mu.Unlock()
+	select {
+	case f.called <- peer:
+	default:
+	}
+	return err
+}
+
+func (f *fakeContactsSyncer) NotifyStatus() {
+	select {
+	case f.status <- struct{}{}:
+	default:
+	}
+}
+
 func waitNotification(t *testing.T, ch <-chan types.PeerID) types.PeerID {
 	t.Helper()
 
@@ -150,6 +188,7 @@ type pairFixture struct {
 	masterNotifier  *fakeNotifier
 	joinerNotifier  *fakeNotifier
 	masterAnnouncer *fakeAnnouncer
+	joinerContacts  *fakeContactsSyncer
 }
 
 func newPairFixture(t *testing.T) pairFixture {
@@ -169,7 +208,7 @@ func newPairFixture(t *testing.T) pairFixture {
 	masterNotifier := newFakeNotifier()
 	masterAnnouncer := newFakeAnnouncer()
 	master, err := pairing.NewService(
-		masterHost, accountID, masterKey, masterStore, masterNotifier, masterAnnouncer, false,
+		masterHost, accountID, masterKey, masterStore, masterNotifier, masterAnnouncer, nil, false,
 	)
 	if err != nil {
 		t.Fatal("❌", err)
@@ -177,7 +216,10 @@ func newPairFixture(t *testing.T) pairFixture {
 
 	joinerStore := newFakeStore()
 	joinerNotifier := newFakeNotifier()
-	joiner, err := pairing.NewService(joinerHost, "", nil, joinerStore, joinerNotifier, nil, true)
+	joinerContacts := newFakeContactsSyncer()
+	joiner, err := pairing.NewService(
+		joinerHost, "", nil, joinerStore, joinerNotifier, nil, joinerContacts, true,
+	)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -195,6 +237,7 @@ func newPairFixture(t *testing.T) pairFixture {
 		masterNotifier:  masterNotifier,
 		joinerNotifier:  joinerNotifier,
 		masterAnnouncer: masterAnnouncer,
+		joinerContacts:  joinerContacts,
 	}
 }
 

@@ -97,6 +97,12 @@ func RosterNotice(text string) []byte {
 	return renderTemplate("roster-notice.html", map[string]any{"Text": text})
 }
 
+// ContactsSynced renders the completed contact-sync status with the restart
+// action on Android and manual restart instructions on desktop and web.
+func ContactsSynced() []byte {
+	return renderTemplate("contacts-synced.html", nil)
+}
+
 // Status renders a short status line. State is "pending", "ok" or "error".
 func Status(text, state string) []byte {
 	class := "status " + state

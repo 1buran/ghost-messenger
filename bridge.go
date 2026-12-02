@@ -31,6 +31,7 @@ import (
 	"github.com/1buran/ghost-messenger/node"
 	"github.com/1buran/ghost-messenger/node/device"
 	"github.com/1buran/ghost-messenger/node/pairing"
+	"github.com/1buran/ghost-messenger/node/syncer"
 	"github.com/1buran/ghost-messenger/presence"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/settings"
@@ -251,6 +252,12 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 	dis.Start(ctx)
 
+	syncContacts, err := syncer.NewContactsSyncer(h, deviceID, accountKey, store, roster, bus, dis)
+	if err != nil {
+		logger.Error("create contact sync service failed", "error", err)
+		return
+	}
+
 	alias := roster.Alias(id)
 
 	fileTransferRepo, err := files.New(store, roster, filepath.Join(storagePath, "files"))
@@ -277,7 +284,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 
 	pairingService, err := pairing.NewService(
-		h, id, accountKey, store, bus, deviceAnnouncer, desktop,
+		h, id, accountKey, store, bus, deviceAnnouncer, syncContacts, desktop,
 	)
 	if err != nil {
 		logger.Error("create pairing service failed", "error", err)
@@ -287,7 +294,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	onboarding := newOnboardingState(false, store, nil, localName)
 	var onboardingPairing *pairing.Service
 	if onboardingActive {
-		onboardingPairing, err = pairing.NewService(h, "", nil, store, bus, nil, desktop)
+		onboardingPairing, err = pairing.NewService(h, "", nil, store, bus, nil, syncContacts, desktop)
 		if err != nil {
 			logger.Error("create onboarding pairing service failed", "error", err)
 			return
@@ -435,6 +442,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	h.SetStreamHandler(protocol.ChatStreamID,
 		node.GhostMessageStreamHandler(ctx, roster, dispatcher, devices))
+	h.SetStreamHandler(protocol.SyncContactsStreamID, syncContacts.Handle)
 	h.SetStreamHandler(protocol.DeviceControlStreamID, devices.HandleControl)
 	h.SetStreamHandler(protocol.PairingStreamID, func(stream network.Stream) {
 		if onboarding.Active() && onboardingPairing != nil {
@@ -460,7 +468,8 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences, onboarding))
+	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences, onboarding, syncContacts))
+	mux.HandleFunc("POST /sync/contacts/status", handlers.SyncContactsStatus(syncContacts))
 	if onboardingActive {
 		mux.HandleFunc("POST /onboarding/create", handlers.CreateAccount(onboarding))
 		mux.HandleFunc("POST /onboarding/join", handlers.JoinAccount(onboarding))

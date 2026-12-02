@@ -13,6 +13,10 @@ const (
 	// PairingStreamID carries the account-device pairing exchange.
 	PairingStreamID = "/ghost/pair/1.0.0"
 
+	// SyncContactsStreamID carries the account contact snapshot to a device
+	// joining the account.
+	SyncContactsStreamID = "/ghost/sync/contacts/1.0.0"
+
 	// BotProtocolID marks peers that serve the bot protocol.
 	BotProtocolID = "/ghost/bot/1.0.1"
 )

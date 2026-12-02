@@ -88,6 +88,10 @@ const (
 	PairFailedMsg SSEMessageType = "PairFailed"
 	// DevicesMsg asks the Settings device list to reload.
 	DevicesMsg SSEMessageType = "Devices"
+	// SyncContactsMsg reports that the initial contact snapshot is still pending.
+	SyncContactsMsg SSEMessageType = "Sync-Contacts"
+	// SyncContactsDoneMsg reports that the initial contact snapshot was applied.
+	SyncContactsDoneMsg SSEMessageType = "Sync-Contacts-Done"
 
 	// PresenceMsg carries one rendered contact row; the row uses an htmx
 	// out-of-band swap to replace its existing #peer-<id> element.
@@ -239,7 +243,24 @@ func (b *Bus) NotifyInfo(text string) {
 func (b *Bus) PairingSucceeded(types.PeerID) {
 	b.dispatcher.Dispatch(SSEMessage{
 		Type: PairedMsg,
-		Text: htmlpart.Status("Pairing complete", "ok"),
+		Text: htmlpart.Status("Devices paired.", "ok"),
+	})
+}
+
+// ContactsStatus reports the initial contact sync state to the UI. The
+// pending event starts step two; the synced event lets the onboarding screen
+// finish and the startup gate reload into the application.
+func (b *Bus) ContactsStatus(synced bool) {
+	if synced {
+		b.dispatcher.Dispatch(SSEMessage{
+			Type: SyncContactsDoneMsg,
+			Text: htmlpart.ContactsSynced(),
+		})
+		return
+	}
+	b.dispatcher.Dispatch(SSEMessage{
+		Type: SyncContactsMsg,
+		Text: htmlpart.Status("Step 2. Syncing contacts...", "pending"),
 	})
 }
 

@@ -2297,6 +2297,17 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
     return;
   }
 
+  // The initial contact snapshot arrives as a separate asynchronous event.
+  // Refresh the roster on every status and leave the startup gate only after
+  // the snapshot has been applied.
+  if (e.detail.type === "Sync-Contacts" || e.detail.type === "Sync-Contacts-Done") {
+    document.body.dispatchEvent(new CustomEvent("contactsChanged", { bubbles: true }));
+  }
+  if (e.detail.type === "Sync-Contacts-Done" && document.getElementById("contacts-syncing")) {
+    window.location.reload();
+    return;
+  }
+
   // An accepted meet request and a contact's name change both arrive as Meet:
   // the contact list has changed, so refresh it without waiting for the timer.
   if (e.detail.type === "Meet") {

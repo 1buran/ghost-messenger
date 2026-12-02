@@ -63,6 +63,15 @@ type DeviceAnnouncer interface {
 	Broadcast() error
 }
 
+// ContactsSyncer asks the account master for the contact snapshot. The request
+// is sent asynchronously; the snapshot arrives on a separate inbound stream.
+// A device that joins an account uses it before completing pairing; the master
+// does not call it.
+type ContactsSyncer interface {
+	PullContacts(peer types.PeerID) error
+	NotifyStatus()
+}
+
 // Service pairs another device with the local account. A device without the
 // account key can still join another account, but it cannot issue certificates.
 // One pairing stage is one inbound stream carrying one frame; the service never
@@ -91,6 +100,7 @@ func NewService(
 	store Store,
 	notifier Notifier,
 	announcer DeviceAnnouncer,
+	syncer ContactsSyncer,
 	desktop bool,
 ) (*Service, error) {
 	switch {
@@ -116,7 +126,7 @@ func NewService(
 	sessions := newSessions()
 	sender := newSender(h)
 	handler := newHandler(
-		sessions, sender, store, accountKey, types.PeerID(h.ID().String()), notifier, announcer,
+		sessions, sender, store, accountKey, types.PeerID(h.ID().String()), notifier, announcer, syncer,
 	)
 
 	return &Service{

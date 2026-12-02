@@ -65,8 +65,8 @@ func TestJoinAccountRendersLink(t *testing.T) {
 		onboarding.link,
 		`src="/onboarding/qr"`,
 		`id="onboarding-status"`,
-		`sse-swap="Paired,PairFailed"`,
-		"restart Ghost Messenger",
+		`sse-swap="Paired,PairFailed,Sync-Contacts,Sync-Contacts-Done"`,
+		"Waiting for the master...",
 	} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ body does not contain %q: %s", want, rr.Body.String())
@@ -108,7 +108,7 @@ func TestRootRendersOnboardingChoice(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
 
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), onboarding)(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), onboarding, nil)(rr, req)
 
 	for _, want := range []string{
 		`id="onboarding"`,
@@ -131,13 +131,13 @@ func TestRootRendersOnboardingJoin(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
 
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), onboarding)(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), onboarding, nil)(rr, req)
 
 	for _, want := range []string{
 		onboarding.link,
 		`src="/onboarding/qr"`,
-		`sse-swap="Paired,PairFailed"`,
-		"restart Ghost Messenger",
+		`sse-swap="Paired,PairFailed,Sync-Contacts,Sync-Contacts-Done"`,
+		"Waiting for the master...",
 	} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ body does not contain %q", want)
@@ -153,5 +153,66 @@ func TestCreateAccountRejectsGet(t *testing.T) {
 
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)
+	}
+}
+
+type fakeContactsSyncer struct {
+	synced    bool
+	requested bool
+}
+
+func (f *fakeContactsSyncer) Synced() bool { return f.synced }
+
+func (f *fakeContactsSyncer) RequestContacts(context.Context) error {
+	f.requested = true
+	return nil
+}
+
+func TestRootRendersContactSyncGate(t *testing.T) {
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	rr := httptest.NewRecorder()
+
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, &fakeContactsSyncer{synced: false})(rr, req)
+
+	for _, want := range []string{
+		`id="contacts-syncing"`,
+		"Syncing contacts",
+		"Step 2",
+	} {
+		if !strings.Contains(rr.Body.String(), want) {
+			t.Fatalf("❌ body does not contain %q", want)
+		}
+	}
+
+	rr = httptest.NewRecorder()
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, &fakeContactsSyncer{synced: true})(rr, req)
+	if strings.Contains(rr.Body.String(), `id="contacts-syncing"`) {
+		t.Fatal("❌ synced device still renders the contact sync gate")
+	}
+}
+
+func TestSyncContactsStatusGate(t *testing.T) {
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/sync/contacts/status", nil)
+	pending := &fakeContactsSyncer{synced: false}
+	rr := httptest.NewRecorder()
+	SyncContactsStatus(pending)(rr, req)
+	if !pending.requested {
+		t.Fatal("❌ pending status did not trigger a contact pull")
+	}
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "Step 2. Syncing contacts...") {
+		t.Fatalf("❌ pending status = %d %q", rr.Code, rr.Body.String())
+	}
+	if got := rr.Header().Get("HX-Redirect"); got != "" {
+		t.Fatalf("❌ pending status redirect = %q, want empty", got)
+	}
+
+	synced := &fakeContactsSyncer{synced: true}
+	rr = httptest.NewRecorder()
+	SyncContactsStatus(synced)(rr, req)
+	if synced.requested {
+		t.Fatal("❌ synced status triggered an unnecessary contact pull")
+	}
+	if got := rr.Header().Get("HX-Redirect"); got != "/" {
+		t.Fatalf("❌ synced status redirect = %q, want /", got)
 	}
 }

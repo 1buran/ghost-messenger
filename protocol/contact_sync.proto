@@ -1,0 +1,46 @@
+syntax = "proto3";
+package protocol;
+
+option go_package = "github.com/1buran/ghost-messenger/protocol";
+
+// GhostContactSync is one frame of one short contact-sync stream. Every frame
+// travels on its own stream and is read as a one-way message: PULL_CONTACTS is
+// sent by the joining device, PUSH_CONTACTS is sent by the account master, and
+// ACK or ERROR reports the result. No side waits for a reply on the stream it
+// just wrote.
+message GhostContactSync {
+  enum Type {
+    PULL_CONTACTS = 0;
+    PUSH_CONTACTS = 1;
+    ACK = 2;
+    ERROR = 3;
+  }
+
+  // id is the snapshot UUID carried by ACK and ERROR.
+  string id = 1;
+  Type type = 2;
+  GhostContactSnapshot snapshot = 3;
+  string error = 4;
+}
+
+// GhostContactSnapshot is the account-key-signed contact list. id identifies
+// this snapshot for ACK/ERROR correlation; version orders snapshots, and a
+// device ignores an older or equal version.
+message GhostContactSnapshot {
+  string id = 1;
+  string account_id = 2;
+  uint64 version = 3;
+  repeated GhostContact contacts = 4;
+  bytes sign = 5;
+}
+
+// GhostContact is one complete contact record. account_pub is the trust anchor
+// used to verify messages from the contact; node is its last known device.
+message GhostContact {
+  string id = 1;
+  string alias = 2;
+  string node = 3;
+  bytes account_pub = 4;
+  bool bot = 5;
+  repeated string tags = 6;
+}

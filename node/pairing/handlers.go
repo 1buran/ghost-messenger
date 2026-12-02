@@ -23,6 +23,7 @@ type handler struct {
 	local      types.PeerID
 	notifier   Notifier
 	announcer  DeviceAnnouncer
+	syncer     ContactsSyncer
 }
 
 func newHandler(
@@ -33,6 +34,7 @@ func newHandler(
 	local types.PeerID,
 	notifier Notifier,
 	announcer DeviceAnnouncer,
+	syncer ContactsSyncer,
 ) *handler {
 	return &handler{
 		sessions:   sessions,
@@ -42,6 +44,7 @@ func newHandler(
 		local:      local,
 		notifier:   notifier,
 		announcer:  announcer,
+		syncer:     syncer,
 	}
 }
 
@@ -69,6 +72,23 @@ func (h *handler) announceDevices() {
 	}
 	if err := h.announcer.Broadcast(); err != nil {
 		logger.Warn("failed to broadcast the account device list", "error", err)
+	}
+}
+
+// pullContacts asks the account master for the roster before the device
+// completes pairing. The snapshot arrives later on a separate inbound stream.
+func (h *handler) pullContacts(remote types.PeerID) {
+	if h.syncer == nil {
+		return
+	}
+	if err := h.syncer.PullContacts(remote); err != nil {
+		logger.Warn("failed to request contacts after pairing", "device", remote, "error", err)
+	}
+}
+
+func (h *handler) notifyContactsStatus() {
+	if h.syncer != nil {
+		h.syncer.NotifyStatus()
 	}
 }
 
@@ -218,6 +238,7 @@ func (h *handler) handleCompleteAck(
 	}
 	logger.Success("paired with account", "account", from.accountID)
 	h.notifySucceeded(remote)
+	h.notifyContactsStatus()
 	return nil
 }
 
@@ -246,6 +267,7 @@ func (h *handler) handleAccept(
 	}); err != nil {
 		return err
 	}
+	h.pullContacts(remote)
 	if err := h.sender.complete(remote, frame.GetSecret()); err != nil {
 		h.notifyFailed(remote)
 		return err

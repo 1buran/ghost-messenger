@@ -62,12 +62,41 @@ func TestPairIssuesCertificate(t *testing.T) {
 	if got := waitNotification(t, fixture.joinerNotifier.succeeded); got != masterID {
 		t.Fatalf("❌ joiner pairing notification = %q, want %q", got, masterID)
 	}
+	select {
+	case got := <-fixture.joinerContacts.called:
+		if got != masterID {
+			t.Fatalf("❌ contact pull peer = %q, want %q", got, masterID)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("❌ joiner did not pull contacts before completing pairing")
+	}
+	select {
+	case <-fixture.joinerContacts.status:
+	case <-time.After(3 * time.Second):
+		t.Fatal("❌ joiner did not publish the contact sync status")
+	}
 
 	// ACCEPT carries only the joining device certificate; the secondary does
 	// not store a separate master certificate.
 	if ids := fixture.joinerStore.ids(); len(ids) != 1 || ids[0] != joinerID {
 		t.Fatalf("❌ joiner store = %v, want only %s", ids, joinerID)
 	}
+}
+
+func TestPairCompletesWhenContactSyncFails(t *testing.T) {
+	fixture := newPairFixture(t)
+	fixture.joinerContacts.setErr(errors.New("contact pull failed"))
+	joinerID := types.PeerID(fixture.joinerHost.ID().String())
+
+	link, err := fixture.joiner.StartJoin("Phone")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := fixture.master.Pair(context.Background(), link); err != nil {
+		t.Fatal("❌", err)
+	}
+	fixture.joinerStore.waitCert(t, joinerID)
+	waitNotification(t, fixture.joinerNotifier.succeeded)
 }
 
 func TestPairRejectsWrongSecret(t *testing.T) {
@@ -157,16 +186,16 @@ func TestNewServiceRejectsInvalidConfig(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 
-	if _, err := pairing.NewService(nil, "", nil, newFakeStore(), nil, nil, false); err == nil {
+	if _, err := pairing.NewService(nil, "", nil, newFakeStore(), nil, nil, nil, false); err == nil {
 		t.Fatal("❌ NewService accepted a nil host")
 	}
-	if _, err := pairing.NewService(h, "", nil, nil, nil, nil, false); err == nil {
+	if _, err := pairing.NewService(h, "", nil, nil, nil, nil, nil, false); err == nil {
 		t.Fatal("❌ NewService accepted a nil store")
 	}
-	if _, err := pairing.NewService(h, "", key, newFakeStore(), nil, nil, false); err == nil {
+	if _, err := pairing.NewService(h, "", key, newFakeStore(), nil, nil, nil, false); err == nil {
 		t.Fatal("❌ NewService accepted a master without an account id")
 	}
-	if _, err := pairing.NewService(h, otherAccountID, key, newFakeStore(), nil, nil, false); err == nil {
+	if _, err := pairing.NewService(h, otherAccountID, key, newFakeStore(), nil, nil, nil, false); err == nil {
 		t.Fatal("❌ NewService accepted a mismatched account id")
 	}
 }

@@ -1,0 +1,18 @@
+<div class="space-y-2">
+  <div class="status ok">Contacts synced.</div>
+  <p x-show="isAndroid" x-cloak class="text-[0.65rem] leading-relaxed">
+    Please press the button to restart the messenger.
+  </p>
+  <button
+    type="button"
+    x-show="isAndroid"
+    x-cloak
+    @click="confirmExit()"
+    class="w-full cursor-pointer rounded border border-ghost-purple/40 px-3 py-2 text-[0.65rem] uppercase tracking-[0.15em] text-ghost-neon transition-colors hover:bg-ghost-purple/30"
+  >
+    Restart Ghost Messenger
+  </button>
+  <p x-show="!isAndroid" x-cloak class="text-[0.65rem] leading-relaxed text-amber-400/80">
+    Quit Ghost Messenger and start it again to use the account.
+  </p>
+</div>

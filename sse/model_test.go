@@ -102,7 +102,7 @@ func TestBusNotifyPairingGoesThroughDispatcher(t *testing.T) {
 	select {
 	case frame := <-SSEMEssageBus:
 		got := string(frame.Bytes())
-		if !strings.Contains(got, "event: Paired") || !strings.Contains(got, "Pairing complete") {
+		if !strings.Contains(got, "event: Paired") || !strings.Contains(got, "Devices paired.") {
 			t.Fatalf("❌ unexpected frame: %s", got)
 		}
 	case <-time.After(2 * time.Second):
@@ -337,5 +337,43 @@ func TestSSEMessageBytesPrefixesEveryLine(t *testing.T) {
 	want := "event: Presence\ndata: \ndata: <div\ndata: class=\"x\">\ndata: </div>\ndata: \n\n"
 	if got := string(msg.Bytes()); got != want {
 		t.Fatalf("❌ SSE frame = %q, want %q", got, want)
+	}
+}
+
+func TestBusContactsStatusGoesThroughDispatcher(t *testing.T) {
+	// Serial: the test consumes from the shared package-level SSEMEssageBus.
+	for len(SSEMEssageBus) > 0 {
+		<-SSEMEssageBus
+	}
+
+	ctx := t.Context()
+	d := core.NewDispatcher()
+	d.RegisterConsumer(&SSEMessage{})
+	go d.Run(ctx)
+
+	bus := NewBus(d)
+	bus.ContactsStatus(false)
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		if !strings.Contains(got, "event: Sync-Contacts") ||
+			!strings.Contains(got, "Step 2. Syncing contacts...") {
+			t.Fatalf("❌ unexpected pending frame: %s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the pending contacts frame")
+	}
+
+	bus.ContactsStatus(true)
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		if !strings.Contains(got, "event: Sync-Contacts-Done") ||
+			!strings.Contains(got, "Contacts synced.") ||
+			!strings.Contains(got, "Restart Ghost Messenger") {
+			t.Fatalf("❌ unexpected synced frame: %s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the synced contacts frame")
 	}
 }

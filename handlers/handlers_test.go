@@ -622,7 +622,7 @@ func TestRootRendersLayout(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil)(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, nil)(rr, req)
 
 	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("❌ Content-Type = %q, want text/html", ct)
@@ -668,7 +668,7 @@ func TestRootReplaysAPendingMeetRequest(t *testing.T) {
 		alias: "Alice",
 		ok:    true,
 	}
-	Root("me", fakeAliaser{"me": "Me"}, meets, newFakeQuickReactions(), nil)(rr, req)
+	Root("me", fakeAliaser{"me": "Me"}, meets, newFakeQuickReactions(), nil, nil)(rr, req)
 
 	for _, want := range []string{
 		"ghost-AbCdEf12345",

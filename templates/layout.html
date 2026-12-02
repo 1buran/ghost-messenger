@@ -16,6 +16,7 @@
     class="flex flex-col w-full h-full overflow-hidden bg-[#0d0221] text-[#bc13fe]"
   >
     {{if .Onboarding}}{{template "onboarding" .}}{{end}}
+    {{if .Syncing}}{{template "syncing" .}}{{end}}
 
     <!-- TOP NAVIGATION BAR -->
     <header
