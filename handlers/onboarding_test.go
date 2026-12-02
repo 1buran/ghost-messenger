@@ -168,7 +168,7 @@ func (f *fakeContactsSyncer) RequestContacts(context.Context) error {
 	return nil
 }
 
-func TestRootRendersContactSyncGate(t *testing.T) {
+func TestRootRendersSyncContactsGate(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
 
@@ -187,7 +187,7 @@ func TestRootRendersContactSyncGate(t *testing.T) {
 	rr = httptest.NewRecorder()
 	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, &fakeContactsSyncer{synced: true})(rr, req)
 	if strings.Contains(rr.Body.String(), `id="contacts-syncing"`) {
-		t.Fatal("❌ synced device still renders the contact sync gate")
+		t.Fatal("❌ synced device still renders the sync contacts gate")
 	}
 }
 

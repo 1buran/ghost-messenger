@@ -136,7 +136,7 @@ func (s *ContactsSyncer) Handle(stream network.Stream) {
 	defer func() { _ = stream.Close() }()
 	_ = stream.SetDeadline(time.Now().Add(contactsSyncTimeout))
 
-	frame, err := protocol.ReadContactSync(stream)
+	frame, err := protocol.ReadSyncContacts(stream)
 	if err != nil {
 		logger.Warn("failed to read contact sync frame", "error", err)
 		return
@@ -144,17 +144,17 @@ func (s *ContactsSyncer) Handle(stream network.Stream) {
 	remote := types.PeerID(stream.Conn().RemotePeer().String())
 
 	switch frame.GetType() {
-	case protocol.GhostContactSync_PULL_CONTACTS:
+	case protocol.GhostSyncContacts_PULL_CONTACTS:
 		if err := s.handlePullContacts(remote); err != nil {
 			logger.Warn("failed to serve contact snapshot", "peer", remote, "error", err)
 		}
-	case protocol.GhostContactSync_PUSH_CONTACTS:
+	case protocol.GhostSyncContacts_PUSH_CONTACTS:
 		if err := s.handlePushContacts(remote, frame.GetSnapshot()); err != nil {
 			logger.Warn("failed to apply contact snapshot", "peer", remote, "error", err)
 		}
-	case protocol.GhostContactSync_ACK:
+	case protocol.GhostSyncContacts_ACK:
 		s.handleAck(remote, frame.GetId())
-	case protocol.GhostContactSync_ERROR:
+	case protocol.GhostSyncContacts_ERROR:
 		s.handleError(remote, frame.GetId(), frame.GetError())
 	default:
 		logger.Warn("unsupported contact sync frame", "peer", remote, "type", frame.GetType())
@@ -264,16 +264,16 @@ func (s *ContactsSyncer) handleError(remote types.PeerID, id string, text string
 }
 
 func (s *ContactsSyncer) sendPullContacts(ctx context.Context, peer types.PeerID) error {
-	return s.sendFrame(ctx, peer, &protocol.GhostContactSync{
-		Type: protocol.GhostContactSync_PULL_CONTACTS,
+	return s.sendFrame(ctx, peer, &protocol.GhostSyncContacts{
+		Type: protocol.GhostSyncContacts_PULL_CONTACTS,
 	})
 }
 
 func (s *ContactsSyncer) sendPushContacts(peer types.PeerID, snapshot *protocol.GhostContactSnapshot) error {
 	ctx, cancel := context.WithTimeout(context.Background(), contactsSyncTimeout)
 	defer cancel()
-	return s.sendFrame(ctx, peer, &protocol.GhostContactSync{
-		Type:     protocol.GhostContactSync_PUSH_CONTACTS,
+	return s.sendFrame(ctx, peer, &protocol.GhostSyncContacts{
+		Type:     protocol.GhostSyncContacts_PUSH_CONTACTS,
 		Snapshot: snapshot,
 		Id:       snapshot.GetId(),
 	})
@@ -282,8 +282,8 @@ func (s *ContactsSyncer) sendPushContacts(peer types.PeerID, snapshot *protocol.
 func (s *ContactsSyncer) sendAck(peer types.PeerID, id string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), contactsSyncTimeout)
 	defer cancel()
-	return s.sendFrame(ctx, peer, &protocol.GhostContactSync{
-		Type: protocol.GhostContactSync_ACK,
+	return s.sendFrame(ctx, peer, &protocol.GhostSyncContacts{
+		Type: protocol.GhostSyncContacts_ACK,
 		Id:   id,
 	})
 }
@@ -291,8 +291,8 @@ func (s *ContactsSyncer) sendAck(peer types.PeerID, id string) error {
 func (s *ContactsSyncer) sendError(peer types.PeerID, id string, text string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), contactsSyncTimeout)
 	defer cancel()
-	return s.sendFrame(ctx, peer, &protocol.GhostContactSync{
-		Type:  protocol.GhostContactSync_ERROR,
+	return s.sendFrame(ctx, peer, &protocol.GhostSyncContacts{
+		Type:  protocol.GhostSyncContacts_ERROR,
 		Id:    id,
 		Error: text,
 	})
@@ -300,7 +300,7 @@ func (s *ContactsSyncer) sendError(peer types.PeerID, id string, text string) er
 
 // sendFrame writes exactly one frame on a new stream and closes it. It never
 // reads from the stream.
-func (s *ContactsSyncer) sendFrame(ctx context.Context, peer types.PeerID, frame *protocol.GhostContactSync) error {
+func (s *ContactsSyncer) sendFrame(ctx context.Context, peer types.PeerID, frame *protocol.GhostSyncContacts) error {
 	peerID, err := peer.Decode()
 	if err != nil {
 		return fmt.Errorf("failed to decode contact sync peer: %w", err)
@@ -312,7 +312,7 @@ func (s *ContactsSyncer) sendFrame(ctx context.Context, peer types.PeerID, frame
 	defer func() { _ = stream.Close() }()
 	_ = stream.SetDeadline(time.Now().Add(contactsSyncTimeout))
 
-	if _, err := protocol.WriteContactSync(stream, frame); err != nil {
+	if _, err := protocol.WriteSyncContacts(stream, frame); err != nil {
 		return fmt.Errorf("failed to write contact sync frame: %w", err)
 	}
 	return nil

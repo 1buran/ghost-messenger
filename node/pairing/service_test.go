@@ -83,7 +83,7 @@ func TestPairIssuesCertificate(t *testing.T) {
 	}
 }
 
-func TestPairCompletesWhenContactSyncFails(t *testing.T) {
+func TestPairCompletesWhenSyncContactsFails(t *testing.T) {
 	fixture := newPairFixture(t)
 	fixture.joinerContacts.setErr(errors.New("contact pull failed"))
 	joinerID := types.PeerID(fixture.joinerHost.ID().String())
