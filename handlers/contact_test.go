@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -21,6 +22,7 @@ type fakeContactRoster struct {
 	aliases map[types.GhostID]string
 	added   []types.PeerID
 	set     map[types.GhostID]string
+	pins    map[types.GhostID][]byte
 }
 
 func (f *fakeContactRoster) Add(id types.GhostID, peer types.PeerID, _ bool) error {
@@ -34,6 +36,14 @@ func (f *fakeContactRoster) Alias(id types.GhostID) string { return f.aliases[id
 func (f *fakeContactRoster) ID(types.PeerID) types.GhostID { return f.id }
 
 func (f *fakeContactRoster) Saved(id types.GhostID) bool { return f.saved[id] }
+
+func (f *fakeContactRoster) PinAccount(id types.GhostID, pub []byte) error {
+	if f.pins == nil {
+		f.pins = map[types.GhostID][]byte{}
+	}
+	f.pins[id] = append([]byte(nil), pub...)
+	return nil
+}
 
 type fakeMeetRequester struct {
 	sent []types.PeerID
@@ -88,6 +98,40 @@ func TestAddContact(t *testing.T) {
 		t.Fatalf("❌ added = %v, want [%s]", roster.added, peer)
 	}
 	if got := roster.set[roster.id]; got != "Alice" {
+		t.Fatalf("❌ alias = %q, want Alice", got)
+	}
+	if len(meet.sent) != 1 || meet.sent[0] != peer {
+		t.Fatalf("❌ meet requests = %v, want [%s]", meet.sent, peer)
+	}
+}
+
+func TestAddAccountContact(t *testing.T) {
+	t.Parallel()
+
+	accountPub, accountID := newAccount(t)
+	peer := newPeerID(t)
+	roster := &fakeContactRoster{
+		id:      "AbCdEf12345",
+		saved:   map[types.GhostID]bool{},
+		aliases: map[types.GhostID]string{},
+		set:     map[types.GhostID]string{},
+	}
+	meet := &fakeMeetRequester{}
+	rr := httptest.NewRecorder()
+	AddContact(roster, meet, "own")(
+		rr, newContactRequest(t, identity.AccountInvite(accountID, accountPub, peer, "Alice")),
+	)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusOK, rr.Body.String())
+	}
+	if len(roster.added) != 1 || roster.added[0] != peer {
+		t.Fatalf("❌ added = %v, want [%s]", roster.added, peer)
+	}
+	if !bytes.Equal(roster.pins[accountID], accountPub) {
+		t.Fatalf("❌ pinned account key = %x, want %x", roster.pins[accountID], accountPub)
+	}
+	if got := roster.set[accountID]; got != "Alice" {
 		t.Fatalf("❌ alias = %q, want Alice", got)
 	}
 	if len(meet.sent) != 1 || meet.sent[0] != peer {

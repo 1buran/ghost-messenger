@@ -17,6 +17,7 @@ type ContactAdder interface {
 	Add(id types.GhostID, node types.PeerID, bot bool) error
 	Alias(id types.GhostID) string
 	ID(id types.PeerID) types.GhostID
+	PinAccount(id types.GhostID, pub []byte) error
 	Saved(id types.GhostID) bool
 	SetAlias(id types.GhostID, alias string)
 }
@@ -90,19 +91,22 @@ func AddContact(roster ContactAdder, meet MeetRequester, own types.GhostID) http
 			return
 		}
 
-		peer, alias, err := identity.ParseInvite(r.FormValue("link"))
+		invite, err := identity.ParseInviteLink(r.FormValue("link"))
 		if err != nil {
 			writeStatus(w, http.StatusBadRequest, err.Error(), "error")
 			return
 		}
 
-		id := roster.ID(peer)
+		id := invite.AccountID
+		if invite.Version == 1 {
+			id = roster.ID(invite.Node)
+		}
 		if id == own {
 			writeStatus(w, http.StatusBadRequest, "this is your own ghost id", "error")
 			return
 		}
 
-		alias = strings.TrimSpace(domain.Policy.Sanitize(alias))
+		alias := strings.TrimSpace(domain.Policy.Sanitize(invite.Alias))
 		if alias != "" && domain.ValidateAlias(alias) != nil {
 			alias = ""
 		}
@@ -119,14 +123,20 @@ func AddContact(roster ContactAdder, meet MeetRequester, own types.GhostID) http
 			return
 		}
 
-		if err := roster.Add(id, peer, false); err != nil {
+		if invite.Version == 2 {
+			if err := roster.PinAccount(id, invite.AccountPub); err != nil {
+				writeStatus(w, http.StatusInternalServerError, "failed to pin the account key", "error")
+				return
+			}
+		}
+		if err := roster.Add(id, invite.Node, false); err != nil {
 			writeStatus(w, http.StatusInternalServerError, "failed to add the contact", "error")
 			return
 		}
 		if alias != "" {
 			roster.SetAlias(id, alias)
 		}
-		if err := meet.Request(peer); err != nil {
+		if err := meet.Request(invite.Node); err != nil {
 			writeStatus(w, http.StatusInternalServerError, "failed to send the meet request", "error")
 			return
 		}

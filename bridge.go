@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 
@@ -180,6 +181,11 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	id := localEntry.AccountID
 	getPeerID = func() string { return string(id) }
+	accountPub, err := crypto.MarshalPublicKey(localEntry.AccountPub)
+	if err != nil {
+		logger.Error("failed to marshal the account public key", "error", err)
+		return
+	}
 
 	// The account private key lives only on the master. There the account key
 	// and the master device key are the same, so the legacy PeerID and GhostID
@@ -496,10 +502,8 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/search", handlers.Search(store, roster, fileTransferRepo))
 	mux.HandleFunc("GET /file/{id}", handlers.File(fileTransferRepo))
 	mux.HandleFunc("POST /set-alias", handlers.Alias(ident, domain.ValidateAlias))
-	// todo: a linked device must share an invite carrying the account ID and
-	// account public key; its own device peer id derives a different GhostID.
-	mux.HandleFunc("/share", handlers.Share(deviceID, id, roster))
-	mux.HandleFunc("/share/qr", handlers.ShareQR(deviceID, id, roster))
+	mux.HandleFunc("/share", handlers.Share(deviceID, id, accountPub, roster))
+	mux.HandleFunc("/share/qr", handlers.ShareQR(deviceID, id, accountPub, roster))
 	mux.HandleFunc("POST /contact", handlers.AddContact(roster, meet, id))
 	mux.HandleFunc("DELETE /contact", handlers.RemoveContact(roster, rmbot, dispatcher))
 	mux.HandleFunc("GET /contacts/tags/{id}", handlers.ContactTags(roster, ui.TagsPanel))

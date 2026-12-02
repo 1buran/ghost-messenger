@@ -1,7 +1,9 @@
 package identity
 
 import (
+	"bytes"
 	"crypto/rand"
+	"encoding/base64"
 	"net/url"
 	"strings"
 	"testing"
@@ -126,5 +128,94 @@ func TestParseInviteRejectsBadLinks(t *testing.T) {
 		if _, _, err := ParseInvite(tt.link); err == nil {
 			t.Fatalf("❌ ParseInvite(%q) succeeded, want an error", tt.link)
 		}
+	}
+}
+
+func newAccountKey(t *testing.T) ([]byte, types.GhostID) {
+	t.Helper()
+
+	key, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
+		t.Fatal("❌ failed to generate account key:", err)
+	}
+	pub, err := crypto.MarshalPublicKey(key.GetPublic())
+	if err != nil {
+		t.Fatal("❌ failed to marshal account key:", err)
+	}
+	id, err := AccountID(key.GetPublic())
+	if err != nil {
+		t.Fatal("❌ failed to derive account id:", err)
+	}
+	return pub, id
+}
+
+func TestAccountInviteRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	accountPub, accountID := newAccountKey(t)
+	node := newPeerID(t)
+	link := AccountInvite(accountID, accountPub, node, "Alice")
+
+	u, err := url.Parse(link)
+	if err != nil {
+		t.Fatal("❌ failed to parse account invite:", err)
+	}
+	if u.Path != "/"+string(accountID) {
+		t.Fatalf("❌ invite path = %q, want /%s", u.Path, accountID)
+	}
+	if got := u.Query().Get("v"); got != inviteVersionAccount {
+		t.Fatalf("❌ invite version = %q, want %q", got, inviteVersionAccount)
+	}
+	if got := u.Query().Get("node"); got != string(node) {
+		t.Fatalf("❌ invite node = %q, want %q", got, node)
+	}
+	if got := u.Query().Get("name"); got != "Alice" {
+		t.Fatalf("❌ invite name = %q, want Alice", got)
+	}
+
+	invite, err := ParseInviteLink(link)
+	if err != nil {
+		t.Fatal("❌ failed to parse the account invite:", err)
+	}
+	if invite.Version != 2 || invite.AccountID != accountID || invite.Node != node ||
+		invite.Alias != "Alice" || !bytes.Equal(invite.AccountPub, accountPub) {
+		t.Fatalf("❌ invite = %+v, want account %q node %q", invite, accountID, node)
+	}
+	if _, _, err := ParseInvite(link); err == nil {
+		t.Fatal("❌ a version 2 link parsed as a version 1 invite")
+	}
+}
+
+func TestAccountInviteRejectsKeyMismatch(t *testing.T) {
+	t.Parallel()
+
+	accountPub, _ := newAccountKey(t)
+	_, otherID := newAccountKey(t)
+	node := newPeerID(t)
+	if link := AccountInvite(otherID, accountPub, node, "Alice"); link != "" {
+		t.Fatal("❌ AccountInvite built a link for a mismatched account key")
+	}
+
+	u := url.URL{Scheme: inviteScheme, Host: inviteHost, Path: "/" + string(otherID)}
+	u.RawQuery = url.Values{
+		"v":    {inviteVersionAccount},
+		"key":  {base64.RawURLEncoding.EncodeToString(accountPub)},
+		"node": {string(node)},
+	}.Encode()
+	if _, err := ParseInviteLink(u.String()); err == nil {
+		t.Fatal("❌ an account key for another account parsed successfully")
+	}
+}
+
+func TestParseInviteLinkAcceptsV1(t *testing.T) {
+	t.Parallel()
+
+	peer := newPeerID(t)
+	invite, err := ParseInviteLink(Invite(peer, "Alice"))
+	if err != nil {
+		t.Fatal("❌ failed to parse a version 1 invite:", err)
+	}
+	if invite.Version != 1 || invite.Node != peer || invite.Alias != "Alice" {
+		t.Fatalf("❌ invite = %+v, want node %q alias Alice", invite, peer)
 	}
 }

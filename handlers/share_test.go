@@ -29,12 +29,35 @@ func newPeerID(t *testing.T) types.PeerID {
 	return types.PeerID(id.String())
 }
 
+func newAccount(t *testing.T) ([]byte, types.GhostID) {
+	t.Helper()
+
+	key, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
+		t.Fatal("❌ failed to generate account key:", err)
+	}
+	pub, err := crypto.MarshalPublicKey(key.GetPublic())
+	if err != nil {
+		t.Fatal("❌ failed to marshal account key:", err)
+	}
+	id, err := identity.AccountID(key.GetPublic())
+	if err != nil {
+		t.Fatal("❌ failed to derive account id:", err)
+	}
+	return pub, id
+}
+
 type fakeContactSource struct {
-	aliases map[types.GhostID]string
-	peers   map[types.GhostID]types.PeerID
+	aliases     map[types.GhostID]string
+	accountPubs map[types.GhostID][]byte
+	peers       map[types.GhostID]types.PeerID
 }
 
 func (f fakeContactSource) Alias(id types.GhostID) string { return f.aliases[id] }
+func (f fakeContactSource) AccountPub(id types.GhostID) ([]byte, bool, error) {
+	pub, ok := f.accountPubs[id]
+	return pub, ok, nil
+}
 func (f fakeContactSource) PeerID(id types.GhostID) types.PeerID {
 	return f.peers[id]
 }
@@ -42,15 +65,15 @@ func (f fakeContactSource) PeerID(id types.GhostID) types.PeerID {
 func TestShareOwnIdentity(t *testing.T) {
 	t.Parallel()
 
+	accountPub, ownGhost := newAccount(t)
 	ownPeer := newPeerID(t)
-	ownGhost := types.GhostID("AbCdEf12345")
 	contacts := fakeContactSource{
 		aliases: map[types.GhostID]string{ownGhost: "Alice"},
 	}
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/share", nil)
 	rr := httptest.NewRecorder()
-	Share(ownPeer, ownGhost, contacts)(rr, req)
+	Share(ownPeer, ownGhost, accountPub, contacts)(rr, req)
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusOK, rr.Body.String())
@@ -59,22 +82,55 @@ func TestShareOwnIdentity(t *testing.T) {
 		t.Fatalf("❌ Content-Type = %q, want text/plain; charset=utf-8", ct)
 	}
 
-	peer, alias, err := identity.ParseInvite(rr.Body.String())
+	invite, err := identity.ParseInviteLink(rr.Body.String())
 	if err != nil {
 		t.Fatal("❌ failed to parse the shared link:", err)
 	}
-	if peer != ownPeer || alias != "Alice" {
-		t.Fatalf("❌ invite = (%q, %q), want (%q, Alice)", peer, alias, ownPeer)
+	if invite.Version != 2 || invite.AccountID != ownGhost || invite.Node != ownPeer ||
+		invite.Alias != "Alice" || !bytes.Equal(invite.AccountPub, accountPub) {
+		t.Fatalf("❌ invite = %+v, want account %q node %q", invite, ownGhost, ownPeer)
+	}
+	if _, _, err := identity.ParseInvite(rr.Body.String()); err == nil {
+		t.Fatal("❌ a version 2 link parsed as a version 1 invite")
 	}
 }
 
-func TestShareSavedContact(t *testing.T) {
+func TestShareSavedAccountContact(t *testing.T) {
 	t.Parallel()
 
-	ownPeer := newPeerID(t)
-	ownGhost := types.GhostID("AbCdEf12345")
-	contactGhost := types.GhostID("ZzYyXx98765")
+	ownPub, ownGhost := newAccount(t)
+	contactPub, contactGhost := newAccount(t)
 	contactPeer := newPeerID(t)
+	contacts := fakeContactSource{
+		aliases:     map[types.GhostID]string{contactGhost: "Bobby"},
+		accountPubs: map[types.GhostID][]byte{contactGhost: contactPub},
+		peers:       map[types.GhostID]types.PeerID{contactGhost: contactPeer},
+	}
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/share?id="+string(contactGhost), nil)
+	rr := httptest.NewRecorder()
+	Share(newPeerID(t), ownGhost, ownPub, contacts)(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusOK, rr.Body.String())
+	}
+
+	invite, err := identity.ParseInviteLink(rr.Body.String())
+	if err != nil {
+		t.Fatal("❌ failed to parse the shared link:", err)
+	}
+	if invite.Version != 2 || invite.AccountID != contactGhost || invite.Node != contactPeer ||
+		invite.Alias != "Bobby" || !bytes.Equal(invite.AccountPub, contactPub) {
+		t.Fatalf("❌ invite = %+v, want account %q node %q", invite, contactGhost, contactPeer)
+	}
+}
+
+func TestShareSavedLegacyContact(t *testing.T) {
+	t.Parallel()
+
+	ownPub, ownGhost := newAccount(t)
+	contactPeer := newPeerID(t)
+	contactGhost := types.ShortID(contactPeer)
 	contacts := fakeContactSource{
 		aliases: map[types.GhostID]string{contactGhost: "Bobby"},
 		peers:   map[types.GhostID]types.PeerID{contactGhost: contactPeer},
@@ -82,28 +138,28 @@ func TestShareSavedContact(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/share?id="+string(contactGhost), nil)
 	rr := httptest.NewRecorder()
-	Share(ownPeer, ownGhost, contacts)(rr, req)
+	Share(newPeerID(t), ownGhost, ownPub, contacts)(rr, req)
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusOK, rr.Body.String())
 	}
 
-	peer, alias, err := identity.ParseInvite(rr.Body.String())
+	peerID, alias, err := identity.ParseInvite(rr.Body.String())
 	if err != nil {
 		t.Fatal("❌ failed to parse the shared link:", err)
 	}
-	if peer != contactPeer || alias != "Bobby" {
-		t.Fatalf("❌ invite = (%q, %q), want (%q, Bobby)", peer, alias, contactPeer)
+	if peerID != contactPeer || alias != "Bobby" {
+		t.Fatalf("❌ invite = (%q, %q), want (%q, Bobby)", peerID, alias, contactPeer)
 	}
 }
 
 func TestShareQR(t *testing.T) {
 	t.Parallel()
 
-	ownPeer := newPeerID(t)
+	accountPub, ownGhost := newAccount(t)
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/share/qr", nil)
 	rr := httptest.NewRecorder()
-	ShareQR(ownPeer, "AbCdEf12345", fakeContactSource{})(rr, req)
+	ShareQR(newPeerID(t), ownGhost, accountPub, fakeContactSource{})(rr, req)
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusOK, rr.Body.String())
@@ -121,7 +177,7 @@ func TestShareUnknownContact(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/share?id=missing", nil)
 	rr := httptest.NewRecorder()
-	Share(newPeerID(t), "AbCdEf12345", fakeContactSource{})(rr, req)
+	Share(newPeerID(t), "AbCdEf12345", nil, fakeContactSource{})(rr, req)
 
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNotFound)
@@ -133,7 +189,7 @@ func TestShareQRUnknownContact(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/share/qr?id=missing", nil)
 	rr := httptest.NewRecorder()
-	ShareQR(newPeerID(t), "AbCdEf12345", fakeContactSource{})(rr, req)
+	ShareQR(newPeerID(t), "AbCdEf12345", nil, fakeContactSource{})(rr, req)
 
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNotFound)
@@ -145,9 +201,29 @@ func TestShareWithoutNodePeer(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/share", nil)
 	rr := httptest.NewRecorder()
-	Share("", "AbCdEf12345", fakeContactSource{})(rr, req)
+	Share("", "AbCdEf12345", nil, fakeContactSource{})(rr, req)
 
 	if rr.Code != http.StatusServiceUnavailable {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusServiceUnavailable)
+	}
+}
+
+func TestShareSavedAccountContactWithoutKey(t *testing.T) {
+	t.Parallel()
+
+	ownPub, ownGhost := newAccount(t)
+	contactPeer := newPeerID(t)
+	contactGhost := types.GhostID("ZzYyXx98765")
+	contacts := fakeContactSource{
+		aliases: map[types.GhostID]string{contactGhost: "Bobby"},
+		peers:   map[types.GhostID]types.PeerID{contactGhost: contactPeer},
+	}
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/share?id="+string(contactGhost), nil)
+	rr := httptest.NewRecorder()
+	Share(newPeerID(t), ownGhost, ownPub, contacts)(rr, req)
+
+	if rr.Code != http.StatusInternalServerError {
+		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusInternalServerError, rr.Body.String())
 	}
 }
