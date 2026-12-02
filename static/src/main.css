@@ -102,19 +102,26 @@
 }
 
 .status {
-  @apply rounded border border-cyan-700/40 bg-cyan-900/10 px-2 py-1 text-[0.65rem] text-cyan-300;
+  @apply rounded bg-cyan-900/10 px-2 py-1 text-[0.65rem] text-cyan-300;
 }
 
 .status.ok {
-  @apply border-green-700/40 bg-green-900/10 text-green-400;
+  @apply bg-green-900/10 text-green-400;
 }
 
 .input-error {
-  @apply max-h-40 overflow-hidden text-red-400;
-  animation: input-error-fade 0.2s ease-out 3s forwards;
+  @apply text-red-400;
 }
 
-@keyframes input-error-fade {
+/* One fade-out for one-off statuses and form errors: 3s visible, then a
+   0.2s fade; hx-on:animationend removes the element. */
+.dismiss,
+.input-error {
+  @apply max-h-40 overflow-hidden;
+  animation: dismiss 0.2s ease-out 3s forwards;
+}
+
+@keyframes dismiss {
   to {
     max-height: 0;
     opacity: 0;

@@ -102,7 +102,8 @@ func TestBusNotifyPairingGoesThroughDispatcher(t *testing.T) {
 	select {
 	case frame := <-SSEMEssageBus:
 		got := string(frame.Bytes())
-		if !strings.Contains(got, "event: Paired") || !strings.Contains(got, "Devices paired.") {
+		if !strings.Contains(got, "event: Paired") || !strings.Contains(got, "Devices paired") ||
+			!strings.Contains(got, "dismiss") {
 			t.Fatalf("❌ unexpected frame: %s", got)
 		}
 	case <-time.After(2 * time.Second):
@@ -369,7 +370,7 @@ func TestBusContactsStatusGoesThroughDispatcher(t *testing.T) {
 	case frame := <-SSEMEssageBus:
 		got := string(frame.Bytes())
 		if !strings.Contains(got, "event: Sync-Contacts-Done") ||
-			!strings.Contains(got, "Contacts synced.") ||
+			!strings.Contains(got, "Contacts synced") ||
 			!strings.Contains(got, "Restart Ghost Messenger") {
 			t.Fatalf("❌ unexpected synced frame: %s", got)
 		}

@@ -158,10 +158,13 @@ func TestCreateAccountRejectsGet(t *testing.T) {
 
 type fakeContactsSyncer struct {
 	synced    bool
+	restart   bool
 	requested bool
 }
 
 func (f *fakeContactsSyncer) Synced() bool { return f.synced }
+
+func (f *fakeContactsSyncer) RestartRequired() bool { return f.restart }
 
 func (f *fakeContactsSyncer) RequestContacts(context.Context) error {
 	f.requested = true
@@ -188,6 +191,33 @@ func TestRootRendersSyncContactsGate(t *testing.T) {
 	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, &fakeContactsSyncer{synced: true})(rr, req)
 	if strings.Contains(rr.Body.String(), `id="contacts-syncing"`) {
 		t.Fatal("❌ synced device still renders the sync contacts gate")
+	}
+}
+
+func TestRootRendersRestartAfterContactSync(t *testing.T) {
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	rr := httptest.NewRecorder()
+
+	Root(
+		"me",
+		fakeAliaser{"me": "Alice"},
+		fakePendingMeets{},
+		newFakeQuickReactions(),
+		&fakeOnboarding{active: true},
+		&fakeContactsSyncer{synced: true, restart: true},
+	)(rr, req)
+
+	for _, want := range []string{
+		`id="onboarding-restart"`,
+		"Contacts synced",
+		"Restart Ghost Messenger",
+	} {
+		if !strings.Contains(rr.Body.String(), want) {
+			t.Fatalf("❌ body does not contain %q", want)
+		}
+	}
+	if strings.Contains(rr.Body.String(), "/onboarding/qr") {
+		t.Fatal("❌ restart screen still renders the pairing QR code")
 	}
 }
 

@@ -2297,13 +2297,39 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
     return;
   }
 
+  // The master's pairing form and the asynchronous Paired event update the
+  // same status element; remember that the event settled it first.
+  if (e.detail.type === "Paired" || e.detail.type === "PairFailed") {
+    const status = document.getElementById("pairing-status");
+    if (status) status.dataset.settled = "1";
+  }
+  if (e.detail.type === "Paired") {
+    const input = document.querySelector('#pairing-form input[name="link"]');
+    if (input) {
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+
   // The initial contact snapshot arrives as a separate asynchronous event.
-  // Refresh the roster on every status and leave the startup gate only after
-  // the snapshot has been applied.
+  // Refresh the roster on every status and leave the onboarding screen only
+  // after the snapshot has been applied: the reload renders the full-screen
+  // syncing overlay, then the restart screen.
   if (e.detail.type === "Sync-Contacts" || e.detail.type === "Sync-Contacts-Done") {
     document.body.dispatchEvent(new CustomEvent("contactsChanged", { bubbles: true }));
   }
-  if (e.detail.type === "Sync-Contacts-Done" && document.getElementById("contacts-syncing")) {
+  if (
+    e.detail.type === "Sync-Contacts" &&
+    document.getElementById("onboarding-status") &&
+    !document.getElementById("contacts-syncing")
+  ) {
+    window.location.reload();
+    return;
+  }
+  if (
+    e.detail.type === "Sync-Contacts-Done" &&
+    (document.getElementById("contacts-syncing") || document.getElementById("onboarding-status"))
+  ) {
     window.location.reload();
     return;
   }
@@ -2339,4 +2365,19 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
   if (e.detail.type === "Out") applyPendingFailures();
 
   ghost?.handleChatFrame?.(e.detail.type, ghost?.framePeer?.(e.detail.data) || "");
+});
+
+// The pairing POST response can land after the asynchronous Paired event and
+// overwrite the completed status. A new request clears the marker; a response
+// that arrives after the event is dropped.
+document.body.addEventListener("htmx:beforeRequest", (e) => {
+  if (!e.detail.elt?.closest?.("#pairing-form")) return;
+  const status = document.getElementById("pairing-status");
+  if (status) delete status.dataset.settled;
+});
+document.body.addEventListener("htmx:beforeSwap", (e) => {
+  if (e.detail.target?.id !== "pairing-status") return;
+  if (e.detail.requestConfig?.verb === "post" && e.detail.target.dataset.settled) {
+    e.detail.shouldSwap = false;
+  }
 });

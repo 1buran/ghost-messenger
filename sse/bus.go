@@ -243,7 +243,7 @@ func (b *Bus) NotifyInfo(text string) {
 func (b *Bus) PairingSucceeded(types.PeerID) {
 	b.dispatcher.Dispatch(SSEMessage{
 		Type: PairedMsg,
-		Text: htmlpart.Status("Devices paired.", "ok"),
+		Text: htmlpart.TransientStatus("Devices paired", "ok"),
 	})
 }
 

@@ -269,6 +269,9 @@ func TestSyncedTracksRuntimeMarker(t *testing.T) {
 	if svc.Synced() {
 		t.Fatal("❌ a pending device reports synced")
 	}
+	if svc.RestartRequired() {
+		t.Fatal("❌ a pending device requires a restart")
+	}
 
 	version := make([]byte, 8)
 	if err := store.SaveRuntime(contactsVersionKey(accountID), version); err != nil {
@@ -276,5 +279,34 @@ func TestSyncedTracksRuntimeMarker(t *testing.T) {
 	}
 	if !svc.Synced() {
 		t.Fatal("❌ a device with a stored snapshot version is not synced")
+	}
+	if !svc.RestartRequired() {
+		t.Fatal("❌ a synced secondary does not require a restart")
+	}
+}
+
+func TestMasterNeverRestartsAfterSync(t *testing.T) {
+	t.Parallel()
+
+	accountKey, accountID := newAccount(t)
+	masterHost := newTestHost(t, accountKey)
+	masterID, err := identity.DevicePeerID(accountKey.GetPublic())
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := newTestSyncStore(newTestDeviceCert(t, accountKey, accountKey, "master"))
+	svc, err := NewContactsSyncer(masterHost, masterID, accountKey, store, &fakeContacts{}, nil, nil)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	version := make([]byte, 8)
+	if err := store.SaveRuntime(contactsVersionKey(accountID), version); err != nil {
+		t.Fatal("❌", err)
+	}
+	if !svc.Synced() {
+		t.Fatal("❌ the master is not synced")
+	}
+	if svc.RestartRequired() {
+		t.Fatal("❌ the master requires a restart")
 	}
 }

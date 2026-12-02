@@ -105,11 +105,24 @@ func ContactsSynced() []byte {
 
 // Status renders a short status line. State is "pending", "ok" or "error".
 func Status(text, state string) []byte {
-	class := "status " + state
+	return renderTemplate("status.html", map[string]any{"Text": text, "Class": statusClass(state)})
+}
+
+// TransientStatus renders a status that fades out after a short delay and
+// removes itself. It is for one-off confirmations, not persistent state.
+func TransientStatus(text, state string) []byte {
+	return renderTemplate("status.html", map[string]any{
+		"Text":  text,
+		"Class": statusClass(state) + " dismiss",
+	})
+}
+
+// statusClass returns the template class for a status state.
+func statusClass(state string) string {
 	if state == "error" {
-		class = "input-error"
+		return "input-error"
 	}
-	return renderTemplate("status.html", map[string]any{"Text": text, "Class": class})
+	return "status " + state
 }
 
 // rowFlags carries the optional decorations shared by the message rows.

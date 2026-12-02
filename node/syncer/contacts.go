@@ -115,9 +115,23 @@ func (s *ContactsSyncer) Synced() bool {
 	if err != nil {
 		return false
 	}
-	if s.masterKey(local) != nil {
-		return true
+	return s.masterKey(local) != nil || s.snapshotApplied(local)
+}
+
+// RestartRequired reports whether a paired secondary has applied the initial
+// contact snapshot and still runs the pre-pairing process. The master never
+// needs a restart, and a secondary does not need one before the snapshot.
+func (s *ContactsSyncer) RestartRequired() bool {
+	local, err := s.localEntry()
+	if err != nil {
+		return false
 	}
+	return s.masterKey(local) == nil && s.snapshotApplied(local)
+}
+
+// snapshotApplied reports whether the initial contact snapshot version is
+// stored for the local account.
+func (s *ContactsSyncer) snapshotApplied(local identity.Entry) bool {
 	_, ok, err := s.store.LoadRuntime(contactsVersionKey(local.AccountID))
 	return err == nil && ok
 }

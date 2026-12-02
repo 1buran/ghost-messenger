@@ -23,9 +23,10 @@ type QuickReactionSource interface {
 }
 
 // ContactsSyncer requests the initial contact snapshot and reports whether it
-// was applied.
+// was applied and whether the process still needs a restart.
 type ContactsSyncer interface {
 	Synced() bool
+	RestartRequired() bool
 	RequestContacts(ctx context.Context) error
 }
 
@@ -53,6 +54,7 @@ func Root(
 			Onboarding     bool
 			JoinLink       string
 			Syncing        bool
+			Restart        template.HTML
 		}{
 			PeerID:         myPeerID,
 			Meet:           alias.Alias(myPeerID),
@@ -65,8 +67,13 @@ func Root(
 			data.Onboarding = true
 			data.JoinLink = onboarding.Link()
 		}
-		if syncContacts != nil && !syncContacts.Synced() {
-			data.Syncing = true
+		if syncContacts != nil {
+			if !syncContacts.Synced() {
+				data.Syncing = true
+			}
+			if data.Onboarding && syncContacts.RestartRequired() {
+				data.Restart = template.HTML(htmlpart.ContactsSynced()) //nolint:gosec // escaped by htmlpart
+			}
 		}
 
 		if id, alias, ok := meet.NextIncoming(); ok {

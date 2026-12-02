@@ -111,6 +111,20 @@ func TestStatusTemplate(t *testing.T) {
 	}
 }
 
+func TestTransientStatusTemplate(t *testing.T) {
+	t.Parallel()
+
+	html := TransientStatus("status text", "ok")
+	for _, want := range []string{
+		`class="status ok dismiss"`,
+		`hx-on:animationend="this.remove()"`,
+	} {
+		if !bytes.Contains(html, []byte(want)) {
+			t.Fatalf("❌ TransientStatus() = %s, want %q", html, want)
+		}
+	}
+}
+
 func TestMessageTemplates(t *testing.T) {
 	t.Parallel()
 
