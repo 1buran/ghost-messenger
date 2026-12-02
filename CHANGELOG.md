@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.30.0] - 2026-12-02
+
 ### Added
 
+- Contact sync between account devices: after pairing, the joining device
+  pulls the account roster from the master over `/ghost/sync/contacts/1.0.0`.
+  The snapshot is signed with the account key and carries every contact's
+  alias, last known node, account key, bot flag and tags; the joiner verifies
+  it, applies it and stores the version durably. Chat history and files are
+  not synced yet.
+- The startup gate shows "Syncing contacts" until the snapshot is applied,
+  then asks for a restart: Android offers a restart button, desktop and web
+  ask to quit and start the messenger again.
 - After a device is paired, the account master sends saved contacts a signed
   account device list as a durable `DEVICE_LIST` control message. The list is
   retried while a contact is offline, acknowledged after the certificates are
