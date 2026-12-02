@@ -138,7 +138,7 @@ done
 Rebuild protobuf things
 
 ```
-cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto file.proto device.proto device_control.proto pairing.proto
+cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto file.proto device.proto device_control.proto pairing.proto contact_sync.proto
 ```
 
 ### web client
