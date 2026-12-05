@@ -107,6 +107,13 @@ func (f *fakeRepo) PeerSaved(id types.GhostID) bool { return f.saved[id] }
 func (f *fakeRepo) PeerNode(id types.GhostID) (types.PeerID, error) {
 	return f.nodeByID[id], nil
 }
+func (f *fakeRepo) ContactNodes(id types.GhostID) ([]types.PeerID, error) {
+	node := f.nodeByID[id]
+	if node == "" {
+		return nil, nil
+	}
+	return []types.PeerID{node}, nil
+}
 func (f *fakeRepo) GhostID(id types.PeerID) types.GhostID { return f.ghostByPeer[id] }
 func (f *fakeRepo) DeviceAccount(types.PeerID) (types.GhostID, bool) {
 	return "", false

@@ -22,13 +22,16 @@ import (
 )
 
 type fakeChannel struct {
-	msg  *protocol.GhostMessage
-	data []byte
-	to   types.PeerID
-	err  error
+	msg       *protocol.GhostMessage
+	data      []byte
+	to        types.PeerID
+	err       error
+	connected map[types.PeerID]bool
+	attempts  []types.PeerID
 }
 
 func (f *fakeChannel) Send(_ context.Context, data []byte, to types.PeerID) error {
+	f.attempts = append(f.attempts, to)
 	f.data = data
 	f.msg = &protocol.GhostMessage{}
 	if err := proto.Unmarshal(data, f.msg); err != nil {
@@ -38,6 +41,13 @@ func (f *fakeChannel) Send(_ context.Context, data []byte, to types.PeerID) erro
 	return f.err
 }
 
+func (f *fakeChannel) Connected(id types.PeerID) bool {
+	if f.connected == nil {
+		return true
+	}
+	return f.connected[id]
+}
+
 type permanentSendFailure struct{}
 
 func (permanentSendFailure) Error() string   { return "permanent send failure" }
@@ -45,12 +55,19 @@ func (permanentSendFailure) Permanent() bool { return true }
 
 type fakeRepo struct {
 	peer  types.PeerID
+	nodes []types.PeerID
 	alias string
 	saved map[types.GhostID]bool
 }
 
 func (f *fakeRepo) PeerID(types.GhostID) types.PeerID { return f.peer }
-func (f *fakeRepo) Alias(types.GhostID) string        { return f.alias }
+func (f *fakeRepo) PeerIDs(types.GhostID) ([]types.PeerID, error) {
+	if f.nodes != nil {
+		return f.nodes, nil
+	}
+	return []types.PeerID{f.peer}, nil
+}
+func (f *fakeRepo) Alias(types.GhostID) string { return f.alias }
 func (f *fakeRepo) Saved(id types.GhostID) bool {
 	if f.saved == nil {
 		return true
@@ -701,6 +718,47 @@ func TestServiceRequeuesRetryableSend(t *testing.T) {
 	}
 	if notify.failedID != "" {
 		t.Fatalf("❌ NotifyFailed(%q), want none for a postponed message", notify.failedID)
+	}
+	if notify.alertText != "" {
+		t.Fatalf("❌ NotifyAlert(%q), want none for a postponed message", notify.alertText)
+	}
+}
+
+func TestServiceDeliversToConnectedContactNode(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, repo, _, rec := newTestService()
+	repo.nodes = []types.PeerID{"dead-node", "live-node"}
+	channel.connected = map[types.PeerID]bool{"live-node": true}
+
+	id, err := svc.SendText("hello", "ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(channel.attempts) != 1 || channel.attempts[0] != "live-node" {
+		t.Fatalf("❌ attempts = %v, want only live-node", channel.attempts)
+	}
+	if got := rec.statuses[id]; got != messages.WaitForAck {
+		t.Fatalf("❌ message status = %v, want WaitForAck", got)
+	}
+}
+
+func TestServicePostponesWhenNoContactNodeIsConnected(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, repo, notify, rec := newTestService()
+	repo.nodes = []types.PeerID{"dead-a", "dead-b"}
+	channel.connected = map[types.PeerID]bool{}
+
+	id, err := svc.SendText("hello", "ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(channel.attempts) != 0 {
+		t.Fatalf("❌ attempts = %v, want none", channel.attempts)
+	}
+	if got := rec.statuses[id]; got != messages.Queued {
+		t.Fatalf("❌ message status = %v, want Queued", got)
 	}
 	if notify.alertText != "" {
 		t.Fatalf("❌ NotifyAlert(%q), want none for a postponed message", notify.alertText)

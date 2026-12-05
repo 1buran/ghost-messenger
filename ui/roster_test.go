@@ -98,7 +98,14 @@ func (f *fakeStore) AccountPub(types.GhostID) ([]byte, bool, error) {
 
 func (f *fakeStore) PeerSaved(id types.GhostID) bool                 { return f.nodes[id] != "" }
 func (f *fakeStore) PeerNode(id types.GhostID) (types.PeerID, error) { return f.nodes[id], nil }
-func (f *fakeStore) GhostID(id types.PeerID) types.GhostID           { return types.GhostID(id) }
+func (f *fakeStore) ContactNodes(id types.GhostID) ([]types.PeerID, error) {
+	node := f.nodes[id]
+	if node == "" {
+		return nil, nil
+	}
+	return []types.PeerID{node}, nil
+}
+func (f *fakeStore) GhostID(id types.PeerID) types.GhostID { return types.GhostID(id) }
 func (f *fakeStore) DeviceAccount(types.PeerID) (types.GhostID, bool) {
 	return "", false
 }

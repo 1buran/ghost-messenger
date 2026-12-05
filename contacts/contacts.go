@@ -27,6 +27,7 @@ type Repository interface {
 	AccountPub(id types.GhostID) ([]byte, bool, error)
 	PeerSaved(id types.GhostID) bool
 	PeerNode(id types.GhostID) (types.PeerID, error)
+	ContactNodes(id types.GhostID) ([]types.PeerID, error)
 	GhostID(id types.PeerID) types.GhostID
 	DeviceAccount(id types.PeerID) (types.GhostID, bool)
 
@@ -104,6 +105,13 @@ func (s *Service) SetFileStore(files fileStore) {
 func (s *Service) PeerID(id types.GhostID) types.PeerID {
 	node, _ := s.repo.PeerNode(id)
 	return node
+}
+
+// PeerIDs returns every known transport node of the contact account: the
+// stored contact node and the devices with a saved account certificate. The
+// returned slice is read-only.
+func (s *Service) PeerIDs(id types.GhostID) ([]types.PeerID, error) {
+	return s.repo.ContactNodes(id)
 }
 
 func (s *Service) Saved(id types.GhostID) bool      { return s.repo.PeerSaved(id) }

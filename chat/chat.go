@@ -46,6 +46,7 @@ type connectionState interface {
 
 type Repository interface {
 	PeerID(id types.GhostID) types.PeerID
+	PeerIDs(id types.GhostID) ([]types.PeerID, error)
 	Alias(id types.GhostID) string
 	Saved(id types.GhostID) bool
 }
@@ -151,6 +152,39 @@ func (s Service) deliver(data []byte, to types.PeerID) error {
 	return s.channel.Send(ctx, data, to)
 }
 
+// deliverFirst tries the contact's known nodes in order until one accepts the
+// payload. A retryable failure on one node must not block another node of the
+// same account.
+func (s Service) deliverFirst(data []byte, targets []types.PeerID) error {
+	var permanent, retryable error
+	for _, to := range targets {
+		if state, ok := s.channel.(connectionState); ok && !state.Connected(to) {
+			continue
+		}
+		err := s.deliver(data, to)
+		if err == nil {
+			return nil
+		}
+		logger.Debug("failed to send to contact node", "peer", to, "error", err)
+		if isPermanent(err) {
+			if permanent == nil {
+				permanent = err
+			}
+			continue
+		}
+		if retryable == nil {
+			retryable = err
+		}
+	}
+	if retryable != nil {
+		return retryable
+	}
+	if permanent != nil {
+		return permanent
+	}
+	return errors.New("contact has no connected nodes")
+}
+
 // sendData sends an already marshaled payload to a saved contact.
 func (s Service) sendData(data []byte, to types.GhostID) error {
 	return s.sendDataTo(data, s.repo.PeerID(to))
@@ -187,9 +221,9 @@ func (s Service) Deliver(id []byte) error {
 		return nil
 	}
 
-	to := s.repo.PeerID(item.Peer)
-	if state, ok := s.channel.(connectionState); ok && !state.Connected(to) {
-		return s.handleSendError(item, errors.New("peer is not connected"))
+	targets, err := s.repo.PeerIDs(item.Peer)
+	if err != nil {
+		return s.handleSendError(item, fmt.Errorf("failed to load contact nodes: %w", err))
 	}
 
 	data, err := s.store.RawMessage(id)
@@ -207,7 +241,7 @@ func (s Service) Deliver(id []byte) error {
 		return nil
 	}
 
-	if err := s.deliver(data, to); err != nil {
+	if err := s.deliverFirst(data, targets); err != nil {
 		return s.handleSendError(item, err)
 	}
 

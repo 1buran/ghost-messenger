@@ -2,12 +2,17 @@ package storage
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
+	"github.com/libp2p/go-libp2p/core/crypto"
 
+	"github.com/1buran/ghost-messenger/cache"
 	"github.com/1buran/ghost-messenger/contacts"
+	"github.com/1buran/ghost-messenger/identity"
 	msg "github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/storage/devices"
@@ -25,7 +30,23 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
-const storageDir = "badgerdb"
+const (
+	storageDir = "badgerdb"
+	// contactNodesCacheTTL is the fallback lifetime of a contact-node list.
+	contactNodesCacheTTL = 24 * time.Hour
+	// contactNodesCacheLimit bounds the number of cached contact accounts.
+	contactNodesCacheLimit = 256
+)
+
+type contactNodesEntry struct {
+	nodes   []types.PeerID
+	expires time.Time
+}
+
+// Expired reports whether the cached list should be reloaded.
+func (e contactNodesEntry) Expired() bool {
+	return !time.Now().Before(e.expires)
+}
 
 // Storage is a facade to lowe level stores - repositories.
 // It should implement duplicates of all low-level methods to able forward specific actions
@@ -44,6 +65,9 @@ type Storage struct {
 	rmbot    *rmbot.Repo
 	runtime  *runtime.Repo
 	settings *settings.Repo
+
+	cacheContactNodes   *cache.Cache[types.GhostID, contactNodesEntry]
+	cacheContactNodesMu *sync.Mutex
 }
 
 // SaveRoom adds a room to the rooms repository.
@@ -74,7 +98,13 @@ func (s Storage) AliasPeer(id types.PeerID) string { return s.peers.AliasPeer(id
 func (s Storage) IsPeerBot(id types.GhostID) bool { return s.peers.BotFlag(id) }
 
 // DeletePeer removes the contact from the peers repository.
-func (s Storage) DeletePeer(id types.GhostID) error { return s.peers.Delete(id) }
+func (s Storage) DeletePeer(id types.GhostID) error {
+	if err := s.peers.Delete(id); err != nil {
+		return err
+	}
+	s.invalidateContactNodesCache(id)
+	return nil
+}
 
 // StageRmbot records a pending removal of the contact.
 func (s Storage) StageRmbot(id types.GhostID) error { return s.rmbot.Stage(id) }
@@ -147,16 +177,30 @@ func (s Storage) SaveAlias(id types.GhostID, alias string) error { return s.peer
 func (s Storage) BotFlag(id types.GhostID) bool { return s.peers.BotFlag(id) }
 
 // SavePeer saves the peer with the given bot flag.
-func (s Storage) SavePeer(id types.PeerID, bot bool) error { return s.peers.Save(id, bot) }
+func (s Storage) SavePeer(id types.PeerID, bot bool) error {
+	if err := s.peers.Save(id, bot); err != nil {
+		return err
+	}
+	s.invalidateContactNodesCache(s.GhostID(id))
+	return nil
+}
 
 // SavePeerAs saves node under the explicit account id.
 func (s Storage) SavePeerAs(id types.GhostID, node types.PeerID, bot bool) error {
-	return s.peers.SaveAs(id, node, bot)
+	if err := s.peers.SaveAs(id, node, bot); err != nil {
+		return err
+	}
+	s.invalidateContactNodesCache(id)
+	return nil
 }
 
 // SaveAccountPub pins the account public key for the contact.
 func (s Storage) SaveAccountPub(id types.GhostID, pub []byte) error {
-	return s.peers.SaveAccountPub(id, pub)
+	if err := s.peers.SaveAccountPub(id, pub); err != nil {
+		return err
+	}
+	s.invalidateContactNodesCache(id)
+	return nil
 }
 
 // AccountPub returns the pinned account public key and whether it exists.
@@ -166,7 +210,13 @@ func (s Storage) AccountPub(id types.GhostID) ([]byte, bool, error) {
 
 // SaveDevice stores a verified device certificate.
 func (s Storage) SaveDevice(id types.PeerID, cert *protocol.GhostDeviceCert) error {
-	return s.devices.Save(id, cert)
+	if err := s.devices.Save(id, cert); err != nil {
+		return err
+	}
+	if body := cert.GetBody(); body != nil && body.GetAccountId() != "" {
+		s.invalidateContactNodesCache(types.GhostID(body.GetAccountId()))
+	}
+	return nil
 }
 
 // LoadDevice returns the verified device certificate and whether it exists.
@@ -180,7 +230,16 @@ func (s Storage) LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDevice
 }
 
 // DeleteDevice removes the verified device certificate.
-func (s Storage) DeleteDevice(id types.PeerID) error { return s.devices.Delete(id) }
+func (s Storage) DeleteDevice(id types.PeerID) error {
+	accountID, ok := s.DeviceAccount(id)
+	if err := s.devices.Delete(id); err != nil {
+		return err
+	}
+	if ok {
+		s.invalidateContactNodesCache(accountID)
+	}
+	return nil
+}
 
 // LoadNodes returns the current master-owned account node list.
 func (s Storage) LoadNodes() (uint64, []*protocol.GhostNode, error) {
@@ -217,6 +276,90 @@ func (s Storage) DeviceAccount(id types.PeerID) (types.GhostID, bool) {
 		return "", false
 	}
 	return types.GhostID(cert.GetBody().GetAccountId()), true
+}
+
+// ContactNodes returns the stored contact node, the devices with a certificate
+// issued by the contact account, and the master device derived from the pinned
+// account key. Duplicate nodes are returned once. The list is cached and
+// invalidated by the writes that can change it. The returned slice is shared
+// with the cache and must not be modified.
+func (s Storage) ContactNodes(id types.GhostID) ([]types.PeerID, error) {
+	if id == "" {
+		return nil, nil
+	}
+	if s.cacheContactNodes == nil || s.cacheContactNodesMu == nil {
+		return s.loadContactNodes(id)
+	}
+
+	s.cacheContactNodesMu.Lock()
+	defer s.cacheContactNodesMu.Unlock()
+
+	if entry, ok := s.cacheContactNodes.Get(id); ok && !entry.Expired() {
+		return entry.nodes, nil
+	}
+	nodes, err := s.loadContactNodes(id)
+	if err != nil {
+		return nil, err
+	}
+	s.cacheContactNodes.Set(id, contactNodesEntry{
+		nodes:   nodes,
+		expires: time.Now().Add(contactNodesCacheTTL),
+	})
+	return nodes, nil
+}
+
+func (s Storage) loadContactNodes(id types.GhostID) ([]types.PeerID, error) {
+	nodes := make([]types.PeerID, 0)
+	seen := make(map[types.PeerID]struct{})
+	if node, err := s.peers.Node(id); err == nil && node != "" {
+		nodes = append(nodes, node)
+		seen[node] = struct{}{}
+	}
+	err := s.devices.List(func(peerID types.PeerID, cert *protocol.GhostDeviceCert) bool {
+		body := cert.GetBody()
+		if body == nil || types.GhostID(body.GetAccountId()) != id {
+			return true
+		}
+		if _, ok := seen[peerID]; ok {
+			return true
+		}
+		nodes = append(nodes, peerID)
+		seen[peerID] = struct{}{}
+		return true
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to load contact nodes: %w", err)
+	}
+
+	// Add the master node to the list of nodes used as message targets.
+	pub, ok, err := s.peers.AccountPub(id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load account public key: %w", err)
+	}
+	if ok {
+		accountPub, err := crypto.UnmarshalPublicKey(pub)
+		if err != nil {
+			return nil, fmt.Errorf("failed to unmarshal account public key: %w", err)
+		}
+		master, err := identity.DevicePeerID(accountPub)
+		if err != nil {
+			return nil, fmt.Errorf("failed to derive master peer id: %w", err)
+		}
+		if _, exists := seen[master]; !exists {
+			nodes = append(nodes, master)
+		}
+	}
+	return nodes, nil
+}
+
+func (s Storage) invalidateContactNodesCache(id types.GhostID) {
+	if s.cacheContactNodes == nil || s.cacheContactNodesMu == nil {
+		return
+	}
+	s.cacheContactNodesMu.Lock()
+	defer s.cacheContactNodesMu.Unlock()
+
+	s.cacheContactNodes.Delete(id)
 }
 
 // ContactExists reports whether the node belongs to a saved contact.
@@ -267,7 +410,11 @@ func (s Storage) LoadContactStates() ([]contacts.State, error) {
 // MergeContactState applies a newer replicated contact state and updates its
 // peer projection atomically.
 func (s Storage) MergeContactState(in contacts.State) (contacts.State, bool, error) {
-	return s.peers.MergeContactState(in)
+	out, changed, err := s.peers.MergeContactState(in)
+	if err == nil {
+		s.invalidateContactNodesCache(in.Record.ID)
+	}
+	return out, changed, err
 }
 
 // LoadTags returns the tags of the contact.
@@ -512,6 +659,8 @@ func InitStore(ctx context.Context, basePath string) (*Storage, error) {
 	}
 
 	s := &Storage{db: db}
+	s.cacheContactNodes = cache.NewCache[types.GhostID, contactNodesEntry](contactNodesCacheLimit)
+	s.cacheContactNodesMu = new(sync.Mutex)
 	s.rooms = rooms.New(db)
 	s.specs = specs.New(db)
 	s.peers = peers.New(db)

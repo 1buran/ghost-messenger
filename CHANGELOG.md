@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Direct messages now try every known node of the recipient account instead of
+  staying postponed for one offline contact node. The node list is cached for
+  24 hours and invalidated when device certificates, account keys or contact
+  routing change.
+
 ## [v0.31.0] - 2026-12-05
 
 ### Backward Incompatible Changes

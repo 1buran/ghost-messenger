@@ -3,10 +3,14 @@ package storage
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"slices"
 	"testing"
 	"time"
 
+	libp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
+
+	"github.com/1buran/ghost-messenger/identity"
 	msg "github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/sweeper"
@@ -146,6 +150,143 @@ func TestAccountNode(t *testing.T) {
 	}
 	if store.AccountNode("peer-2") {
 		t.Fatal("❌ AccountNode(peer-2) = true, want false")
+	}
+}
+
+func TestContactNodes(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	accountKey, _, err := libp2pcrypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	accountID, err := identity.AccountID(accountKey.GetPublic())
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	otherKey, _, err := libp2pcrypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	otherAccountID, err := identity.AccountID(otherKey.GetPublic())
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	device := func(account libp2pcrypto.PrivKey, name string) (types.PeerID, *protocol.GhostDeviceCert) {
+		key, _, err := libp2pcrypto.GenerateEd25519Key(rand.Reader)
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		id, err := identity.DevicePeerID(key.GetPublic())
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		cert, err := identity.IssueCert(account, key.GetPublic(), name, false, time.Now())
+		if err != nil {
+			t.Fatal("❌", err)
+		}
+		return id, cert
+	}
+
+	firstID, firstCert := device(accountKey, "first")
+	secondID, secondCert := device(accountKey, "second")
+	otherID, otherCert := device(otherKey, "other")
+	for id, cert := range map[types.PeerID]*protocol.GhostDeviceCert{
+		firstID: firstCert, secondID: secondCert, otherID: otherCert,
+	} {
+		if err := store.SaveDevice(id, cert); err != nil {
+			t.Fatal("❌", err)
+		}
+	}
+	if err := store.SavePeerAs(accountID, firstID, false); err != nil {
+		t.Fatal("❌", err)
+	}
+	accountPub, err := libp2pcrypto.MarshalPublicKey(accountKey.GetPublic())
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	masterID, err := identity.DevicePeerID(accountKey.GetPublic())
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := store.SaveAccountPub(accountID, accountPub); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	nodes, err := store.ContactNodes(accountID)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(nodes) != 3 ||
+		!slices.Contains(nodes, firstID) ||
+		!slices.Contains(nodes, secondID) ||
+		!slices.Contains(nodes, masterID) {
+		t.Fatalf("❌ ContactNodes = %v, want first, second and master", nodes)
+	}
+	if _, ok := store.cacheContactNodes.Get(accountID); !ok {
+		t.Fatal("❌ ContactNodes was not cached")
+	}
+	if nodes, err := store.ContactNodes(otherAccountID); err != nil || !slices.Equal(nodes, []types.PeerID{otherID}) {
+		t.Fatalf("❌ other ContactNodes = (%v, %v), want [%s]", nodes, err, otherID)
+	}
+
+	thirdID, thirdCert := device(accountKey, "third")
+	if err := store.SaveDevice(thirdID, thirdCert); err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, ok := store.cacheContactNodes.Get(accountID); ok {
+		t.Fatal("❌ SaveDevice did not invalidate the contact-node cache")
+	}
+	nodes, err = store.ContactNodes(accountID)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(nodes) != 4 || nodes[0] != firstID ||
+		!slices.Contains(nodes, secondID) || !slices.Contains(nodes, thirdID) ||
+		!slices.Contains(nodes, masterID) {
+		t.Fatalf("❌ ContactNodes after SaveDevice = %v, want first, second, third and master", nodes)
+	}
+
+	// An expired entry is a fallback: the next lookup reloads the DB list.
+	store.cacheContactNodes.Set(accountID, contactNodesEntry{
+		nodes:   []types.PeerID{"stale"},
+		expires: time.Now().Add(-time.Second),
+	})
+	nodes, err = store.ContactNodes(accountID)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if slices.Contains(nodes, "stale") || len(nodes) != 4 {
+		t.Fatalf("❌ ContactNodes after TTL = %v, want the current list", nodes)
+	}
+
+	if err := store.SavePeerAs(accountID, secondID, false); err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, ok := store.cacheContactNodes.Get(accountID); ok {
+		t.Fatal("❌ SavePeerAs did not invalidate the contact-node cache")
+	}
+	nodes, err = store.ContactNodes(accountID)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(nodes) == 0 || nodes[0] != secondID || !slices.Contains(nodes, masterID) {
+		t.Fatalf("❌ ContactNodes after SavePeerAs = %v, want %s first and master", nodes, secondID)
+	}
+	if err := store.SaveAccountPub(accountID, accountPub); err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, ok := store.cacheContactNodes.Get(accountID); ok {
+		t.Fatal("❌ SaveAccountPub did not invalidate the contact-node cache")
+	}
+	nodes, err = store.ContactNodes(accountID)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !slices.Contains(nodes, masterID) {
+		t.Fatalf("❌ ContactNodes after SaveAccountPub = %v, want master", nodes)
 	}
 }
 
