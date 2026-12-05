@@ -748,16 +748,27 @@ func (s Service) QueueDeviceList(to types.GhostID, payload []byte) (string, erro
 	return msg.GetId(), nil
 }
 
-// SendAck acknowledges a message from a saved contact.
-func (s Service) SendAck(msgID string, to types.GhostID) error {
+// SendAck acknowledges a message to the transport peer that sent it.
+func (s Service) SendAck(msgID string, to types.PeerID) error {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_ACK, msgID)
-	return s.Send(msg, to)
+	return s.sendControl(msg, to)
 }
 
-// SendEditAck confirms delivery of an EDIT control.
-func (s Service) SendEditAck(msgID string, to types.GhostID) error {
+// SendEditAck confirms delivery of an EDIT control to the transport peer.
+func (s Service) SendEditAck(msgID string, to types.PeerID) error {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_EDIT_ACK, msgID)
-	return s.Send(msg, to)
+	return s.sendControl(msg, to)
+}
+
+// sendControl sends a best-effort control message directly to a transport peer.
+// It does not publish a UI alert: a missing ACK leaves the outgoing delivery
+// checkbox inactive, and a failed ACK must not spam the conversation.
+func (s Service) sendControl(msg *protocol.GhostMessage, to types.PeerID) error {
+	data, err := proto.Marshal(msg)
+	if err != nil {
+		return fmt.Errorf("failed to marshal control message: %w", err)
+	}
+	return s.deliver(data, to)
 }
 
 func (s Service) Send(msg *protocol.GhostMessage, to types.GhostID) error {

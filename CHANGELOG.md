@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- Account-device pairing moved from `/ghost/pair/1.0.0` to
+  `/ghost/pair/devices/1.0.0`; steady-state contact sync moved to
+  `/ghost/sync/contacts/2.0.0`. The post-pairing bootstrap and master-owned node
+  topology use `/ghost/pair/contacts/1.0.0` and `/ghost/sync/nodes/1.0.0`.
+  Older builds cannot pair with or join sync from this core; upgrade every
+  device before testing multi-device flows.
+
+### Added
+
+- Steady-state contact replication between active account devices. A device
+  keeps the newest `updated_at` per contact and exchanges signed `PUSH`/`ACK`
+  frames on local changes and on connection, so aliases, tags, bot flags and
+  deletions converge without a central server. Deleted contacts keep a deletion
+  state, and an older update cannot revive them. Batches are capped at 64
+  contacts, and each peer has its own acknowledgement watermark.
+- Master-owned account node topology over `/ghost/sync/nodes/1.0.0`: the master
+  publishes an account-signed, monotonically versioned node list; devices verify
+  it, save certificates, prune removed nodes and acknowledge the version.
+- Account device presence in Settings: online devices use the same green status
+  icon as online contacts, while offline devices stay red.
+- Version 2 account invites: a linked device shares the account ID, pinned
+  account key and its own reachable node, and adding a contact accepts both
+  invite versions.
+
+### Changed
+
+- The roster stores a replicated state per contact (`peer:<id>:state`) next to
+  the existing contact projection. Existing saved contacts get a state on
+  startup, so they join replication without a database migration.
+- Contact edits, alias changes, tags and deletion go through one state write and
+  publish the merged state to the other account devices. Local file and history
+  purge stays idempotent.
+- The contact sync service moved to `node/syncer/contactsync`, with replicated
+  storage adapters in `node/syncer/state`. Pairing, contacts bootstrap and node
+  sync now use separate protobuf frames and stream IDs.
+- Discovery treats account nodes as dial targets in addition to saved contacts;
+  nodes are dialed by the regular scan instead of a separate permanent
+  connection loop.
+
+### Fixed
+
+- ACKs for messages, edits, file descriptors and device lists go to the
+  transport peer that delivered the frame, not to the contact's stored node.
+  This stops retries to an offline node and keeps the delivery checkmark bound
+  to the device that actually sent the message.
+- Failed best-effort ACKs no longer publish chat alerts; the missing ACK alone
+  leaves the delivery checkmark inactive.
+- Pairing refreshes the account node list before the joiner requests contacts,
+  so the new device is active and authorized for its own bootstrap.
+
+### Security
+
+- Contact and node frames are signed, and bootstrap snapshots remain
+  account-signed. A device accepts contact pushes only from a node in the
+  master-owned topology and prunes certificates removed from it.
+
 ## [v0.30.0] - 2026-12-02
 
 ### Added

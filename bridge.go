@@ -32,7 +32,8 @@ import (
 	"github.com/1buran/ghost-messenger/node"
 	"github.com/1buran/ghost-messenger/node/device"
 	"github.com/1buran/ghost-messenger/node/pairing"
-	"github.com/1buran/ghost-messenger/node/syncer"
+	"github.com/1buran/ghost-messenger/node/syncer/contactsync"
+	"github.com/1buran/ghost-messenger/node/syncer/state"
 	"github.com/1buran/ghost-messenger/presence"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/settings"
@@ -216,6 +217,9 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	roster := contacts.NewService(store)
 	roster.JoinRoom(node.GlobalRoom)
+	if err := roster.EnsureStates(); err != nil {
+		logger.Warn("failed to bootstrap contact sync states", "error", err)
+	}
 	sweeperRuntime := sweeper.NewRuntime(store)
 	rmbot := sweeper.NewService(store, sweeperRuntime)
 	// A lock in the database at startup is stale: this process holds the
@@ -256,13 +260,28 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		logger.Error("create discovery service failed", "error", err)
 		return
 	}
-	dis.Start(ctx)
 
-	syncContacts, err := syncer.NewContactsSyncer(h, deviceID, accountKey, store, roster, bus, dis)
+	deviceState := state.NewDevices(store)
+	nodeState := state.NewNodes(store)
+	contactAcks := state.NewContactAcks(store)
+
+	syncContacts, err := contactsync.New(
+		h, deviceID, deviceKey, accountKey,
+		deviceState, nodeState, contactAcks, store,
+		roster, bus, dis,
+	)
 	if err != nil {
 		logger.Error("create contact sync service failed", "error", err)
 		return
 	}
+	// Start contact sync before discovery. Start registers the libp2p notifiee
+	// and initializes the account nodes; discovery dials those nodes as soon as
+	// its first scan finds them. If discovery starts first, it can connect
+	// before the notifiee exists, and the initial pending push would be lost
+	// until the next scan.
+	syncContacts.Start(ctx)
+	dis.Start(ctx)
+	roster.SetObserver(syncContacts)
 
 	alias := roster.Alias(id)
 
@@ -446,11 +465,15 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	// previous run are left. It does not poll after this.
 	dispatcher.Dispatch(sweeper.Sweep{})
 
-	h.SetStreamHandler(protocol.ChatStreamID,
-		node.GhostMessageStreamHandler(ctx, roster, dispatcher, devices))
+	// setting up P2P stream handlers:
+	h.SetStreamHandler(protocol.ChatStreamID, node.GhostMessageStreamHandler(ctx, roster, dispatcher, devices))
 	h.SetStreamHandler(protocol.SyncContactsStreamID, syncContacts.Handle)
+	h.SetStreamHandler(protocol.SyncNodesStreamID, syncContacts.HandleNodes)
 	h.SetStreamHandler(protocol.DeviceControlStreamID, devices.HandleControl)
-	h.SetStreamHandler(protocol.PairingStreamID, func(stream network.Stream) {
+	h.SetStreamHandler(protocol.PairContactsStreamID, syncContacts.HandlePairContacts)
+	// Onboarding can finish in-process, so the pairing service is selected per
+	// stream: the onboarding service joins an account, the regular one adds devices.
+	h.SetStreamHandler(protocol.PairDevicesStreamID, func(stream network.Stream) {
 		if onboarding.Active() && onboardingPairing != nil {
 			onboardingPairing.Handle(stream)
 			return
@@ -493,7 +516,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("POST /edit", handlers.Edit(dispatcher, roster))
 	mux.HandleFunc("POST /settings/quick", handlers.QuickReaction(preferences))
 	mux.HandleFunc("POST /settings/pairing", handlers.PairDevice(pairingService))
-	mux.HandleFunc("GET /settings/devices", handlers.SettingsDevices(store, id, deviceID, masterID, desktop))
+	mux.HandleFunc("GET /settings/devices", handlers.SettingsDevices(store, id, deviceID, masterID, desktop, dis))
 	mux.HandleFunc("/events", handlers.Events(bus))
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))

@@ -12,17 +12,17 @@ func TestMasterTransitions(t *testing.T) {
 	cases := []struct {
 		name string
 		from master
-		typ  protocol.GhostPairing_Type
+		typ  protocol.GhostPairDevices_Type
 		next state
 		ok   bool
 	}{
-		{"hello ack", waitHelloAck, protocol.GhostPairing_PAIR_ACK, waitComplete, true},
-		{"accept while waiting ack", waitHelloAck, protocol.GhostPairing_PAIR_ACCEPT, nil, false},
-		{"complete while waiting ack", waitHelloAck, protocol.GhostPairing_PAIR_COMPLETE, nil, false},
-		{"complete", waitComplete, protocol.GhostPairing_PAIR_COMPLETE, masterDone, true},
-		{"ack while waiting complete", waitComplete, protocol.GhostPairing_PAIR_ACK, nil, false},
-		{"duplicate complete", masterDone, protocol.GhostPairing_PAIR_COMPLETE, masterDone, true},
-		{"ack after done", masterDone, protocol.GhostPairing_PAIR_ACK, nil, false},
+		{"hello ack", waitHelloAck, protocol.GhostPairDevices_PAIR_ACK, waitComplete, true},
+		{"accept while waiting ack", waitHelloAck, protocol.GhostPairDevices_PAIR_ACCEPT, nil, false},
+		{"complete while waiting ack", waitHelloAck, protocol.GhostPairDevices_PAIR_COMPLETE, nil, false},
+		{"complete", waitComplete, protocol.GhostPairDevices_PAIR_COMPLETE, masterDone, true},
+		{"ack while waiting complete", waitComplete, protocol.GhostPairDevices_PAIR_ACK, nil, false},
+		{"duplicate complete", masterDone, protocol.GhostPairDevices_PAIR_COMPLETE, masterDone, true},
+		{"ack after done", masterDone, protocol.GhostPairDevices_PAIR_ACK, nil, false},
 	}
 
 	for _, tc := range cases {
@@ -42,18 +42,18 @@ func TestDeviceTransitions(t *testing.T) {
 	cases := []struct {
 		name string
 		from device
-		typ  protocol.GhostPairing_Type
+		typ  protocol.GhostPairDevices_Type
 		next state
 		ok   bool
 	}{
-		{"hello", waitHello, protocol.GhostPairing_PAIR_HELLO, waitAccept, true},
-		{"ack before hello", waitHello, protocol.GhostPairing_PAIR_ACK, nil, false},
-		{"accept", waitAccept, protocol.GhostPairing_PAIR_ACCEPT, waitCompleteAck, true},
-		{"hello after ack", waitAccept, protocol.GhostPairing_PAIR_HELLO, nil, false},
-		{"complete ack", waitCompleteAck, protocol.GhostPairing_PAIR_ACK, deviceDone, true},
-		{"accept while waiting ack", waitCompleteAck, protocol.GhostPairing_PAIR_ACCEPT, nil, false},
-		{"duplicate complete ack", deviceDone, protocol.GhostPairing_PAIR_ACK, deviceDone, true},
-		{"accept after done", deviceDone, protocol.GhostPairing_PAIR_ACCEPT, nil, false},
+		{"hello", waitHello, protocol.GhostPairDevices_PAIR_HELLO, waitAccept, true},
+		{"ack before hello", waitHello, protocol.GhostPairDevices_PAIR_ACK, nil, false},
+		{"accept", waitAccept, protocol.GhostPairDevices_PAIR_ACCEPT, waitCompleteAck, true},
+		{"hello after ack", waitAccept, protocol.GhostPairDevices_PAIR_HELLO, nil, false},
+		{"complete ack", waitCompleteAck, protocol.GhostPairDevices_PAIR_ACK, deviceDone, true},
+		{"accept while waiting ack", waitCompleteAck, protocol.GhostPairDevices_PAIR_ACCEPT, nil, false},
+		{"duplicate complete ack", deviceDone, protocol.GhostPairDevices_PAIR_ACK, deviceDone, true},
+		{"accept after done", deviceDone, protocol.GhostPairDevices_PAIR_ACCEPT, nil, false},
 	}
 
 	for _, tc := range cases {
@@ -76,7 +76,7 @@ func TestAllowRejectsForeignPeer(t *testing.T) {
 		state: waitHelloAck,
 	}
 
-	_, err := h.allow(session, types.PeerID("peer-b"), protocol.GhostPairing_PAIR_ACK)
+	_, err := h.allow(session, types.PeerID("peer-b"), protocol.GhostPairDevices_PAIR_ACK)
 	if !errors.Is(err, ErrBadPairingResponse) {
 		t.Fatalf("allow() error = %v, want %v", err, ErrBadPairingResponse)
 	}
@@ -86,13 +86,13 @@ func TestAllowErrorRequiresKnownPeer(t *testing.T) {
 	h := &handler{}
 
 	session := pairing{state: waitHello}
-	_, err := h.allow(session, types.PeerID("peer-a"), protocol.GhostPairing_PAIR_ERROR)
+	_, err := h.allow(session, types.PeerID("peer-a"), protocol.GhostPairDevices_PAIR_ERROR)
 	if !errors.Is(err, ErrBadPairingResponse) {
 		t.Fatalf("unbound error = %v, want %v", err, ErrBadPairingResponse)
 	}
 
 	session.peer = types.PeerID("peer-a")
-	if _, err := h.allow(session, types.PeerID("peer-a"), protocol.GhostPairing_PAIR_ERROR); err != nil {
+	if _, err := h.allow(session, types.PeerID("peer-a"), protocol.GhostPairDevices_PAIR_ERROR); err != nil {
 		t.Fatalf("bound error = %v", err)
 	}
 }

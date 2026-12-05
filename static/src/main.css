@@ -567,13 +567,18 @@
   cursor: wait;
 }
 
+.status-icon {
+  @apply text-red-500/80;
+  filter: drop-shadow(0 0 2px rgba(239, 68, 68, 0.4));
+
+  &.online {
+    @apply text-green-300;
+    filter: drop-shadow(0 0 4px rgba(34, 197, 94, 0.8));
+  }
+}
+
 .peer-id-box {
   @apply text-[0.65rem] bg-[#16062d] border-l-2 border-transparent px-2 py-1.5 flex items-center gap-2 cursor-pointer transition-all;
-
-  & .status-icon {
-    @apply text-red-500/80;
-    filter: drop-shadow(0 0 2px rgba(239, 68, 68, 0.4));
-  }
 
   & .peer-alias {
     @apply opacity-50 transition-all text-cyan-500;
@@ -584,10 +589,6 @@
   }
 
   &.online {
-    & .status-icon {
-      @apply text-green-300;
-      filter: drop-shadow(0 0 4px rgba(34, 197, 94, 0.8));
-    }
     & .peer-alias {
       @apply opacity-100 text-cyan-300;
       text-shadow: 0 0 4px rgba(103, 232, 249, 0.6);

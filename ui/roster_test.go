@@ -200,7 +200,7 @@ func TestRosterViewRendersContactsAndEmptyNearby(t *testing.T) {
 	full := string(view.Render())
 	for _, want := range []string{
 		`id="presence-events"`,
-		`sse-swap="Presence"`,
+		`sse-swap="Presence,Sync-Contacts-Merged"`,
 		`id="panel-contacts"`,
 		`id="panel-nearby"`,
 		`id="panel-pending"`,

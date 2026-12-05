@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v7.36.1
-// source: pairing.proto
+// source: pair_devices.proto
 
 package protocol
 
@@ -21,34 +21,34 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type GhostPairing_Type int32
+type GhostPairDevices_Type int32
 
 const (
 	// PAIR_HELLO is sent by the master with the account to join.
-	GhostPairing_PAIR_HELLO GhostPairing_Type = 0
+	GhostPairDevices_PAIR_HELLO GhostPairDevices_Type = 0
 	// PAIR_ACK accepts the previous stage: the hello on the joining device,
 	// or the complete frame on the master.
-	GhostPairing_PAIR_ACK GhostPairing_Type = 1
+	GhostPairDevices_PAIR_ACK GhostPairDevices_Type = 1
 	// PAIR_ACCEPT carries the certificate issued by the master.
-	GhostPairing_PAIR_ACCEPT GhostPairing_Type = 2
+	GhostPairDevices_PAIR_ACCEPT GhostPairDevices_Type = 2
 	// PAIR_COMPLETE tells the master that the certificate was saved. The
 	// joining device retries it until the master acknowledges it.
-	GhostPairing_PAIR_COMPLETE GhostPairing_Type = 3
+	GhostPairDevices_PAIR_COMPLETE GhostPairDevices_Type = 3
 	// PAIR_ERROR rejects the previous stage and clears the matching state; the
 	// reason stays local.
-	GhostPairing_PAIR_ERROR GhostPairing_Type = 4
+	GhostPairDevices_PAIR_ERROR GhostPairDevices_Type = 4
 )
 
-// Enum value maps for GhostPairing_Type.
+// Enum value maps for GhostPairDevices_Type.
 var (
-	GhostPairing_Type_name = map[int32]string{
+	GhostPairDevices_Type_name = map[int32]string{
 		0: "PAIR_HELLO",
 		1: "PAIR_ACK",
 		2: "PAIR_ACCEPT",
 		3: "PAIR_COMPLETE",
 		4: "PAIR_ERROR",
 	}
-	GhostPairing_Type_value = map[string]int32{
+	GhostPairDevices_Type_value = map[string]int32{
 		"PAIR_HELLO":    0,
 		"PAIR_ACK":      1,
 		"PAIR_ACCEPT":   2,
@@ -57,41 +57,41 @@ var (
 	}
 )
 
-func (x GhostPairing_Type) Enum() *GhostPairing_Type {
-	p := new(GhostPairing_Type)
+func (x GhostPairDevices_Type) Enum() *GhostPairDevices_Type {
+	p := new(GhostPairDevices_Type)
 	*p = x
 	return p
 }
 
-func (x GhostPairing_Type) String() string {
+func (x GhostPairDevices_Type) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (GhostPairing_Type) Descriptor() protoreflect.EnumDescriptor {
-	return file_pairing_proto_enumTypes[0].Descriptor()
+func (GhostPairDevices_Type) Descriptor() protoreflect.EnumDescriptor {
+	return file_pair_devices_proto_enumTypes[0].Descriptor()
 }
 
-func (GhostPairing_Type) Type() protoreflect.EnumType {
-	return &file_pairing_proto_enumTypes[0]
+func (GhostPairDevices_Type) Type() protoreflect.EnumType {
+	return &file_pair_devices_proto_enumTypes[0]
 }
 
-func (x GhostPairing_Type) Number() protoreflect.EnumNumber {
+func (x GhostPairDevices_Type) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use GhostPairing_Type.Descriptor instead.
-func (GhostPairing_Type) EnumDescriptor() ([]byte, []int) {
-	return file_pairing_proto_rawDescGZIP(), []int{0, 0}
+// Deprecated: Use GhostPairDevices_Type.Descriptor instead.
+func (GhostPairDevices_Type) EnumDescriptor() ([]byte, []int) {
+	return file_pair_devices_proto_rawDescGZIP(), []int{0, 0}
 }
 
-// GhostPairing is one frame of one short pairing stream. The joining device
+// GhostPairDevices is one frame of one short pairing stream. The joining device
 // shows a one-time ghost://pair/device link; the account master scans it and
 // starts the exchange. Each stage travels on its own stream, which the sender
 // closes after one frame. The device public key is derived from the
 // authenticated transport peer and never travels in the frame.
-type GhostPairing struct {
+type GhostPairDevices struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Type          GhostPairing_Type      `protobuf:"varint,1,opt,name=type,proto3,enum=protocol.GhostPairing_Type" json:"type,omitempty"`
+	Type          GhostPairDevices_Type  `protobuf:"varint,1,opt,name=type,proto3,enum=protocol.GhostPairDevices_Type" json:"type,omitempty"`
 	Secret        []byte                 `protobuf:"bytes,2,opt,name=secret,proto3" json:"secret,omitempty"`                           // one-time secret correlating the attempt
 	AccountId     string                 `protobuf:"bytes,3,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`    // PAIR_HELLO: the account being joined
 	AccountPub    []byte                 `protobuf:"bytes,4,opt,name=account_pub,json=accountPub,proto3" json:"account_pub,omitempty"` // PAIR_HELLO: the pinned account public key
@@ -100,21 +100,21 @@ type GhostPairing struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GhostPairing) Reset() {
-	*x = GhostPairing{}
-	mi := &file_pairing_proto_msgTypes[0]
+func (x *GhostPairDevices) Reset() {
+	*x = GhostPairDevices{}
+	mi := &file_pair_devices_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GhostPairing) String() string {
+func (x *GhostPairDevices) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GhostPairing) ProtoMessage() {}
+func (*GhostPairDevices) ProtoMessage() {}
 
-func (x *GhostPairing) ProtoReflect() protoreflect.Message {
-	mi := &file_pairing_proto_msgTypes[0]
+func (x *GhostPairDevices) ProtoReflect() protoreflect.Message {
+	mi := &file_pair_devices_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -125,53 +125,53 @@ func (x *GhostPairing) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GhostPairing.ProtoReflect.Descriptor instead.
-func (*GhostPairing) Descriptor() ([]byte, []int) {
-	return file_pairing_proto_rawDescGZIP(), []int{0}
+// Deprecated: Use GhostPairDevices.ProtoReflect.Descriptor instead.
+func (*GhostPairDevices) Descriptor() ([]byte, []int) {
+	return file_pair_devices_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *GhostPairing) GetType() GhostPairing_Type {
+func (x *GhostPairDevices) GetType() GhostPairDevices_Type {
 	if x != nil {
 		return x.Type
 	}
-	return GhostPairing_PAIR_HELLO
+	return GhostPairDevices_PAIR_HELLO
 }
 
-func (x *GhostPairing) GetSecret() []byte {
+func (x *GhostPairDevices) GetSecret() []byte {
 	if x != nil {
 		return x.Secret
 	}
 	return nil
 }
 
-func (x *GhostPairing) GetAccountId() string {
+func (x *GhostPairDevices) GetAccountId() string {
 	if x != nil {
 		return x.AccountId
 	}
 	return ""
 }
 
-func (x *GhostPairing) GetAccountPub() []byte {
+func (x *GhostPairDevices) GetAccountPub() []byte {
 	if x != nil {
 		return x.AccountPub
 	}
 	return nil
 }
 
-func (x *GhostPairing) GetCert() *GhostDeviceCert {
+func (x *GhostPairDevices) GetCert() *GhostDeviceCert {
 	if x != nil {
 		return x.Cert
 	}
 	return nil
 }
 
-var File_pairing_proto protoreflect.FileDescriptor
+var File_pair_devices_proto protoreflect.FileDescriptor
 
-const file_pairing_proto_rawDesc = "" +
+const file_pair_devices_proto_rawDesc = "" +
 	"\n" +
-	"\rpairing.proto\x12\bprotocol\x1a\fdevice.proto\"\xa0\x02\n" +
-	"\fGhostPairing\x12/\n" +
-	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostPairing.TypeR\x04type\x12\x16\n" +
+	"\x12pair_devices.proto\x12\bprotocol\x1a\fdevice.proto\"\xa8\x02\n" +
+	"\x10GhostPairDevices\x123\n" +
+	"\x04type\x18\x01 \x01(\x0e2\x1f.protocol.GhostPairDevices.TypeR\x04type\x12\x16\n" +
 	"\x06secret\x18\x02 \x01(\fR\x06secret\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x03 \x01(\tR\taccountId\x12\x1f\n" +
@@ -188,27 +188,27 @@ const file_pairing_proto_rawDesc = "" +
 	"PAIR_ERROR\x10\x04B,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"
 
 var (
-	file_pairing_proto_rawDescOnce sync.Once
-	file_pairing_proto_rawDescData []byte
+	file_pair_devices_proto_rawDescOnce sync.Once
+	file_pair_devices_proto_rawDescData []byte
 )
 
-func file_pairing_proto_rawDescGZIP() []byte {
-	file_pairing_proto_rawDescOnce.Do(func() {
-		file_pairing_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_pairing_proto_rawDesc), len(file_pairing_proto_rawDesc)))
+func file_pair_devices_proto_rawDescGZIP() []byte {
+	file_pair_devices_proto_rawDescOnce.Do(func() {
+		file_pair_devices_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_pair_devices_proto_rawDesc), len(file_pair_devices_proto_rawDesc)))
 	})
-	return file_pairing_proto_rawDescData
+	return file_pair_devices_proto_rawDescData
 }
 
-var file_pairing_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pairing_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
-var file_pairing_proto_goTypes = []any{
-	(GhostPairing_Type)(0),  // 0: protocol.GhostPairing.Type
-	(*GhostPairing)(nil),    // 1: protocol.GhostPairing
-	(*GhostDeviceCert)(nil), // 2: protocol.GhostDeviceCert
+var file_pair_devices_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_pair_devices_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_pair_devices_proto_goTypes = []any{
+	(GhostPairDevices_Type)(0), // 0: protocol.GhostPairDevices.Type
+	(*GhostPairDevices)(nil),   // 1: protocol.GhostPairDevices
+	(*GhostDeviceCert)(nil),    // 2: protocol.GhostDeviceCert
 }
-var file_pairing_proto_depIdxs = []int32{
-	0, // 0: protocol.GhostPairing.type:type_name -> protocol.GhostPairing.Type
-	2, // 1: protocol.GhostPairing.cert:type_name -> protocol.GhostDeviceCert
+var file_pair_devices_proto_depIdxs = []int32{
+	0, // 0: protocol.GhostPairDevices.type:type_name -> protocol.GhostPairDevices.Type
+	2, // 1: protocol.GhostPairDevices.cert:type_name -> protocol.GhostDeviceCert
 	2, // [2:2] is the sub-list for method output_type
 	2, // [2:2] is the sub-list for method input_type
 	2, // [2:2] is the sub-list for extension type_name
@@ -216,9 +216,9 @@ var file_pairing_proto_depIdxs = []int32{
 	0, // [0:2] is the sub-list for field type_name
 }
 
-func init() { file_pairing_proto_init() }
-func file_pairing_proto_init() {
-	if File_pairing_proto != nil {
+func init() { file_pair_devices_proto_init() }
+func file_pair_devices_proto_init() {
+	if File_pair_devices_proto != nil {
 		return
 	}
 	file_device_proto_init()
@@ -226,18 +226,18 @@ func file_pairing_proto_init() {
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pairing_proto_rawDesc), len(file_pairing_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pair_devices_proto_rawDesc), len(file_pair_devices_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   1,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_pairing_proto_goTypes,
-		DependencyIndexes: file_pairing_proto_depIdxs,
-		EnumInfos:         file_pairing_proto_enumTypes,
-		MessageInfos:      file_pairing_proto_msgTypes,
+		GoTypes:           file_pair_devices_proto_goTypes,
+		DependencyIndexes: file_pair_devices_proto_depIdxs,
+		EnumInfos:         file_pair_devices_proto_enumTypes,
+		MessageInfos:      file_pair_devices_proto_msgTypes,
 	}.Build()
-	File_pairing_proto = out.File
-	file_pairing_proto_goTypes = nil
-	file_pairing_proto_depIdxs = nil
+	File_pair_devices_proto = out.File
+	file_pair_devices_proto_goTypes = nil
+	file_pair_devices_proto_depIdxs = nil
 }

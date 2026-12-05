@@ -57,7 +57,7 @@ transfer integration checklist live in [SECURITY.md](SECURITY.md).
 All Go commands run from the repository root (that is where `go.mod` lives):
 
 ```sh
-cd protocol && protoc --go_out=. --go_opt=paths=source_relative device.proto device_control.proto pairing.proto message.proto
+cd protocol && protoc --go_out=. --go_opt=paths=source_relative device.proto device_control.proto pair_devices.proto message.proto file.proto sync_contacts.proto sync_nodes.proto pair_contacts.proto
 cd ..
 go build ./...
 go test ./...
@@ -102,7 +102,12 @@ writes a repository index.
 - `node/device/` — device certificates and the cert-on-demand receive state.
 - `node/pairing/` — joining-device token and the short one-frame
   master/secondary certificate exchange.
-- `storage/` — BadgerDB, repositories (`peers`, `devices`, `rooms`, `events`, `specs`) and migrations.
+- `node/syncer/contactsync/` — post-pairing bootstrap and steady-state
+  contact replication between account devices.
+- `node/syncer/state/` — replicated contact, device, node and runtime state
+  adapters.
+- `storage/` — BadgerDB, repositories (`peers`, `devices`, `nodes`, `rooms`,
+  `events`, `specs`, `runtime`) and migrations.
 - `identity/` — local alias, account/device IDs, keys and certificates.
 - `handshake/` — MEET handshake: actions, events and pending request state.
 - `chat/`, `contacts/`, `cache/` — services.
@@ -110,9 +115,9 @@ writes a repository index.
 - `sse/` — Server-Sent Events for the UI (technical messages, errors).
 - `logging/` — application logger: fans records out to the console and the UI log
   tab, and owns the record format.
-- `protocol/` — protobuf messages, the device control stream and pairing
-  (generated from `message.proto`, `device.proto`, `device_control.proto` and
-  `pairing.proto`).
+- `protocol/` — protobuf messages and every short stream (`message.proto`,
+  `file.proto`, `device.proto`, `device_control.proto`, `pair_devices.proto`,
+  `pair_contacts.proto`, `sync_contacts.proto`, `sync_nodes.proto`).
 - `types/` — domain types: `GhostID` (short internal ID) and `PeerID` (libp2p peer.ID).
 
 The SDK for bots and other clients is a separate module,

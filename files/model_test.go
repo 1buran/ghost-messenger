@@ -57,8 +57,8 @@ func TestModelSavesThenNotifiesAndAcks(t *testing.T) {
 	if acker.id != in.Message.GetId() {
 		t.Fatalf("❌ ack id = %q, want %q", acker.id, in.Message.GetId())
 	}
-	if acker.peer != in.Message.SenderID() {
-		t.Fatalf("❌ ack peer = %q, want %q", acker.peer, in.Message.SenderID())
+	if acker.peer != types.PeerID(in.Peer.String()) {
+		t.Fatalf("❌ ack peer = %q, want %q", acker.peer, in.Peer)
 	}
 }
 
@@ -225,11 +225,11 @@ func (r *fakeFileRepo) Ready(string) bool {
 type fakeAcker struct {
 	calls *[]string
 	id    string
-	peer  types.GhostID
+	peer  types.PeerID
 	err   error
 }
 
-func (a *fakeAcker) SendAck(id string, to types.GhostID) error {
+func (a *fakeAcker) SendAck(id string, to types.PeerID) error {
 	*a.calls = append(*a.calls, "ack")
 	a.id = id
 	a.peer = to

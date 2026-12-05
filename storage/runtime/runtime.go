@@ -42,6 +42,36 @@ func (r Repo) Load(key string) ([]byte, bool, error) {
 	return value, true, nil
 }
 
+// Update atomically loads key, calls fn and stores the returned value when
+// write is true. fn runs inside the write transaction and must not call this
+// repository again.
+func (r Repo) Update(
+	key string,
+	fn func(old []byte, found bool) (next []byte, write bool, err error),
+) error {
+	fullKey := []byte(keyPrefix + key)
+	return r.db.Update(func(txn *badger.Txn) error {
+		var old []byte
+		found := false
+		item, err := txn.Get(fullKey)
+		if err == nil {
+			old, err = item.ValueCopy(nil)
+			if err != nil {
+				return err
+			}
+			found = true
+		} else if !errors.Is(err, badger.ErrKeyNotFound) {
+			return err
+		}
+
+		next, write, err := fn(old, found)
+		if err != nil || !write {
+			return err
+		}
+		return txn.Set(fullKey, next)
+	})
+}
+
 // Acquire sets key with ttl unless it already exists. It reports whether the
 // key was acquired.
 func (r Repo) Acquire(key string, ttl time.Duration) (bool, error) {

@@ -809,7 +809,7 @@ func TestServiceControlMessages(t *testing.T) {
 		{
 			name: "ack",
 			call: func(s Service, _ *fakeChannel) (string, error) {
-				return "", s.SendAck("msg-1", "ghost-1")
+				return "", s.SendAck("msg-1", "peer-1")
 			},
 			wantType: protocol.GhostMessage_ACK,
 			wantText: "msg-1",
@@ -817,7 +817,7 @@ func TestServiceControlMessages(t *testing.T) {
 		{
 			name: "edit ack",
 			call: func(s Service, _ *fakeChannel) (string, error) {
-				return "", s.SendEditAck("edit-1", "ghost-1")
+				return "", s.SendEditAck("edit-1", "peer-1")
 			},
 			wantType: protocol.GhostMessage_EDIT_ACK,
 			wantText: "edit-1",
@@ -862,6 +862,24 @@ func TestServiceSendBotStopUsesCapturedPeer(t *testing.T) {
 	}
 	if notify.alertText != "" {
 		t.Fatalf("❌ alert = %q, want none for the best-effort stop", notify.alertText)
+	}
+}
+
+func TestServiceAckUsesTransportPeerWithoutAlert(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, _ := newTestService()
+	channel.err = errors.New("no addresses")
+
+	err := svc.SendAck("msg-1", "peer-2")
+	if err == nil {
+		t.Fatal("❌ SendAck succeeded, want the transport error")
+	}
+	if channel.to != "peer-2" {
+		t.Fatalf("❌ sent to %q, want the transport peer peer-2", channel.to)
+	}
+	if notify.alertText != "" {
+		t.Fatalf("❌ alert = %q, want none for a failed best-effort ACK", notify.alertText)
 	}
 }
 

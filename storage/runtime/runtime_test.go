@@ -69,6 +69,38 @@ func TestSaveLoadAndPrefixes(t *testing.T) {
 	}
 }
 
+func TestUpdate(t *testing.T) {
+	t.Parallel()
+
+	repo := newTestRepo(t)
+	key := "sweeper:update"
+
+	err := repo.Update(key, func(old []byte, found bool) ([]byte, bool, error) {
+		if found || len(old) != 0 {
+			t.Fatalf("❌ initial Update = (%q, %v), want missing", old, found)
+		}
+		return []byte("1"), true, nil
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	err = repo.Update(key, func(old []byte, found bool) ([]byte, bool, error) {
+		if !found || !bytes.Equal(old, []byte("1")) {
+			t.Fatalf("❌ Update old = (%q, %v), want (1, true)", old, found)
+		}
+		return []byte("2"), false, nil
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	value, found, err := repo.Load(key)
+	if err != nil || !found || !bytes.Equal(value, []byte("1")) {
+		t.Fatalf("❌ Load after skipped Update = (%q, %v, %v), want (1, true, nil)", value, found, err)
+	}
+}
+
 func TestDeleteEmptyPrefix(t *testing.T) {
 	t.Parallel()
 

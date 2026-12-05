@@ -3,44 +3,48 @@ package protocol;
 
 option go_package = "github.com/1buran/ghost-messenger/protocol";
 
-// GhostSyncContacts is one frame of one short contact-sync stream. Every frame
-// travels on its own stream and is read as a one-way message: PULL_CONTACTS is
-// sent by the joining device, PUSH_CONTACTS is sent by the account master, and
-// ACK or ERROR reports the result. No side waits for a reply on the stream it
-// just wrote.
-message GhostSyncContacts {
-  enum Type {
-    PULL_CONTACTS = 0;
-    PUSH_CONTACTS = 1;
-    ACK = 2;
-    ERROR = 3;
+// GhostContact is the complete replicated state of one contact. UPDATE carries
+// the full record; DELETE marks the contact as deleted and only requires id,
+// operation and updated_at. updated_at is the local UnixNano timestamp of the
+// last change.
+message GhostContact {
+  enum Operation {
+    UPDATE = 0;
+    DELETE = 1;
   }
 
-  // id is the snapshot UUID carried by ACK and ERROR.
-  string id = 1;
-  Type type = 2;
-  GhostContactSnapshot snapshot = 3;
-  string error = 4;
-}
-
-// GhostContactSnapshot is the account-key-signed contact list. id identifies
-// this snapshot for ACK/ERROR correlation; version orders snapshots, and a
-// device ignores an older or equal version.
-message GhostContactSnapshot {
-  string id = 1;
-  string account_id = 2;
-  uint64 version = 3;
-  repeated GhostContact contacts = 4;
-  bytes sign = 5;
-}
-
-// GhostContact is one complete contact record. account_pub is the trust anchor
-// used to verify messages from the contact; node is its last known device.
-message GhostContact {
   string id = 1;
   string alias = 2;
   string node = 3;
   bytes account_pub = 4;
   bool bot = 5;
   repeated string tags = 6;
+  Operation operation = 7;
+  int64 updated_at = 8;
+}
+
+// GhostContactAck reports the receiver's current state for one contact. The
+// sender only advances its per-peer seen timestamp, so an ACK for an older
+// state is still useful.
+message GhostContactAck {
+  string contact_id = 1;
+  int64 updated_at = 2;
+}
+
+// GhostContactSync is one frame of one short steady-state contact-sync stream.
+// PUSH carries contact updates, ACK confirms them and ERROR reports a rejected
+// frame. The bootstrap snapshot has its own protocol.
+message GhostContactSync {
+  enum Type {
+    PUSH = 0;
+    ACK = 1;
+    ERROR = 2;
+  }
+
+  Type type = 1;
+  repeated GhostContact contacts = 2;
+  repeated GhostContactAck acks = 3;
+  string id = 4;
+  string error = 5;
+  bytes sign = 6;
 }

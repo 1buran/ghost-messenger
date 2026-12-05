@@ -5,12 +5,12 @@ import "device.proto";
 
 option go_package = "github.com/1buran/ghost-messenger/protocol";
 
-// GhostPairing is one frame of one short pairing stream. The joining device
+// GhostPairDevices is one frame of one short pairing stream. The joining device
 // shows a one-time ghost://pair/device link; the account master scans it and
 // starts the exchange. Each stage travels on its own stream, which the sender
 // closes after one frame. The device public key is derived from the
 // authenticated transport peer and never travels in the frame.
-message GhostPairing {
+message GhostPairDevices {
   enum Type {
     // PAIR_HELLO is sent by the master with the account to join.
     PAIR_HELLO = 0;

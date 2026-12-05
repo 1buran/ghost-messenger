@@ -103,15 +103,15 @@ type fakeAcker struct {
 	called     bool
 	editCalled bool
 	msgID      string
-	to         types.GhostID
+	to         types.PeerID
 }
 
-func (f *fakeAcker) SendAck(msgID string, to types.GhostID) error {
+func (f *fakeAcker) SendAck(msgID string, to types.PeerID) error {
 	f.called, f.msgID, f.to = true, msgID, to
 	return nil
 }
 
-func (f *fakeAcker) SendEditAck(msgID string, to types.GhostID) error {
+func (f *fakeAcker) SendEditAck(msgID string, to types.PeerID) error {
 	f.editCalled, f.msgID, f.to = true, msgID, to
 	return nil
 }

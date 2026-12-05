@@ -1,0 +1,36 @@
+syntax = "proto3";
+package protocol;
+
+import "device.proto";
+
+option go_package = "github.com/1buran/ghost-messenger/protocol";
+
+// GhostNode is one active account device in the master-owned node list.
+message GhostNode {
+  string peer_id = 1;
+  GhostDeviceCert cert = 2;
+}
+
+// GhostNodes is the master-owned account device list. version is a
+// monotonically increasing snapshot version; nodes is the complete active set.
+message GhostNodes {
+  uint64 version = 1;
+  repeated GhostNode nodes = 2;
+}
+
+// GhostNodesSync is one frame of the master-owned node stream. Only the
+// account master writes it; every other device verifies the account signature.
+message GhostNodesSync {
+  enum Type {
+    PUSH = 0;
+    ACK = 1;
+    ERROR = 2;
+  }
+
+  Type type = 1;
+  GhostNodes nodes = 2;
+  uint64 acked_version = 3;
+  string error = 4;
+  string id = 5;
+  bytes sign = 6;
+}

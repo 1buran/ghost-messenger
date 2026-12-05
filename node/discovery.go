@@ -28,13 +28,14 @@ type Repository interface {
 	LoadRooms() ([]string, error)
 	AliasPeer(id types.PeerID) string
 	ContactExists(id types.PeerID) bool
+	AccountNode(id types.PeerID) bool
 }
 
-// ScanResult is one discovery pass: saved contacts to dial and nearby peers for
-// the NEARBY list.
+// ScanResult is one discovery pass: dial targets and nearby peers for the
+// NEARBY list. Dial targets include saved contacts and account nodes.
 type ScanResult struct {
-	Contacts []peer.AddrInfo
-	Nearby   []types.PeerID
+	Peers  []peer.AddrInfo
+	Nearby []types.PeerID
 }
 
 // Discovery is the node's DHT scanner and contact dialer.
@@ -124,8 +125,8 @@ func (d *Discovery) Scan(ctx context.Context) (ScanResult, error) {
 		}
 		seen[node] = true
 
-		if d.repo.ContactExists(node) {
-			result.Contacts = append(result.Contacts, p)
+		if d.repo.ContactExists(node) || d.repo.AccountNode(node) {
+			result.Peers = append(result.Peers, p)
 			continue
 		}
 
@@ -163,25 +164,28 @@ func (d *Discovery) scanNetwork(ctx context.Context) {
 		return
 	}
 
-	// Report NEARBY only when the sorted set changed, then dial contacts.
+	// Report NEARBY only when the sorted set changed, then dial the peers.
 	if !d.hasScanned || !slices.Equal(d.lastNearby, result.Nearby) {
 		d.hasScanned = true
 		d.lastNearby = slices.Clone(result.Nearby)
 		d.notify(result.Nearby)
 	}
-	d.ConnectContacts(ctx, result.Contacts)
+	d.ConnectPeers(ctx, result.Peers)
 }
 
-// ConnectContacts dials saved contacts sequentially. The libp2p host owns the
-// address selection and the parallel dialing inside one peer.
-func (d *Discovery) ConnectContacts(ctx context.Context, contacts []peer.AddrInfo) {
-	for _, p := range contacts {
+// ConnectPeers dials saved contacts and account nodes sequentially. The libp2p
+// host owns the address selection and the parallel dialing inside one peer.
+func (d *Discovery) ConnectPeers(ctx context.Context, peers []peer.AddrInfo) {
+	for _, p := range peers {
 		if d.host.Network().Connectedness(p.ID) == network.Connected {
 			continue
 		}
 
 		node := types.PeerID(p.ID.String())
 		alias := d.repo.AliasPeer(node)
+		if alias == "" {
+			alias = string(node)
+		}
 		if len(p.Addrs) == 0 {
 			logger.WithPrefix("◯").Info(alias, "status", "offline")
 			continue
@@ -214,6 +218,12 @@ func (d *Discovery) ConnectedPeers() (peers, bots []types.PeerID) { // todo: cha
 		}
 	}
 	return
+}
+
+// Connected reports whether the peer has a live connection.
+func (d *Discovery) Connected(id types.PeerID) bool {
+	peerID, err := id.Decode()
+	return err == nil && d.host.Network().Connectedness(peerID) == network.Connected
 }
 
 // Connect resolves the peer through the DHT and dials it. It is the on-demand

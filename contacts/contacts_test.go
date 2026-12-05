@@ -9,6 +9,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/1buran/ghost-messenger/identity"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -193,12 +194,20 @@ func TestServiceAdd(t *testing.T) {
 	t.Parallel()
 
 	svc, repo := newTestService()
-
-	if err := svc.Add("ghost-2", "peer-2", true); err != nil {
+	key, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
 		t.Fatal("❌", err)
 	}
-	if repo.nodeByID["ghost-2"] != "peer-2" || !repo.saved["ghost-2"] || !repo.savedBot {
-		t.Fatalf("❌ Add(ghost-2, peer-2, true) was not saved")
+	node, err := identity.DevicePeerID(key.GetPublic())
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	if err := svc.Add("ghost-2", node, true); err != nil {
+		t.Fatal("❌", err)
+	}
+	if repo.nodeByID["ghost-2"] != node || !repo.saved["ghost-2"] || !repo.savedBot {
+		t.Fatalf("❌ Add(ghost-2, %s, true) was not saved", node)
 	}
 }
 
@@ -352,8 +361,12 @@ func TestServiceTags(t *testing.T) {
 	if err := svc.DeleteTag("ghost-1", "Gym"); err != nil {
 		t.Fatal("❌", err)
 	}
-	if repo.deletedTag != "ghost-1" || repo.deletedTagVal != "Gym" {
-		t.Fatalf("❌ DeleteTag(%q, %q), want (ghost-1, Gym)", repo.deletedTag, repo.deletedTagVal)
+	tags, err = svc.Tags("ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if slices.Contains(tags, "Gym") {
+		t.Fatalf("❌ DeleteTag left Gym in %v", tags)
 	}
 }
 

@@ -138,7 +138,7 @@ done
 Rebuild protobuf things
 
 ```
-cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto file.proto device.proto device_control.proto pairing.proto sync_contacts.proto
+cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto file.proto device.proto device_control.proto pair_devices.proto pair_contacts.proto sync_contacts.proto sync_nodes.proto
 ```
 
 ### web client
@@ -304,6 +304,166 @@ needs the camera permission at runtime.
 its PNG QR code. With `?id=<ghostID>` they share a saved contact instead of the
 local identity. The QR is built by the node itself, so the share screen works
 without network access.
+
+## Contact and node sync
+
+The account devices replicate contacts without a central database. The account
+master remains the authority for the device topology and the one-time bootstrap;
+contact edits are accepted from every active account device.
+
+| Stream | Frame | Direction | Purpose |
+| --- | --- | --- | --- |
+| `/ghost/pair/devices/1.0.0` | `GhostPairDevices` | master ↔ joiner | One-frame pairing stages. |
+| `/ghost/pair/contacts/1.0.0` | `GhostPairContacts` | joiner → master request, master → joiner snapshot | One-time contacts and nodes bootstrap after pairing. |
+| `/ghost/sync/contacts/2.0.0` | `GhostContactSync` | active account device ↔ active account device | Steady-state full-contact `PUSH` and `ACK`. |
+| `/ghost/sync/nodes/1.0.0` | `GhostNodesSync` | master → device `PUSH`, device → master `ACK` | Master-owned topology updates. |
+
+Every frame travels on its own short stream. The writer closes the stream and
+does not wait for a reply on it: an ACK or a snapshot response arrives later on
+a new inbound stream.
+
+### Contact state
+
+`GhostContact` carries the complete contact record, `operation=UPDATE|DELETE`
+and `updated_at` (UnixNano). `UPDATE` replaces the whole record; `DELETE` marks
+the contact as deleted, and only `id`, `operation` and `updated_at` matter. A
+device keeps the newest state per contact:
+
+```text
+if incoming.updated_at > local.updated_at:
+    replace the whole contact
+else:
+    keep the local state
+```
+
+There is no global contact version and no pending queue: every contact is an
+independent last-write-wins value. The existing `peer:<id>:*` keys remain the
+contact projection; `peer:<id>:state` stores `{updated_at, operation, bot}`.
+For a deleted contact, only `peer:<id>:state` remains; the data keys are
+removed.
+
+Each device also keeps `acked[peer][contact] = last_acked_updated_at`. This is a
+per-peer acknowledgement map, not a shared sequence.
+
+### Post-pairing bootstrap
+
+```text
+joiner B                                      master A
+   |                                             |
+   |  /ghost/pair/devices/1.0.0                  |
+   |  PAIR_HELLO / PAIR_ACK / PAIR_ACCEPT ...    |
+   |<------------------------------------------->|
+   |  save the device certificate                |
+   |                                             |  refresh nodes: the joiner
+   |                                             |  is now an active device
+   |  REQUEST (device-signed)                    |
+   |-------------------------------------------->|
+   |                                             |  authorize the active device
+   |                                             |  build GhostContactsSnapshot:
+   |                                             |  contacts + GhostNodes
+   |                                             |  sign with the account key
+   |<----- SNAPSHOT (device + account signed) ---|
+   |  verify, merge contacts, save nodes/certs   |
+   |  store the snapshot-applied marker          |
+   |  ACK contacts + ACK nodes                   |
+   |-------------------------------------------->|
+   |  restart is required                        |
+```
+
+The snapshot is the only full-state transfer. It includes deleted contacts and
+the node list. There is no periodic `PULL`; the steady-state protocol never asks
+for a snapshot.
+
+### Local edit
+
+```text
+B: user edits Bob
+B: one storage transaction:
+     peer:<Bob>:* + peer:<Bob>:state {updated_at=T}
+B -> A: PUSH [Bob@T]
+B -> C: PUSH [Bob@T]
+A: T > local? replace; ACK [Bob@T]
+C: T > local? replace; ACK [Bob@T]
+B: acked[A][Bob]=T, acked[C][Bob]=T
+```
+
+A `PUSH` batch contains up to 64 contacts. A device with local changes also
+forwards the merged state to its connected peers, so a change can reach a device
+through an intermediate node. Duplicate frames are harmless: merging an equal
+or older state returns "unchanged" and the receiver only sends an ACK.
+
+### Stale or out-of-order push
+
+```text
+A has Bob@100, C has Bob@200
+A -> C: PUSH [Bob@100]
+C: 100 < 200; do not replace
+C -> A: PUSH [Bob@200]
+C -> A: ACK [Bob@200]
+A: replace with 200; acked[C][Bob]=200
+```
+
+Ordering is per contact, so a missing update for one contact cannot block an
+update for another. An ACK reports the receiver's current `updated_at`; the
+sender advances `acked[peer][contact]` to that value.
+
+### Reconnect and missed pushes
+
+```text
+on connection:
+A: for every contact where local.updated_at > acked[B][contact] -> PUSH
+B: for every contact where local.updated_at > acked[A][contact] -> PUSH
+```
+
+Both sides gossip when a connection appears. A node with no `acked` entry for a
+peer sends all its states once. Account nodes are added to the discovery dial
+targets, and the scan runs every minute; this is connection maintenance, not a
+periodic `PULL`. A lost `PUSH` is retried on the next change or connection, and
+a stale sender receives the newer state back from the receiver.
+
+### Delete
+
+```text
+B -> A/C: PUSH [Bob DELETE @T]
+A/C: remove the contact projection
+A/C: keep peer:<Bob>:state {operation=DELETE, updated_at=T, bot}
+A/C: ACK [Bob@T]
+A/C: queue an idempotent history/file purge
+```
+
+An older `UPDATE` with `updated_at < T` is ignored. Re-adding Bob is an
+`UPDATE` with a newer timestamp. Purge is not part of the contact version: if it
+is delayed or retried, the contact state stays consistent.
+
+### Node topology
+
+```text
+A (master): LoadDevices -> GhostNodes {version, nodes[]}
+A -> every active connected device:
+    GhostNodesSync PUSH {version, nodes[]} (account-signed)
+B: verify the account signature, save nodes and certs, prune removed account
+   certs, ACK {version}
+A: nodes_acked[B]=version
+```
+
+Only the master writes the topology. Pairing a device, or removing one with
+`RemoveNode`, refreshes the node list and pushes it. On a reconnect the master
+resends the current list when the peer's acknowledged version is behind. A
+contact `PUSH` is accepted only from a node present in the active topology.
+Presence is not persisted: a libp2p connection notifiee triggers gossip only for
+active nodes.
+
+### What each side expects
+
+- `PUSH` — no reply on the same stream; an `ACK` is expected asynchronously.
+- `ACK` — carries the receiver's current `updated_at`; it advances `acked`.
+- `REQUEST` — a `SNAPSHOT` or `ERROR` arrives on a new stream.
+- `SNAPSHOT` — the snapshot is account-signed; the frame is device-signed. At
+  pairing the joiner may not know the master certificate yet, so the account
+  signature is the bootstrap trust anchor.
+- `ERROR` — the peer rejected the operation; it is logged and not retried on the
+  same stream.
+- No quorum, no periodic full sync, and no steady-state `PULL`.
 
 ## The host contract
 

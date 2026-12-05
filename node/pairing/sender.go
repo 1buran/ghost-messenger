@@ -36,7 +36,7 @@ func (s *sender) hello(
 	ctx context.Context,
 	remote types.PeerID,
 	addrs []multiaddr.Multiaddr,
-	frame *protocol.GhostPairing,
+	frame *protocol.GhostPairDevices,
 ) error {
 	peerID, err := remote.Decode()
 	if err != nil {
@@ -61,7 +61,7 @@ func (s *sender) hello(
 func (s *sender) send(
 	ctx context.Context,
 	remote types.PeerID,
-	frame *protocol.GhostPairing,
+	frame *protocol.GhostPairDevices,
 ) error {
 	peerID, err := remote.Decode()
 	if err != nil {
@@ -71,22 +71,22 @@ func (s *sender) send(
 	ctx, cancel := context.WithTimeout(ctx, pairingStageTimeout)
 	defer cancel()
 
-	stream, err := s.host.NewStream(ctx, peerID, protocol.PairingStreamID)
+	stream, err := s.host.NewStream(ctx, peerID, protocol.PairDevicesStreamID)
 	if err != nil {
 		return fmt.Errorf("failed to open pairing stream: %w", err)
 	}
 	defer func() { _ = stream.Close() }()
 	_ = stream.SetDeadline(time.Now().Add(pairingStageTimeout))
 
-	if _, err := protocol.WritePairing(stream, frame); err != nil {
+	if _, err := protocol.WritePairDevices(stream, frame); err != nil {
 		return fmt.Errorf("failed to write pairing frame: %w", err)
 	}
 	return nil
 }
 
 func (s *sender) ack(remote types.PeerID, secret []byte) error {
-	if err := s.send(context.Background(), remote, &protocol.GhostPairing{
-		Type:   protocol.GhostPairing_PAIR_ACK,
+	if err := s.send(context.Background(), remote, &protocol.GhostPairDevices{
+		Type:   protocol.GhostPairDevices_PAIR_ACK,
 		Secret: secret,
 	}); err != nil {
 		return fmt.Errorf("failed to send pairing ack: %w", err)
@@ -99,8 +99,8 @@ func (s *sender) accept(
 	secret []byte,
 	cert *protocol.GhostDeviceCert,
 ) error {
-	if err := s.send(context.Background(), remote, &protocol.GhostPairing{
-		Type:   protocol.GhostPairing_PAIR_ACCEPT,
+	if err := s.send(context.Background(), remote, &protocol.GhostPairDevices{
+		Type:   protocol.GhostPairDevices_PAIR_ACCEPT,
 		Secret: secret,
 		Cert:   cert,
 	}); err != nil {
@@ -112,8 +112,8 @@ func (s *sender) accept(
 // complete retries the final frame until the transport accepts it. The ACK is
 // handled later by handleCompleteAck, not by this function.
 func (s *sender) complete(remote types.PeerID, secret []byte) error {
-	frame := &protocol.GhostPairing{
-		Type:   protocol.GhostPairing_PAIR_COMPLETE,
+	frame := &protocol.GhostPairDevices{
+		Type:   protocol.GhostPairDevices_PAIR_COMPLETE,
 		Secret: secret,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), pairingTTL)
@@ -148,8 +148,8 @@ func (s *sender) complete(remote types.PeerID, secret []byte) error {
 }
 
 func (s *sender) reject(remote types.PeerID, secret []byte) {
-	if err := s.send(context.Background(), remote, &protocol.GhostPairing{
-		Type:   protocol.GhostPairing_PAIR_ERROR,
+	if err := s.send(context.Background(), remote, &protocol.GhostPairDevices{
+		Type:   protocol.GhostPairDevices_PAIR_ERROR,
 		Secret: secret,
 	}); err != nil {
 		logger.Warn("failed to send pairing error", "peer", remote, "error", err)

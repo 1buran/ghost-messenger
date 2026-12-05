@@ -8,6 +8,7 @@ import (
 	"time"
 
 	msg "github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/sweeper"
 	"github.com/1buran/ghost-messenger/types"
 )
@@ -129,6 +130,22 @@ func TestQuickReactionCodesRoundTrip(t *testing.T) {
 	}
 	if !ok || !slices.Equal(got, want) {
 		t.Fatalf("❌ LoadQuickReactionCodes = (%v, %v), want (%v, true)", got, ok, want)
+	}
+}
+
+func TestAccountNode(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	nodes := []*protocol.GhostNode{{PeerId: "peer-1", Cert: &protocol.GhostDeviceCert{}}}
+	if err := store.SaveNodes(1, nodes); err != nil {
+		t.Fatal("❌", err)
+	}
+	if !store.AccountNode("peer-1") {
+		t.Fatal("❌ AccountNode(peer-1) = false, want true")
+	}
+	if store.AccountNode("peer-2") {
+		t.Fatal("❌ AccountNode(peer-2) = true, want false")
 	}
 }
 

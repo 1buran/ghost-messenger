@@ -7,12 +7,14 @@ import (
 
 	"github.com/dgraph-io/badger/v4"
 
+	"github.com/1buran/ghost-messenger/contacts"
 	msg "github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/storage/devices"
 	"github.com/1buran/ghost-messenger/storage/events"
 	"github.com/1buran/ghost-messenger/storage/meet"
 	"github.com/1buran/ghost-messenger/storage/messages"
+	"github.com/1buran/ghost-messenger/storage/nodes"
 	"github.com/1buran/ghost-messenger/storage/peers"
 	"github.com/1buran/ghost-messenger/storage/rmbot"
 	"github.com/1buran/ghost-messenger/storage/rooms"
@@ -35,6 +37,7 @@ type Storage struct {
 	specs    *specs.Repo
 	peers    *peers.Repo
 	devices  *devices.Repo
+	nodes    *nodes.Repo
 	meet     *meet.Repo
 	events   *events.Repo
 	messages *messages.Repo
@@ -107,6 +110,14 @@ func (s Storage) SaveRuntime(key string, value []byte) error { return s.runtime.
 // LoadRuntime returns the runtime metadata under key and whether it exists.
 func (s Storage) LoadRuntime(key string) ([]byte, bool, error) { return s.runtime.Load(key) }
 
+// UpdateRuntime atomically updates the runtime metadata under key.
+func (s Storage) UpdateRuntime(
+	key string,
+	fn func(old []byte, found bool) (next []byte, write bool, err error),
+) error {
+	return s.runtime.Update(key, fn)
+}
+
 // AcquireRuntime sets the runtime key with ttl unless it already exists.
 func (s Storage) AcquireRuntime(key string, ttl time.Duration) (bool, error) {
 	return s.runtime.Acquire(key, ttl)
@@ -171,6 +182,31 @@ func (s Storage) LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDevice
 // DeleteDevice removes the verified device certificate.
 func (s Storage) DeleteDevice(id types.PeerID) error { return s.devices.Delete(id) }
 
+// LoadNodes returns the current master-owned account node list.
+func (s Storage) LoadNodes() (uint64, []*protocol.GhostNode, error) {
+	return s.nodes.LoadNodes()
+}
+
+// SaveNodes replaces the current master-owned account node list.
+func (s Storage) SaveNodes(version uint64, nodes []*protocol.GhostNode) error {
+	return s.nodes.SaveNodes(version, nodes)
+}
+
+// UpdateNodes atomically updates the master-owned account node list.
+func (s Storage) UpdateNodes(
+	fn func(version uint64, nodes []*protocol.GhostNode) (
+		nextVersion uint64,
+		nextNodes []*protocol.GhostNode,
+		write bool,
+		err error,
+	),
+) error {
+	return s.nodes.UpdateNodes(fn)
+}
+
+// NodesVersion returns the stored node-list version.
+func (s Storage) NodesVersion() (uint64, error) { return s.nodes.Version() }
+
 // PeerSaved reports whether the contact exists in the peers repository.
 func (s Storage) PeerSaved(id types.GhostID) bool { return s.peers.Exists(id) }
 
@@ -192,6 +228,20 @@ func (s Storage) ContactExists(id types.PeerID) bool {
 	return ok && s.PeerSaved(accountID)
 }
 
+// AccountNode reports whether the node belongs to the stored account node list.
+func (s Storage) AccountNode(id types.PeerID) bool {
+	_, nodes, err := s.LoadNodes()
+	if err != nil {
+		return false
+	}
+	for _, node := range nodes {
+		if types.PeerID(node.GetPeerId()) == id {
+			return true
+		}
+	}
+	return false
+}
+
 // GhostID returns the internal GhostID of the peer.
 func (s Storage) GhostID(id types.PeerID) types.GhostID { return peers.EncryptPeerID(id) }
 
@@ -201,6 +251,23 @@ func (s Storage) PeerNode(id types.GhostID) (types.PeerID, error) { return s.pee
 // LoadPeers iterates over saved peers.
 func (s Storage) LoadPeers(fn func(id types.GhostID, alias string, bot bool) bool) error {
 	return s.peers.Load(fn)
+}
+
+// LoadContactState returns the replicated state of one contact.
+func (s Storage) LoadContactState(id types.GhostID) (contacts.State, bool, error) {
+	return s.peers.LoadContactState(id)
+}
+
+// LoadContactStates returns every replicated contact state, including deleted
+// contacts.
+func (s Storage) LoadContactStates() ([]contacts.State, error) {
+	return s.peers.LoadContactStates()
+}
+
+// MergeContactState applies a newer replicated contact state and updates its
+// peer projection atomically.
+func (s Storage) MergeContactState(in contacts.State) (contacts.State, bool, error) {
+	return s.peers.MergeContactState(in)
 }
 
 // LoadTags returns the tags of the contact.
@@ -449,6 +516,7 @@ func InitStore(ctx context.Context, basePath string) (*Storage, error) {
 	s.specs = specs.New(db)
 	s.peers = peers.New(db)
 	s.devices = devices.New(db)
+	s.nodes = nodes.New(db)
 	s.meet = meet.New(db)
 	s.events = events.New(db)
 	s.messages = messages.New(db)

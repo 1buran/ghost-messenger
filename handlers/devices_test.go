@@ -29,6 +29,10 @@ func (f fakeDeviceStore) LoadDevices(fn func(id types.PeerID, cert *protocol.Gho
 	return nil
 }
 
+type fakeConnections map[types.PeerID]bool
+
+func (f fakeConnections) Connected(id types.PeerID) bool { return f[id] }
+
 func deviceStoreFixture() fakeDeviceStore {
 	return fakeDeviceStore{certs: map[types.PeerID]*protocol.GhostDeviceCert{
 		"master-peer": {
@@ -68,7 +72,8 @@ func TestSettingsDevicesForMaster(t *testing.T) {
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/settings/devices", nil)
 
-	SettingsDevices(deviceStoreFixture(), "account-1", "master-peer", "master-peer", true)(rr, req)
+	connections := fakeConnections{"secondary-peer": true}
+	SettingsDevices(deviceStoreFixture(), "account-1", "master-peer", "master-peer", true, connections)(rr, req)
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusOK)
@@ -101,6 +106,12 @@ func TestSettingsDevicesForMaster(t *testing.T) {
 	if strings.Index(rr.Body.String(), "master-peer") > strings.Index(rr.Body.String(), "secondary-peer") {
 		t.Fatalf("❌ master is not rendered first: %s", rr.Body.String())
 	}
+	if got := strings.Count(rr.Body.String(), `title="Online"`); got != 2 {
+		t.Fatalf("❌ online device icons = %d, want 2: %s", got, rr.Body.String())
+	}
+	if got := strings.Count(rr.Body.String(), `title="Offline"`); got != 1 {
+		t.Fatalf("❌ offline device icons = %d, want 1: %s", got, rr.Body.String())
+	}
 }
 
 func TestSettingsDevicesForSecondary(t *testing.T) {
@@ -112,12 +123,16 @@ func TestSettingsDevicesForSecondary(t *testing.T) {
 	// A secondary renders the master row from the IDs alone and never lists
 	// the master's full device roster.
 	store := fakeDeviceStore{err: errors.New("device list must not be loaded")}
-	SettingsDevices(store, "account-1", "secondary-peer", "master-peer", false)(rr, req)
+	connections := fakeConnections{"master-peer": true}
+	SettingsDevices(store, "account-1", "secondary-peer", "master-peer", false, connections)(rr, req)
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusOK)
 	}
-	for _, want := range []string{"master-peer", ">Master</span>", `data-lucide="tablet-smartphone"`} {
+	for _, want := range []string{
+		"master-peer", ">Master</span>", `data-lucide="tablet-smartphone"`,
+		`title="Online"`,
+	} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ body does not contain %q: %s", want, rr.Body.String())
 		}
@@ -135,7 +150,7 @@ func TestSettingsDevicesReportsLoadFailure(t *testing.T) {
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/settings/devices", nil)
 
-	SettingsDevices(fakeDeviceStore{err: errors.New("storage failed")}, "account-1", "peer", "peer", true)(rr, req)
+	SettingsDevices(fakeDeviceStore{err: errors.New("storage failed")}, "account-1", "peer", "peer", true, nil)(rr, req)
 
 	if rr.Code != http.StatusInternalServerError {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusInternalServerError)
@@ -153,7 +168,7 @@ func TestSettingsDevicesRejectsPost(t *testing.T) {
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/settings/devices", nil)
 
-	SettingsDevices(fakeDeviceStore{}, "account-1", "peer", "peer", true)(rr, req)
+	SettingsDevices(fakeDeviceStore{}, "account-1", "peer", "peer", true, nil)(rr, req)
 
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)

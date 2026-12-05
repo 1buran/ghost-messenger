@@ -17,6 +17,11 @@ type DeviceStore interface {
 	LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error
 }
 
+// PeerConnections reports whether an account peer has a live connection.
+type PeerConnections interface {
+	Connected(id types.PeerID) bool
+}
+
 // DeviceView is one device row rendered in Settings. ID is the primary
 // identifier; Name is shown on the master and is empty on a secondary.
 type DeviceView struct {
@@ -26,6 +31,7 @@ type DeviceView struct {
 	Issued  string
 	Master  bool
 	Current bool
+	Online  bool
 }
 
 // SettingsDevices renders the account devices known by this node. The master
@@ -34,19 +40,26 @@ type DeviceView struct {
 // in its own certificate and does not store the master certificate.
 // localDesktop overrides the certificate flag for this device, so a local
 // certificate issued before the platform flag still shows the right icon.
+// connections reports live account peers; the local device is always online.
 func SettingsDevices(
 	store DeviceStore,
 	accountID types.GhostID,
 	local, masterID types.PeerID,
 	localDesktop bool,
+	connections PeerConnections,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		online := func(types.PeerID) bool { return false }
+		if connections != nil {
+			online = connections.Connected
+		}
+		isOnline := func(id types.PeerID) bool { return id == local || online(id) }
 
-		devices := []DeviceView{{ID: masterID, Master: true}}
+		devices := []DeviceView{{ID: masterID, Master: true, Online: isOnline(masterID)}}
 		if local == masterID {
 			devices = nil
 			err := store.LoadDevices(func(id types.PeerID, cert *protocol.GhostDeviceCert) bool {
@@ -73,6 +86,7 @@ func SettingsDevices(
 					Issued:  issued,
 					Master:  id == masterID,
 					Current: id == local,
+					Online:  isOnline(id),
 				})
 				return true
 			})

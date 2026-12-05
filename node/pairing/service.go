@@ -216,8 +216,8 @@ func (s *Service) Pair(ctx context.Context, raw string) error {
 	if err := s.sessions.add(token.Secret, session); err != nil {
 		return err
 	}
-	if err := s.sender.hello(ctx, token.PeerID, token.Addrs, &protocol.GhostPairing{
-		Type:       protocol.GhostPairing_PAIR_HELLO,
+	if err := s.sender.hello(ctx, token.PeerID, token.Addrs, &protocol.GhostPairDevices{
+		Type:       protocol.GhostPairDevices_PAIR_HELLO,
 		Secret:     token.Secret,
 		AccountId:  string(s.accountID),
 		AccountPub: accountPub,

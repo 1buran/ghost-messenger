@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/1buran/ghost-messenger/devicelist"
 	"github.com/1buran/ghost-messenger/identity"
@@ -39,10 +40,10 @@ func (f *fakeDeviceListStore) SaveDevice(id types.PeerID, cert *protocol.GhostDe
 type fakeDeviceListAck struct {
 	called bool
 	msgID  string
-	to     types.GhostID
+	to     types.PeerID
 }
 
-func (f *fakeDeviceListAck) SendAck(msgID string, to types.GhostID) error {
+func (f *fakeDeviceListAck) SendAck(msgID string, to types.PeerID) error {
 	f.called = true
 	f.msgID = msgID
 	f.to = to
@@ -88,7 +89,7 @@ func TestModelStoresAndAcknowledges(t *testing.T) {
 	if len(store.certs) != 2 {
 		t.Fatalf("❌ stored certs = %d, want 2", len(store.certs))
 	}
-	if !ack.called || ack.to != accountID || ack.msgID != deviceListMessageID {
+	if !ack.called || ack.to != types.PeerID(peer.ID("device-1").String()) || ack.msgID != deviceListMessageID {
 		t.Fatalf("❌ ack = %+v", ack)
 	}
 }
@@ -168,6 +169,7 @@ const deviceListMessageID = "123e4567-e89b-12d3-a456-426614174111"
 
 func deviceListIncoming(from types.GhostID, payload []byte) *protocol.Incoming {
 	return &protocol.Incoming{
+		Peer: "device-1",
 		Message: &protocol.GhostMessage{
 			Type:      protocol.GhostMessage_DEVICE_LIST,
 			Id:        deviceListMessageID,

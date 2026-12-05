@@ -92,6 +92,9 @@ const (
 	SyncContactsMsg SSEMessageType = "Sync-Contacts"
 	// SyncContactsDoneMsg reports that the initial contact snapshot was applied.
 	SyncContactsDoneMsg SSEMessageType = "Sync-Contacts-Done"
+	// SyncContactsMergedMsg asks the roster to reload after a contact state was
+	// merged outside the initial snapshot flow.
+	SyncContactsMergedMsg SSEMessageType = "Sync-Contacts-Merged"
 
 	// PresenceMsg carries one rendered contact row; the row uses an htmx
 	// out-of-band swap to replace its existing #peer-<id> element.
@@ -262,6 +265,12 @@ func (b *Bus) ContactsStatus(synced bool) {
 		Type: SyncContactsMsg,
 		Text: htmlpart.Status("Step 2. Syncing contacts...", "pending"),
 	})
+}
+
+// ContactsMerged asks the roster to reload after a contact state was merged.
+// It carries no payload; the roster endpoint renders the current state.
+func (b *Bus) ContactsMerged() {
+	b.dispatcher.Dispatch(SSEMessage{Type: SyncContactsMergedMsg})
 }
 
 // PairingFailed replaces the pairing status with the failure line.

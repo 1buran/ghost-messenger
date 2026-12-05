@@ -21,8 +21,8 @@ func (w *shortWriter) Write(p []byte) (int, error) {
 func TestWriteProtoHandlesShortWrites(t *testing.T) {
 	t.Parallel()
 
-	want := &GhostPairing{
-		Type:   GhostPairing_PAIR_HELLO,
+	want := &GhostPairDevices{
+		Type:   GhostPairDevices_PAIR_HELLO,
 		Secret: []byte{1, 2, 3},
 	}
 	writer := &shortWriter{max: 1}
@@ -30,7 +30,7 @@ func TestWriteProtoHandlesShortWrites(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 
-	got, err := ReadPairing(&writer.buf)
+	got, err := ReadPairDevices(&writer.buf)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -44,7 +44,7 @@ func TestWriteProtoRejectsOversizedFrame(t *testing.T) {
 	t.Parallel()
 
 	var buf bytes.Buffer
-	msg := &GhostPairing{Secret: []byte{1, 2, 3}}
+	msg := &GhostPairDevices{Secret: []byte{1, 2, 3}}
 	if _, err := WriteProto(&buf, msg, 1); !errors.Is(err, ErrFrameTooLarge) {
 		t.Fatalf("❌ WriteProto() error = %v, want %v", err, ErrFrameTooLarge)
 	}

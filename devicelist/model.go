@@ -28,9 +28,9 @@ type deviceListStore interface {
 	SaveDevice(id types.PeerID, cert *protocol.GhostDeviceCert) error
 }
 
-// deviceListAcker acknowledges a verified control message.
+// deviceListAcker acknowledges a verified control message to its transport peer.
 type deviceListAcker interface {
-	SendAck(msgID string, to types.GhostID) error
+	SendAck(msgID string, to types.PeerID) error
 }
 
 // Model applies durable account device lists received from contacts.
@@ -124,8 +124,13 @@ func (m *Model) apply(in *protocol.Incoming) {
 		}
 	}
 
-	if err := m.ack.SendAck(in.Message.GetId(), from); err != nil {
-		logger.Warn("failed to acknowledge the device list", "peer", from, "error", err)
+	to := types.PeerID(in.Peer.String())
+	if to == "" {
+		logger.Warn("device list sender has no transport peer", "peer", from)
+		return
+	}
+	if err := m.ack.SendAck(in.Message.GetId(), to); err != nil {
+		logger.Warn("failed to acknowledge the device list", "peer", to, "error", err)
 		return
 	}
 	logger.Debug("applied the account device list", "peer", from, "devices", len(entries))

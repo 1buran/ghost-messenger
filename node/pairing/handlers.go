@@ -98,7 +98,7 @@ func (h *handler) Handle(stream network.Stream) {
 	_ = stream.SetDeadline(time.Now().Add(pairingStageTimeout))
 	remote := types.PeerID(stream.Conn().RemotePeer().String())
 
-	frame, err := protocol.ReadPairing(stream)
+	frame, err := protocol.ReadPairDevices(stream)
 	_ = stream.Close()
 	if err != nil {
 		logger.Warn("failed to read pairing frame", "error", err)
@@ -109,7 +109,7 @@ func (h *handler) Handle(stream network.Stream) {
 	}
 }
 
-func (h *handler) handleFrame(remote types.PeerID, frame *protocol.GhostPairing) error {
+func (h *handler) handleFrame(remote types.PeerID, frame *protocol.GhostPairDevices) error {
 	session, key, err := h.sessions.get(frame.GetSecret())
 	if err != nil {
 		return err
@@ -120,15 +120,15 @@ func (h *handler) handleFrame(remote types.PeerID, frame *protocol.GhostPairing)
 	}
 
 	switch frame.GetType() {
-	case protocol.GhostPairing_PAIR_HELLO:
+	case protocol.GhostPairDevices_PAIR_HELLO:
 		return h.handleHello(remote, key, session, next, frame)
-	case protocol.GhostPairing_PAIR_ACK:
+	case protocol.GhostPairDevices_PAIR_ACK:
 		return h.handleAck(remote, key, session, next, frame)
-	case protocol.GhostPairing_PAIR_ACCEPT:
+	case protocol.GhostPairDevices_PAIR_ACCEPT:
 		return h.handleAccept(remote, key, session, next, frame)
-	case protocol.GhostPairing_PAIR_COMPLETE:
+	case protocol.GhostPairDevices_PAIR_COMPLETE:
 		return h.handleComplete(remote, key, session, next, frame)
-	case protocol.GhostPairing_PAIR_ERROR:
+	case protocol.GhostPairDevices_PAIR_ERROR:
 		return h.handleError(remote, key)
 	default:
 		return ErrBadPairingResponse
@@ -140,12 +140,12 @@ func (h *handler) handleFrame(remote types.PeerID, frame *protocol.GhostPairing)
 func (h *handler) allow(
 	session pairing,
 	remote types.PeerID,
-	typ protocol.GhostPairing_Type,
+	typ protocol.GhostPairDevices_Type,
 ) (state, error) {
 	if session.peer != "" && session.peer != remote {
 		return nil, ErrBadPairingResponse
 	}
-	if typ == protocol.GhostPairing_PAIR_ERROR {
+	if typ == protocol.GhostPairDevices_PAIR_ERROR {
 		if session.peer == "" {
 			return nil, ErrBadPairingResponse
 		}
@@ -159,7 +159,7 @@ func (h *handler) handleHello(
 	key [tokenSecretSize]byte,
 	from pairing,
 	next state,
-	frame *protocol.GhostPairing,
+	frame *protocol.GhostPairDevices,
 ) error {
 	accountID, accountPub, err := helloAccount(frame)
 	if err != nil {
@@ -188,7 +188,7 @@ func (h *handler) handleAck(
 	key [tokenSecretSize]byte,
 	from pairing,
 	next state,
-	frame *protocol.GhostPairing,
+	frame *protocol.GhostPairDevices,
 ) error {
 	switch from.state {
 	case waitHelloAck:
@@ -205,7 +205,7 @@ func (h *handler) handleHelloAck(
 	key [tokenSecretSize]byte,
 	from pairing,
 	next state,
-	frame *protocol.GhostPairing,
+	frame *protocol.GhostPairDevices,
 ) error {
 	cert, err := h.issueCert(remote, from.name, from.desktop)
 	if err != nil {
@@ -214,6 +214,13 @@ func (h *handler) handleHelloAck(
 	}
 	if err := h.sessions.transition(key, from, next, nil); err != nil {
 		return err
+	}
+	// Refresh the account nodes before the joiner can request its snapshot, so the
+	// new certificate is already an active node when the request is authorized.
+	if refresher, ok := h.syncer.(interface{ RefreshNodes() error }); ok && h.accountKey != nil {
+		if err := refresher.RefreshNodes(); err != nil {
+			logger.Warn("failed to refresh account nodes", "error", err)
+		}
 	}
 	if err := h.sender.accept(remote, frame.GetSecret(), cert); err != nil {
 		h.notifyFailed(remote)
@@ -247,7 +254,7 @@ func (h *handler) handleAccept(
 	key [tokenSecretSize]byte,
 	from pairing,
 	next state,
-	frame *protocol.GhostPairing,
+	frame *protocol.GhostPairDevices,
 ) error {
 	own, err := h.verifyCertificate(from, frame)
 	if err != nil {
@@ -280,7 +287,7 @@ func (h *handler) handleComplete(
 	key [tokenSecretSize]byte,
 	from pairing,
 	next state,
-	frame *protocol.GhostPairing,
+	frame *protocol.GhostPairDevices,
 ) error {
 	first := from.state == waitComplete
 	if err := h.sessions.transition(key, from, next, nil); err != nil {
@@ -329,7 +336,7 @@ func (h *handler) issueCert(
 
 func (h *handler) verifyCertificate(
 	session pairing,
-	frame *protocol.GhostPairing,
+	frame *protocol.GhostPairDevices,
 ) (identity.Entry, error) {
 	entry, err := h.verifyAccountCert(session, frame.GetCert())
 	if err != nil {
@@ -362,7 +369,7 @@ func (h *handler) verifyAccountCert(
 	return entry, nil
 }
 
-func helloAccount(frame *protocol.GhostPairing) (types.GhostID, []byte, error) {
+func helloAccount(frame *protocol.GhostPairDevices) (types.GhostID, []byte, error) {
 	accountID := types.GhostID(frame.GetAccountId())
 	if accountID == "" || len(frame.GetAccountPub()) == 0 {
 		return "", nil, ErrBadPairingHello

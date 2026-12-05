@@ -1,0 +1,118 @@
+package contactsync
+
+import (
+	"context"
+	"time"
+
+	"github.com/libp2p/go-libp2p/core/network"
+
+	"github.com/1buran/ghost-messenger/protocol"
+	"github.com/1buran/ghost-messenger/types"
+)
+
+// Handle reads one contact sync frame and dispatches it by message type. It
+// never writes on the same stream.
+func (s *Syncer) Handle(stream network.Stream) {
+	defer func() { _ = stream.Close() }()
+	_ = stream.SetDeadline(time.Now().Add(contactsSyncTimeout))
+	ctx, cancel := context.WithTimeout(context.Background(), contactsSyncTimeout)
+	defer cancel()
+
+	frame, err := protocol.ReadSyncContacts(stream)
+	if err != nil {
+		logger.Warn("failed to read contact sync frame", "error", err)
+		return
+	}
+	remote := types.PeerID(stream.Conn().RemotePeer().String())
+
+	switch frame.GetType() {
+	case protocol.GhostContactSync_PUSH:
+		if !s.Synced() {
+			return
+		}
+		s.handlePush(ctx, remote, frame)
+	case protocol.GhostContactSync_ACK:
+		s.handleAck(remote, frame)
+	case protocol.GhostContactSync_ERROR:
+		logger.Warn("contact sync rejected by peer", "peer", remote, "id", frame.GetId(), "error", frame.GetError())
+	default:
+		logger.Warn("unsupported contact sync frame", "peer", remote, "type", frame.GetType())
+	}
+}
+
+func (s *Syncer) handlePush(ctx context.Context, remote types.PeerID, frame *protocol.GhostContactSync) {
+	local, remoteEntry, err := s.authorize(remote)
+	if err != nil {
+		s.sendError(ctx, remote, frame.GetId(), "contact sync is not authorized")
+		return
+	}
+	if err := verifyContactFrame(frame, remoteEntry.DevicePub); err != nil {
+		logger.Warn("failed to verify contact sync frame", "peer", remote, "error", err)
+		return
+	}
+	if len(frame.GetContacts()) == 0 {
+		return
+	}
+
+	acks := make([]*protocol.GhostContactAck, 0, len(frame.GetContacts()))
+	newer := make([]*protocol.GhostContact, 0)
+	for _, incoming := range frame.GetContacts() {
+		state, err := contactStateFromProto(incoming)
+		if err != nil {
+			logger.Warn("failed to decode contact state", "peer", remote, "error", err)
+			continue
+		}
+		if err := ValidateState(state); err != nil {
+			logger.Warn("rejected contact state", "peer", remote, "contact", state.Record.ID, "error", err)
+			continue
+		}
+		cur, changed, err := s.roster.MergeState(state)
+		if err != nil {
+			logger.Warn("failed to merge contact state", "peer", remote, "contact", state.Record.ID, "error", err)
+			continue
+		}
+		if cur.Deleted() {
+			s.purgeRemote(cur.Record.ID)
+		}
+		if err := s.acks.Register(local.AccountID, remote, cur.Record.ID, state.UpdatedAt); err != nil {
+			logger.Warn("failed to record contact sync acknowledgement", "peer", remote, "error", err)
+		}
+		if !changed && cur.UpdatedAt > state.UpdatedAt {
+			// The peer is behind: its ACK carries our timestamp, but it still
+			// needs the actual state, so send it back.
+			newer = append(newer, contactToProto(cur))
+		}
+		acks = append(acks, &protocol.GhostContactAck{
+			ContactId: string(cur.Record.ID),
+			UpdatedAt: cur.UpdatedAt,
+		})
+	}
+	if len(newer) > 0 {
+		if err := s.sendPush(ctx, remote, newer); err != nil {
+			logger.Warn("failed to return newer contact states", "peer", remote, "error", err)
+		}
+	}
+	if len(acks) > 0 {
+		if err := s.sendAck(ctx, remote, acks); err != nil {
+			logger.Warn("failed to acknowledge contact states", "peer", remote, "error", err)
+		}
+	}
+}
+
+func (s *Syncer) handleAck(remote types.PeerID, frame *protocol.GhostContactSync) {
+	local, remoteEntry, err := s.authorize(remote)
+	if err != nil {
+		return
+	}
+	if err := verifyContactFrame(frame, remoteEntry.DevicePub); err != nil {
+		return
+	}
+	for _, ack := range frame.GetAcks() {
+		if ack.GetContactId() == "" || ack.GetUpdatedAt() == 0 {
+			continue
+		}
+		if err := s.acks.Register(local.AccountID, remote, types.GhostID(ack.GetContactId()), ack.GetUpdatedAt()); err != nil {
+			logger.Warn("failed to store contact sync acknowledgement", "peer", remote, "error", err)
+		}
+	}
+}

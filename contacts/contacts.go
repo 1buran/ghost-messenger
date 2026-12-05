@@ -3,6 +3,8 @@ package contacts
 import (
 	"fmt"
 	"iter"
+	"slices"
+	"time"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -27,6 +29,11 @@ type Repository interface {
 	PeerNode(id types.GhostID) (types.PeerID, error)
 	GhostID(id types.PeerID) types.GhostID
 	DeviceAccount(id types.PeerID) (types.GhostID, bool)
+
+	// replicated contact state contract:
+	LoadContactState(id types.GhostID) (State, bool, error)
+	LoadContactStates() ([]State, error)
+	MergeContactState(in State) (State, bool, error)
 
 	// tags contract:
 	LoadTags(id types.GhostID) ([]string, error)
@@ -55,18 +62,31 @@ type Contact struct {
 	Bot   bool
 }
 
+// Observer receives every replicated contact state that changed locally or was
+// merged from another device.
+type Observer interface {
+	ContactChanged(State)
+}
+
 // fileStore removes local files of a deleted contact.
 type fileStore interface {
 	DeletePeer(id types.GhostID) error
 }
 
 type Service struct {
-	repo  Repository
-	files fileStore
+	repo     Repository
+	files    fileStore
+	observer Observer
 }
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+// SetObserver installs the replicated-state observer. It is a setter because
+// the syncer depends on the roster while the roster needs to publish changes.
+func (s *Service) SetObserver(observer Observer) {
+	s.observer = observer
 }
 
 // SetFileStore installs the local file cleanup used by Delete. It is a setter
@@ -97,15 +117,89 @@ func (s *Service) ID(node types.PeerID) types.GhostID {
 	return s.repo.GhostID(node)
 }
 
+// States returns every replicated contact state, including deleted contacts.
+func (s *Service) States() ([]State, error) {
+	return s.repo.LoadContactStates()
+}
+
+// MergeState applies one remote state and publishes the result when it changed.
+func (s *Service) MergeState(in State) (State, bool, error) {
+	out, changed, err := s.repo.MergeContactState(in)
+	if err != nil {
+		return State{}, false, err
+	}
+	if changed {
+		s.notify(out)
+	}
+	return out, changed, nil
+}
+
+// EnsureStates creates initial replicated states for contacts written before
+// the CRDT state existed. It is safe to call on every start.
+func (s *Service) EnsureStates() error {
+	type missing struct {
+		id  types.GhostID
+		bot bool
+	}
+	items := make([]missing, 0)
+	if err := s.repo.LoadPeers(func(id types.GhostID, _ string, bot bool) bool {
+		if _, ok, err := s.repo.LoadContactState(id); err == nil && !ok {
+			items = append(items, missing{id: id, bot: bot})
+		}
+		return true
+	}); err != nil {
+		return fmt.Errorf("failed to list contacts for state bootstrap: %w", err)
+	}
+
+	for _, item := range items {
+		record, ok, err := s.record(item.id)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		record.Bot = item.bot
+		if _, _, err := s.repo.MergeContactState(State{
+			Record:    record,
+			Operation: OperationUpdate,
+			UpdatedAt: time.Now().UnixNano(),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Add saves node under the explicit account ID. The v2 handshake uses it
 // because the sender account ID is not derived from the transport PeerID.
 func (s *Service) Add(id types.GhostID, node types.PeerID, bot bool) error {
-	return s.repo.SavePeerAs(id, node, bot)
+	accountPub, err := s.accountPubForNode(id, node)
+	if err != nil {
+		return err
+	}
+	record := Record{
+		ID:         id,
+		Alias:      "ghost-" + string(id),
+		Node:       node,
+		AccountPub: accountPub,
+		Bot:        bot,
+	}
+	return s.saveRecord(record)
 }
 
-// PinAccount stores the account public key that a contact is bound to.
+// PinAccount stores the account public key that a contact is bound to. A
+// registered contact also publishes the updated replicated state.
 func (s *Service) PinAccount(id types.GhostID, pub []byte) error {
-	return s.repo.SaveAccountPub(id, pub)
+	if err := s.repo.SaveAccountPub(id, pub); err != nil {
+		return err
+	}
+	record, ok, err := s.record(id)
+	if err != nil || !ok {
+		return err
+	}
+	record.AccountPub = slices.Clone(pub)
+	return s.saveRecord(record)
 }
 
 // AccountPub returns the pinned account public key and whether it exists. For
@@ -142,11 +236,36 @@ func (s *Service) AccountPub(id types.GhostID) ([]byte, bool, error) {
 func (s *Service) Tags(id types.GhostID) ([]string, error) { return s.repo.LoadTags(id) }
 
 // AddTag adds a tag to the contact.
-func (s *Service) AddTag(id types.GhostID, tag string) error { return s.repo.SaveTag(id, tag) }
+func (s *Service) AddTag(id types.GhostID, tag string) error {
+	record, ok, err := s.record(id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("contact %s is not saved", id)
+	}
+	if slices.Contains(record.Tags, tag) {
+		return nil
+	}
+	record.Tags = append(record.Tags, tag)
+	return s.saveRecord(record)
+}
 
 // DeleteTag removes a tag from the contact.
 func (s *Service) DeleteTag(id types.GhostID, tag string) error {
-	return s.repo.DeleteTag(id, tag)
+	record, ok, err := s.record(id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("contact %s is not saved", id)
+	}
+	tags := slices.DeleteFunc(slices.Clone(record.Tags), func(item string) bool { return item == tag })
+	if len(tags) == len(record.Tags) {
+		return nil
+	}
+	record.Tags = tags
+	return s.saveRecord(record)
 }
 
 // RmbotPending reports whether the contact is queued for removal and must be
@@ -157,11 +276,54 @@ func (s *Service) PeerAddressMatch(peerID peer.ID, rawGhostID string) bool {
 	return types.GhostID(rawGhostID) == s.repo.GhostID(types.PeerID(peerID.String()))
 }
 
-// Delete removes the contact and everything stored for it: the conversation,
-// the bot spec (bots only) and the peer record with its alias and flags. The
-// peer record goes last, so a failure leaves the contact record in place
-// instead of a peer whose data is already gone.
+// Delete records the contact as deleted before removing its local data. If the
+// cleanup fails, the account devices still agree that the contact no longer
+// exists.
 func (s *Service) Delete(id types.GhostID) error {
+	state, ok, err := s.repo.LoadContactState(id)
+	if err != nil {
+		return fmt.Errorf("failed to load contact state: %w", err)
+	}
+	if !ok {
+		if record, saved, recErr := s.record(id); recErr != nil {
+			return recErr
+		} else if saved {
+			state.Record = record
+		}
+		state.Record.ID = id
+	}
+	if !state.Deleted() {
+		state.Record.Bot = s.repo.BotFlag(id)
+	}
+	state.Operation = OperationDelete
+	state.UpdatedAt = time.Now().UnixNano()
+	out, changed, err := s.repo.MergeContactState(state)
+	if err != nil {
+		return fmt.Errorf("failed to delete the contact state: %w", err)
+	}
+	if !changed || !out.Deleted() {
+		return fmt.Errorf("contact %s has a newer state", id)
+	}
+	s.notify(out)
+	return s.purge(out)
+}
+
+// Purge deletes the local files, conversation and bot spec of a deleted
+// contact. It leaves an active contact untouched, is idempotent and safe to
+// retry.
+func (s *Service) Purge(id types.GhostID) error {
+	state, ok, err := s.repo.LoadContactState(id)
+	if err != nil {
+		return fmt.Errorf("failed to load contact state: %w", err)
+	}
+	if ok && !state.Deleted() {
+		return nil
+	}
+	return s.purge(state)
+}
+
+func (s *Service) purge(state State) error {
+	id := state.Record.ID
 	if s.files != nil {
 		if err := s.files.DeletePeer(id); err != nil {
 			return fmt.Errorf("failed to delete the contact files: %w", err)
@@ -170,25 +332,61 @@ func (s *Service) Delete(id types.GhostID) error {
 	if err := s.repo.DeleteMessages(id); err != nil {
 		return fmt.Errorf("failed to delete the conversation: %w", err)
 	}
-	if s.repo.BotFlag(id) {
+	if state.Record.Bot {
 		if err := s.repo.DeleteSpec(id); err != nil {
 			return fmt.Errorf("failed to delete the bot spec: %w", err)
 		}
-	}
-	if err := s.repo.DeletePeer(id); err != nil {
-		return fmt.Errorf("failed to delete the peer: %w", err)
 	}
 	return nil
 }
 
 func (s *Service) SetAlias(id types.GhostID, alias string) {
-	if err := s.repo.SaveAlias(id, alias); err != nil {
+	if deleted, err := s.deletedState(id); err != nil {
+		fmt.Printf("GHOST: load contact state error: %s", err)
+		return
+	} else if deleted {
+		return
+	}
+	record, ok, err := s.record(id)
+	if err != nil {
+		fmt.Printf("GHOST: load contact for alias error: %s", err)
+		return
+	}
+	if !ok {
+		if err := s.repo.SaveAlias(id, alias); err != nil {
+			fmt.Printf("GHOST: save alias to storage error: %s", err)
+		}
+		return
+	}
+	record.Alias = alias
+	if err := s.saveRecord(record); err != nil {
 		fmt.Printf("GHOST: save alias to storage error: %s", err)
 	}
 }
 
 func (s *Service) SetBot(id types.GhostID) {
-	if err := s.repo.MarkPeerAsBot(id); err != nil {
+	if deleted, err := s.deletedState(id); err != nil {
+		fmt.Printf("GHOST: load contact state error: %s", err)
+		return
+	} else if deleted {
+		return
+	}
+	record, ok, err := s.record(id)
+	if err != nil {
+		fmt.Printf("GHOST: load contact for bot flag error: %s", err)
+		return
+	}
+	if !ok {
+		if err := s.repo.MarkPeerAsBot(id); err != nil {
+			fmt.Printf("GHOST: save bot flag error: %s", err)
+		}
+		return
+	}
+	if record.Bot {
+		return
+	}
+	record.Bot = true
+	if err := s.saveRecord(record); err != nil {
 		fmt.Printf("GHOST: save bot flag error: %s", err)
 	}
 }
@@ -232,4 +430,96 @@ func (s *Service) LoadBotSpec(bot types.GhostID) (data []byte) {
 		return nil
 	}
 	return
+}
+
+func (s *Service) saveRecord(record Record) error {
+	out, changed, err := s.repo.MergeContactState(State{
+		Record:    record,
+		Operation: OperationUpdate,
+		UpdatedAt: time.Now().UnixNano(),
+	})
+	if err != nil {
+		return err
+	}
+	if !changed {
+		return fmt.Errorf("contact %s has a newer state", record.ID)
+	}
+	s.notify(out)
+	return nil
+}
+
+func (s *Service) deletedState(id types.GhostID) (bool, error) {
+	state, ok, err := s.repo.LoadContactState(id)
+	if err != nil || !ok {
+		return false, err
+	}
+	return state.Deleted(), nil
+}
+
+func (s *Service) notify(state State) {
+	if s.observer != nil {
+		s.observer.ContactChanged(state)
+	}
+}
+
+// record returns the current contact record. A deleted contact has no usable
+// record for edits; a missing state falls back to the existing peer projection.
+func (s *Service) record(id types.GhostID) (Record, bool, error) {
+	state, ok, err := s.repo.LoadContactState(id)
+	if err != nil {
+		return Record{}, false, fmt.Errorf("failed to load contact state: %w", err)
+	}
+	if ok {
+		if state.Deleted() {
+			return Record{}, false, nil
+		}
+		return state.Record, true, nil
+	}
+	if !s.repo.PeerSaved(id) {
+		return Record{}, false, nil
+	}
+	node, err := s.repo.PeerNode(id)
+	if err != nil {
+		return Record{}, false, fmt.Errorf("failed to load contact node: %w", err)
+	}
+	pub, ok, err := s.AccountPub(id)
+	if err != nil {
+		return Record{}, false, err
+	}
+	if !ok {
+		return Record{}, false, fmt.Errorf("contact %s has no account key", id)
+	}
+	tags, err := s.repo.LoadTags(id)
+	if err != nil {
+		return Record{}, false, fmt.Errorf("failed to load contact tags: %w", err)
+	}
+	return Record{
+		ID:         id,
+		Alias:      s.repo.Alias(id),
+		Node:       node,
+		AccountPub: pub,
+		Bot:        s.repo.BotFlag(id),
+		Tags:       tags,
+	}, true, nil
+}
+
+func (s *Service) accountPubForNode(id types.GhostID, node types.PeerID) ([]byte, error) {
+	if pub, ok, err := s.repo.AccountPub(id); err != nil {
+		return nil, fmt.Errorf("failed to load contact account key: %w", err)
+	} else if ok {
+		return pub, nil
+	}
+	decoded, err := node.Decode()
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode contact node: %w", err)
+	}
+	key, err := decoded.ExtractPublicKey()
+	if err != nil {
+		return nil, fmt.Errorf("failed to extract contact account key: %w", err)
+	}
+	pub, err := crypto.MarshalPublicKey(key)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal contact account key: %w", err)
+	}
+	return pub, nil
 }

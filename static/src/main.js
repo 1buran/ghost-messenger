@@ -2311,6 +2311,13 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
     }
   }
 
+  // A contact state was merged outside the initial snapshot flow: reload only
+  // the roster fragment.
+  if (e.detail.type === "Sync-Contacts-Merged") {
+    document.body.dispatchEvent(new CustomEvent("contactsChanged", { bubbles: true }));
+    return;
+  }
+
   // The initial contact snapshot arrives as a separate asynchronous event.
   // Refresh the roster on every status and leave the onboarding screen only
   // after the snapshot has been applied: the reload renders the full-screen

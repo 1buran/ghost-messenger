@@ -21,213 +21,105 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type GhostSyncContacts_Type int32
+type GhostContact_Operation int32
 
 const (
-	GhostSyncContacts_PULL_CONTACTS GhostSyncContacts_Type = 0
-	GhostSyncContacts_PUSH_CONTACTS GhostSyncContacts_Type = 1
-	GhostSyncContacts_ACK           GhostSyncContacts_Type = 2
-	GhostSyncContacts_ERROR         GhostSyncContacts_Type = 3
+	GhostContact_UPDATE GhostContact_Operation = 0
+	GhostContact_DELETE GhostContact_Operation = 1
 )
 
-// Enum value maps for GhostSyncContacts_Type.
+// Enum value maps for GhostContact_Operation.
 var (
-	GhostSyncContacts_Type_name = map[int32]string{
-		0: "PULL_CONTACTS",
-		1: "PUSH_CONTACTS",
-		2: "ACK",
-		3: "ERROR",
+	GhostContact_Operation_name = map[int32]string{
+		0: "UPDATE",
+		1: "DELETE",
 	}
-	GhostSyncContacts_Type_value = map[string]int32{
-		"PULL_CONTACTS": 0,
-		"PUSH_CONTACTS": 1,
-		"ACK":           2,
-		"ERROR":         3,
+	GhostContact_Operation_value = map[string]int32{
+		"UPDATE": 0,
+		"DELETE": 1,
 	}
 )
 
-func (x GhostSyncContacts_Type) Enum() *GhostSyncContacts_Type {
-	p := new(GhostSyncContacts_Type)
+func (x GhostContact_Operation) Enum() *GhostContact_Operation {
+	p := new(GhostContact_Operation)
 	*p = x
 	return p
 }
 
-func (x GhostSyncContacts_Type) String() string {
+func (x GhostContact_Operation) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (GhostSyncContacts_Type) Descriptor() protoreflect.EnumDescriptor {
+func (GhostContact_Operation) Descriptor() protoreflect.EnumDescriptor {
 	return file_sync_contacts_proto_enumTypes[0].Descriptor()
 }
 
-func (GhostSyncContacts_Type) Type() protoreflect.EnumType {
+func (GhostContact_Operation) Type() protoreflect.EnumType {
 	return &file_sync_contacts_proto_enumTypes[0]
 }
 
-func (x GhostSyncContacts_Type) Number() protoreflect.EnumNumber {
+func (x GhostContact_Operation) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use GhostSyncContacts_Type.Descriptor instead.
-func (GhostSyncContacts_Type) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use GhostContact_Operation.Descriptor instead.
+func (GhostContact_Operation) EnumDescriptor() ([]byte, []int) {
 	return file_sync_contacts_proto_rawDescGZIP(), []int{0, 0}
 }
 
-// GhostSyncContacts is one frame of one short contact-sync stream. Every frame
-// travels on its own stream and is read as a one-way message: PULL_CONTACTS is
-// sent by the joining device, PUSH_CONTACTS is sent by the account master, and
-// ACK or ERROR reports the result. No side waits for a reply on the stream it
-// just wrote.
-type GhostSyncContacts struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// id is the snapshot UUID carried by ACK and ERROR.
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Type          GhostSyncContacts_Type `protobuf:"varint,2,opt,name=type,proto3,enum=protocol.GhostSyncContacts_Type" json:"type,omitempty"`
-	Snapshot      *GhostContactSnapshot  `protobuf:"bytes,3,opt,name=snapshot,proto3" json:"snapshot,omitempty"`
-	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
+type GhostContactSync_Type int32
 
-func (x *GhostSyncContacts) Reset() {
-	*x = GhostSyncContacts{}
-	mi := &file_sync_contacts_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
+const (
+	GhostContactSync_PUSH  GhostContactSync_Type = 0
+	GhostContactSync_ACK   GhostContactSync_Type = 1
+	GhostContactSync_ERROR GhostContactSync_Type = 2
+)
 
-func (x *GhostSyncContacts) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GhostSyncContacts) ProtoMessage() {}
-
-func (x *GhostSyncContacts) ProtoReflect() protoreflect.Message {
-	mi := &file_sync_contacts_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
+// Enum value maps for GhostContactSync_Type.
+var (
+	GhostContactSync_Type_name = map[int32]string{
+		0: "PUSH",
+		1: "ACK",
+		2: "ERROR",
 	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GhostSyncContacts.ProtoReflect.Descriptor instead.
-func (*GhostSyncContacts) Descriptor() ([]byte, []int) {
-	return file_sync_contacts_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *GhostSyncContacts) GetId() string {
-	if x != nil {
-		return x.Id
+	GhostContactSync_Type_value = map[string]int32{
+		"PUSH":  0,
+		"ACK":   1,
+		"ERROR": 2,
 	}
-	return ""
+)
+
+func (x GhostContactSync_Type) Enum() *GhostContactSync_Type {
+	p := new(GhostContactSync_Type)
+	*p = x
+	return p
 }
 
-func (x *GhostSyncContacts) GetType() GhostSyncContacts_Type {
-	if x != nil {
-		return x.Type
-	}
-	return GhostSyncContacts_PULL_CONTACTS
+func (x GhostContactSync_Type) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (x *GhostSyncContacts) GetSnapshot() *GhostContactSnapshot {
-	if x != nil {
-		return x.Snapshot
-	}
-	return nil
+func (GhostContactSync_Type) Descriptor() protoreflect.EnumDescriptor {
+	return file_sync_contacts_proto_enumTypes[1].Descriptor()
 }
 
-func (x *GhostSyncContacts) GetError() string {
-	if x != nil {
-		return x.Error
-	}
-	return ""
+func (GhostContactSync_Type) Type() protoreflect.EnumType {
+	return &file_sync_contacts_proto_enumTypes[1]
 }
 
-// GhostContactSnapshot is the account-key-signed contact list. id identifies
-// this snapshot for ACK/ERROR correlation; version orders snapshots, and a
-// device ignores an older or equal version.
-type GhostContactSnapshot struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	AccountId     string                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	Version       uint64                 `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
-	Contacts      []*GhostContact        `protobuf:"bytes,4,rep,name=contacts,proto3" json:"contacts,omitempty"`
-	Sign          []byte                 `protobuf:"bytes,5,opt,name=sign,proto3" json:"sign,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+func (x GhostContactSync_Type) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
 }
 
-func (x *GhostContactSnapshot) Reset() {
-	*x = GhostContactSnapshot{}
-	mi := &file_sync_contacts_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
+// Deprecated: Use GhostContactSync_Type.Descriptor instead.
+func (GhostContactSync_Type) EnumDescriptor() ([]byte, []int) {
+	return file_sync_contacts_proto_rawDescGZIP(), []int{2, 0}
 }
 
-func (x *GhostContactSnapshot) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GhostContactSnapshot) ProtoMessage() {}
-
-func (x *GhostContactSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_sync_contacts_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GhostContactSnapshot.ProtoReflect.Descriptor instead.
-func (*GhostContactSnapshot) Descriptor() ([]byte, []int) {
-	return file_sync_contacts_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *GhostContactSnapshot) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *GhostContactSnapshot) GetAccountId() string {
-	if x != nil {
-		return x.AccountId
-	}
-	return ""
-}
-
-func (x *GhostContactSnapshot) GetVersion() uint64 {
-	if x != nil {
-		return x.Version
-	}
-	return 0
-}
-
-func (x *GhostContactSnapshot) GetContacts() []*GhostContact {
-	if x != nil {
-		return x.Contacts
-	}
-	return nil
-}
-
-func (x *GhostContactSnapshot) GetSign() []byte {
-	if x != nil {
-		return x.Sign
-	}
-	return nil
-}
-
-// GhostContact is one complete contact record. account_pub is the trust anchor
-// used to verify messages from the contact; node is its last known device.
+// GhostContact is the complete replicated state of one contact. UPDATE carries
+// the full record; DELETE marks the contact as deleted and only requires id,
+// operation and updated_at. updated_at is the local UnixNano timestamp of the
+// last change.
 type GhostContact struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -236,13 +128,15 @@ type GhostContact struct {
 	AccountPub    []byte                 `protobuf:"bytes,4,opt,name=account_pub,json=accountPub,proto3" json:"account_pub,omitempty"`
 	Bot           bool                   `protobuf:"varint,5,opt,name=bot,proto3" json:"bot,omitempty"`
 	Tags          []string               `protobuf:"bytes,6,rep,name=tags,proto3" json:"tags,omitempty"`
+	Operation     GhostContact_Operation `protobuf:"varint,7,opt,name=operation,proto3,enum=protocol.GhostContact_Operation" json:"operation,omitempty"`
+	UpdatedAt     int64                  `protobuf:"varint,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GhostContact) Reset() {
 	*x = GhostContact{}
-	mi := &file_sync_contacts_proto_msgTypes[2]
+	mi := &file_sync_contacts_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -254,7 +148,7 @@ func (x *GhostContact) String() string {
 func (*GhostContact) ProtoMessage() {}
 
 func (x *GhostContact) ProtoReflect() protoreflect.Message {
-	mi := &file_sync_contacts_proto_msgTypes[2]
+	mi := &file_sync_contacts_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -267,7 +161,7 @@ func (x *GhostContact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GhostContact.ProtoReflect.Descriptor instead.
 func (*GhostContact) Descriptor() ([]byte, []int) {
-	return file_sync_contacts_proto_rawDescGZIP(), []int{2}
+	return file_sync_contacts_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *GhostContact) GetId() string {
@@ -312,28 +206,167 @@ func (x *GhostContact) GetTags() []string {
 	return nil
 }
 
+func (x *GhostContact) GetOperation() GhostContact_Operation {
+	if x != nil {
+		return x.Operation
+	}
+	return GhostContact_UPDATE
+}
+
+func (x *GhostContact) GetUpdatedAt() int64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
+// GhostContactAck reports the receiver's current state for one contact. The
+// sender only advances its per-peer seen timestamp, so an ACK for an older
+// state is still useful.
+type GhostContactAck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ContactId     string                 `protobuf:"bytes,1,opt,name=contact_id,json=contactId,proto3" json:"contact_id,omitempty"`
+	UpdatedAt     int64                  `protobuf:"varint,2,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GhostContactAck) Reset() {
+	*x = GhostContactAck{}
+	mi := &file_sync_contacts_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GhostContactAck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GhostContactAck) ProtoMessage() {}
+
+func (x *GhostContactAck) ProtoReflect() protoreflect.Message {
+	mi := &file_sync_contacts_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GhostContactAck.ProtoReflect.Descriptor instead.
+func (*GhostContactAck) Descriptor() ([]byte, []int) {
+	return file_sync_contacts_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GhostContactAck) GetContactId() string {
+	if x != nil {
+		return x.ContactId
+	}
+	return ""
+}
+
+func (x *GhostContactAck) GetUpdatedAt() int64 {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return 0
+}
+
+// GhostContactSync is one frame of one short steady-state contact-sync stream.
+// PUSH carries contact updates, ACK confirms them and ERROR reports a rejected
+// frame. The bootstrap snapshot has its own protocol.
+type GhostContactSync struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Type          GhostContactSync_Type  `protobuf:"varint,1,opt,name=type,proto3,enum=protocol.GhostContactSync_Type" json:"type,omitempty"`
+	Contacts      []*GhostContact        `protobuf:"bytes,2,rep,name=contacts,proto3" json:"contacts,omitempty"`
+	Acks          []*GhostContactAck     `protobuf:"bytes,3,rep,name=acks,proto3" json:"acks,omitempty"`
+	Id            string                 `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
+	Error         string                 `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	Sign          []byte                 `protobuf:"bytes,6,opt,name=sign,proto3" json:"sign,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GhostContactSync) Reset() {
+	*x = GhostContactSync{}
+	mi := &file_sync_contacts_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GhostContactSync) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GhostContactSync) ProtoMessage() {}
+
+func (x *GhostContactSync) ProtoReflect() protoreflect.Message {
+	mi := &file_sync_contacts_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GhostContactSync.ProtoReflect.Descriptor instead.
+func (*GhostContactSync) Descriptor() ([]byte, []int) {
+	return file_sync_contacts_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GhostContactSync) GetType() GhostContactSync_Type {
+	if x != nil {
+		return x.Type
+	}
+	return GhostContactSync_PUSH
+}
+
+func (x *GhostContactSync) GetContacts() []*GhostContact {
+	if x != nil {
+		return x.Contacts
+	}
+	return nil
+}
+
+func (x *GhostContactSync) GetAcks() []*GhostContactAck {
+	if x != nil {
+		return x.Acks
+	}
+	return nil
+}
+
+func (x *GhostContactSync) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *GhostContactSync) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *GhostContactSync) GetSign() []byte {
+	if x != nil {
+		return x.Sign
+	}
+	return nil
+}
+
 var File_sync_contacts_proto protoreflect.FileDescriptor
 
 const file_sync_contacts_proto_rawDesc = "" +
 	"\n" +
-	"\x13sync_contacts.proto\x12\bprotocol\"\xed\x01\n" +
-	"\x11GhostSyncContacts\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x124\n" +
-	"\x04type\x18\x02 \x01(\x0e2 .protocol.GhostSyncContacts.TypeR\x04type\x12:\n" +
-	"\bsnapshot\x18\x03 \x01(\v2\x1e.protocol.GhostContactSnapshotR\bsnapshot\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"@\n" +
-	"\x04Type\x12\x11\n" +
-	"\rPULL_CONTACTS\x10\x00\x12\x11\n" +
-	"\rPUSH_CONTACTS\x10\x01\x12\a\n" +
-	"\x03ACK\x10\x02\x12\t\n" +
-	"\x05ERROR\x10\x03\"\xa7\x01\n" +
-	"\x14GhostContactSnapshot\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
-	"\n" +
-	"account_id\x18\x02 \x01(\tR\taccountId\x12\x18\n" +
-	"\aversion\x18\x03 \x01(\x04R\aversion\x122\n" +
-	"\bcontacts\x18\x04 \x03(\v2\x16.protocol.GhostContactR\bcontacts\x12\x12\n" +
-	"\x04sign\x18\x05 \x01(\fR\x04sign\"\x8f\x01\n" +
+	"\x13sync_contacts.proto\x12\bprotocol\"\x93\x02\n" +
 	"\fGhostContact\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05alias\x18\x02 \x01(\tR\x05alias\x12\x12\n" +
@@ -341,7 +374,31 @@ const file_sync_contacts_proto_rawDesc = "" +
 	"\vaccount_pub\x18\x04 \x01(\fR\n" +
 	"accountPub\x12\x10\n" +
 	"\x03bot\x18\x05 \x01(\bR\x03bot\x12\x12\n" +
-	"\x04tags\x18\x06 \x03(\tR\x04tagsB,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"
+	"\x04tags\x18\x06 \x03(\tR\x04tags\x12>\n" +
+	"\toperation\x18\a \x01(\x0e2 .protocol.GhostContact.OperationR\toperation\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\b \x01(\x03R\tupdatedAt\"#\n" +
+	"\tOperation\x12\n" +
+	"\n" +
+	"\x06UPDATE\x10\x00\x12\n" +
+	"\n" +
+	"\x06DELETE\x10\x01\"O\n" +
+	"\x0fGhostContactAck\x12\x1d\n" +
+	"\n" +
+	"contact_id\x18\x01 \x01(\tR\tcontactId\x12\x1d\n" +
+	"\n" +
+	"updated_at\x18\x02 \x01(\x03R\tupdatedAt\"\x8a\x02\n" +
+	"\x10GhostContactSync\x123\n" +
+	"\x04type\x18\x01 \x01(\x0e2\x1f.protocol.GhostContactSync.TypeR\x04type\x122\n" +
+	"\bcontacts\x18\x02 \x03(\v2\x16.protocol.GhostContactR\bcontacts\x12-\n" +
+	"\x04acks\x18\x03 \x03(\v2\x19.protocol.GhostContactAckR\x04acks\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\tR\x02id\x12\x14\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\x12\x12\n" +
+	"\x04sign\x18\x06 \x01(\fR\x04sign\"$\n" +
+	"\x04Type\x12\b\n" +
+	"\x04PUSH\x10\x00\x12\a\n" +
+	"\x03ACK\x10\x01\x12\t\n" +
+	"\x05ERROR\x10\x02B,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"
 
 var (
 	file_sync_contacts_proto_rawDescOnce sync.Once
@@ -355,23 +412,25 @@ func file_sync_contacts_proto_rawDescGZIP() []byte {
 	return file_sync_contacts_proto_rawDescData
 }
 
-var file_sync_contacts_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_sync_contacts_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_sync_contacts_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_sync_contacts_proto_goTypes = []any{
-	(GhostSyncContacts_Type)(0),  // 0: protocol.GhostSyncContacts.Type
-	(*GhostSyncContacts)(nil),    // 1: protocol.GhostSyncContacts
-	(*GhostContactSnapshot)(nil), // 2: protocol.GhostContactSnapshot
-	(*GhostContact)(nil),         // 3: protocol.GhostContact
+	(GhostContact_Operation)(0), // 0: protocol.GhostContact.Operation
+	(GhostContactSync_Type)(0),  // 1: protocol.GhostContactSync.Type
+	(*GhostContact)(nil),        // 2: protocol.GhostContact
+	(*GhostContactAck)(nil),     // 3: protocol.GhostContactAck
+	(*GhostContactSync)(nil),    // 4: protocol.GhostContactSync
 }
 var file_sync_contacts_proto_depIdxs = []int32{
-	0, // 0: protocol.GhostSyncContacts.type:type_name -> protocol.GhostSyncContacts.Type
-	2, // 1: protocol.GhostSyncContacts.snapshot:type_name -> protocol.GhostContactSnapshot
-	3, // 2: protocol.GhostContactSnapshot.contacts:type_name -> protocol.GhostContact
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	0, // 0: protocol.GhostContact.operation:type_name -> protocol.GhostContact.Operation
+	1, // 1: protocol.GhostContactSync.type:type_name -> protocol.GhostContactSync.Type
+	2, // 2: protocol.GhostContactSync.contacts:type_name -> protocol.GhostContact
+	3, // 3: protocol.GhostContactSync.acks:type_name -> protocol.GhostContactAck
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_sync_contacts_proto_init() }
@@ -384,7 +443,7 @@ func file_sync_contacts_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sync_contacts_proto_rawDesc), len(file_sync_contacts_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,

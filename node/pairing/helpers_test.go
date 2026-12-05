@@ -223,8 +223,8 @@ func newPairFixture(t *testing.T) pairFixture {
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	masterHost.SetStreamHandler(protocol.PairingStreamID, master.Handle)
-	joinerHost.SetStreamHandler(protocol.PairingStreamID, joiner.Handle)
+	masterHost.SetStreamHandler(protocol.PairDevicesStreamID, master.Handle)
+	joinerHost.SetStreamHandler(protocol.PairDevicesStreamID, joiner.Handle)
 
 	return pairFixture{
 		master:          master,

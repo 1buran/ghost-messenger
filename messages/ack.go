@@ -11,8 +11,8 @@ import (
 
 // acker sends message acknowledgments.
 type acker interface {
-	SendAck(msgID string, to types.GhostID) error
-	SendEditAck(msgID string, to types.GhostID) error
+	SendAck(msgID string, to types.PeerID) error
+	SendEditAck(msgID string, to types.PeerID) error
 }
 
 // AckModel acknowledges incoming message types that require an ACK. It is a
@@ -40,12 +40,16 @@ func (m *AckModel) Update(msg core.Msg) core.Effect {
 	if !needsAck(gm) {
 		return nil
 	}
+	to := types.PeerID(in.Peer.String())
+	if to == "" {
+		return nil
+	}
 	return func() core.Msg {
 		if gm.GetType() == protocol.GhostMessage_EDIT {
-			_ = m.ack.SendEditAck(gm.GetId(), gm.SenderID())
+			_ = m.ack.SendEditAck(gm.GetId(), to)
 			return nil
 		}
-		_ = m.ack.SendAck(gm.GetId(), gm.SenderID())
+		_ = m.ack.SendAck(gm.GetId(), to)
 		return nil
 	}
 }

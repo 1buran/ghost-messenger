@@ -3,11 +3,12 @@
 <div class="divide-y divide-purple-900/20">
   {{range .Devices}}
   <div class="flex items-center gap-2 py-1.5 first:pt-0 last:pb-0">
-    {{if .Desktop}}
-    <i data-lucide="monitor" stroke-width="1.5" class="h-3.5 w-3.5 flex-none opacity-60"></i>
-    {{else}}
-    <i data-lucide="tablet-smartphone" stroke-width="1.5" class="h-3.5 w-3.5 flex-none opacity-60"></i>
-    {{end}}
+    <i
+      data-lucide="{{if .Desktop}}monitor{{else}}tablet-smartphone{{end}}"
+      stroke-width="1.5"
+      title="{{if .Online}}Online{{else}}Offline{{end}}"
+      class="status-icon h-3.5 w-3.5 flex-none opacity-80{{if .Online}} online{{end}}"
+    ></i>
     <div class="min-w-0 flex-1">
       <div class="flex min-w-0 flex-wrap items-center gap-1.5">
         <span class="break-all font-mono text-[0.6rem] text-cyan-300">{{.ID}}</span>

@@ -14,9 +14,9 @@ import (
 // logger is the package logger for incoming file transfer failures.
 var logger = logging.New("files")
 
-// acker acknowledges a stored message.
+// acker acknowledges a stored message to the transport peer that sent it.
 type acker interface {
-	SendAck(msgID string, to types.GhostID) error
+	SendAck(msgID string, to types.PeerID) error
 }
 
 // fileRepo stores an incoming FILE message and reports its local file state.
@@ -106,9 +106,15 @@ func (m *Model) Update(msg core.Msg) core.Effect {
 				return nil
 			}
 			m.notifyFile(ft)
-			if err := m.ack.SendAck(in.Message.GetId(), in.Message.SenderID()); err != nil {
+			to := types.PeerID(in.Peer.String())
+			if to == "" {
+				logger.Warn("incoming file transfer has no transport peer",
+					"peer", ft.Peer, "id", in.Message.GetId())
+				return nil
+			}
+			if err := m.ack.SendAck(in.Message.GetId(), to); err != nil {
 				logger.Warn("failed to acknowledge incoming file transfer",
-					"peer", in.Message.SenderID(), "id", in.Message.GetId(), "error", err)
+					"peer", to, "id", in.Message.GetId(), "error", err)
 			}
 			return nil
 		}

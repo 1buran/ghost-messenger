@@ -59,7 +59,7 @@ transfers; they do not replace local validation.
   `ghost://pair/device` link with its PeerID, listen addresses and a 32-byte
   secret (5-minute TTL). Adding that link is the master's explicit consent; the
   remaining exchange is automatic. Every stage is one short
-  `/ghost/pair/1.0.0` stream carrying one frame; the sender closes it and does
+  `/ghost/pair/devices/1.0.0` stream carrying one frame; the sender closes it and does
   not wait for a reply. The master sends `PAIR_HELLO`; the device public key is
   derived from the authenticated transport peer. The joiner validates the hello
   and opens its own stream with `PAIR_ACK` (or `PAIR_ERROR`), the master issues
@@ -83,7 +83,7 @@ transfers; they do not replace local validation.
 
 These diagrams use the current compatibility mode: the master's account key and
 device key are the same. A second device receives a separately issued
-certificate through `/ghost/pair/1.0.0`: it shows a one-time
+certificate through `/ghost/pair/devices/1.0.0`: it shows a one-time
 `ghost://pair/device/...` link, and the master approves it by pasting or opening
 that link in Settings. The joining device restarts under the account after the
 certificate is saved.
@@ -456,7 +456,7 @@ Gaps:
 | --- | --- | --- |
 | Identity | Ed25519 device key; account key + `AccountID` | `node/key.go`, `identity/account.go` |
 | Device authorization | `GhostDeviceCert` signed by the account key, stored by device PeerID | `identity/cert.go`, `node/device/`, `storage/devices/` |
-| Device pairing | joining-device `ghost://pair/device` link, 32-byte secret, 5-minute TTL, one-frame `PAIR_HELLO`/`PAIR_ACK`/`PAIR_ACCEPT`/`PAIR_COMPLETE`/`PAIR_ERROR` stages; `PAIR_COMPLETE` is retried until ACK or error | `protocol/pairing.proto`, `node/pairing/` |
+| Device pairing | joining-device `ghost://pair/device` link, 32-byte secret, 5-minute TTL, one-frame `PAIR_HELLO`/`PAIR_ACK`/`PAIR_ACCEPT`/`PAIR_COMPLETE`/`PAIR_ERROR` stages; `PAIR_COMPLETE` is retried until ACK or error | `protocol/pair_devices.proto`, `node/pairing/` |
 | Transport | go-libp2p v0.49.0, TLS 1.3/Noise, TCP/QUIC, yamux | `node/init.go` |
 | Message signing | v1 transport key, v2 device key; Ed25519 over `Envelope.payload` | `protocol/io.go` |
 | Message parsing | length-prefixed protobuf frames | `protocol/io.go`, `protocol/message.proto` |
