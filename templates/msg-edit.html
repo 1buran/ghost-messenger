@@ -1,11 +1,11 @@
 {{define "msg-edit"}}
 <!-- One shared editor: openEdit moves it after the edited row, and closeEdit
-     returns it to the hidden park outside #chat-history. -->
+     returns it to the hidden park outside #chat-history. Visibility is the
+     move itself; x-show would delay showing, and the nextTick focus would
+     then hit a hidden textarea. -->
 <form
   id="msg-edit-form"
   x-ref="editForm"
-  x-show="edit.id !== ''"
-  x-cloak
   hx-post="/edit"
   hx-sync="this:replace"
   hx-target-error="#edit-status"

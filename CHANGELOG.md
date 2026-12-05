@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   staying postponed for one offline contact node. The node list is cached for
   24 hours and invalidated when device certificates, account keys or contact
   routing change.
+- Editing a message in the desktop client now focuses the textarea and keeps the
+  whole editor above the composer on WebKitGTK.
 
 ## [v0.31.0] - 2026-12-05
 

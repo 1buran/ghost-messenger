@@ -1429,7 +1429,9 @@ document.addEventListener("alpine:init", () => {
       if (!chat || !form) return;
 
       const overflow = form.getBoundingClientRect().bottom - chat.getBoundingClientRect().bottom;
-      if (overflow > 0) chat.scrollTop += overflow;
+      if (overflow > 0) {
+        chat.scrollTo({ top: chat.scrollTop + overflow, behavior: "instant" });
+      }
     },
 
     /**
