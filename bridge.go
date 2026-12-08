@@ -29,10 +29,12 @@ import (
 	"github.com/1buran/ghost-messenger/identity"
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/msglog"
 	"github.com/1buran/ghost-messenger/node"
 	"github.com/1buran/ghost-messenger/node/device"
 	"github.com/1buran/ghost-messenger/node/pairing"
 	"github.com/1buran/ghost-messenger/node/syncer/contactsync"
+	"github.com/1buran/ghost-messenger/node/syncer/msgsync"
 	"github.com/1buran/ghost-messenger/node/syncer/state"
 	"github.com/1buran/ghost-messenger/presence"
 	"github.com/1buran/ghost-messenger/protocol"
@@ -105,6 +107,8 @@ func (a androidMessageAdapter) OnIncomingMessage(alias, text string, peer types.
 // logger is the application logger, used to notify user about init progress.
 var logger = logging.New("init")
 
+const notificationQueueLimit = 64
+
 func init() {
 	fixTimezone()
 }
@@ -131,7 +135,13 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	tz, _ := time.Now().Zone()
 	logger.WithPrefix("⢤").Info("Local timezone: " + tz)
 
-	store, err := storage.InitStore(ctx, storagePath)
+	notifications := make(chan types.GhostID, notificationQueueLimit)
+	store, err := storage.InitStore(ctx, storagePath, func(chat types.GhostID) {
+		select {
+		case notifications <- chat:
+		default:
+		}
+	})
 	nodeStore = store
 	if err != nil {
 		logger.Error("init store failed", "error", err)
@@ -265,6 +275,26 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	nodeState := state.NewNodes(store)
 	contactAcks := state.NewContactAcks(store)
 
+	msgProvider, err := msgsync.New(store.MsgLog().Load, deviceState, devices, id)
+	if err != nil {
+		logger.Error("create msg sync service failed", "error", err)
+		return
+	}
+	h.SetStreamHandler(protocol.SyncMessagesStreamID, msgProvider.Handle)
+
+	msglogHandler, err := messages.NewMsglogHandler(store, id)
+	if err != nil {
+		logger.Error("create msg handler failed", "error", err)
+		return
+	}
+	msgSync, err := msgsync.NewSyncer(
+		h, id, deviceState, store.MsgLog(), store, notifications, roster, msglogHandler, bus,
+	)
+	if err != nil {
+		logger.Error("create msg syncer failed", "error", err)
+		return
+	}
+
 	syncContacts, err := contactsync.New(
 		h, deviceID, deviceKey, accountKey,
 		deviceState, nodeState, contactAcks, store,
@@ -280,6 +310,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	// before the notifiee exists, and the initial pending push would be lost
 	// until the next scan.
 	syncContacts.Start(ctx)
+	msgSync.Start(ctx)
 	dis.Start(ctx)
 	roster.SetObserver(syncContacts)
 
@@ -294,16 +325,27 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	// injection after the files/contacts boundary is split.
 	roster.SetFileStore(fileTransferRepo)
 	messenger := chat.NewService(
-		id, alias, node.NewP2PChannel(h, deviceKey), roster, time.Minute, bus, store, fileTransferRepo)
+		id, alias, node.NewP2PChannel(h, deviceKey), roster, time.Minute, bus, store, fileTransferRepo,
+		deviceID, store.MsgLog().Create)
 
 	var deviceAnnouncer pairing.DeviceAnnouncer
+	var deviceLists *devicelist.Service
 	if accountKey != nil {
-		deviceLists, err := devicelist.NewService(
+		deviceLists, err = devicelist.NewService(
 			accountKey, id, store, roster, messenger, dispatcher,
 		)
 		if err != nil {
 			logger.Error("create device list service failed", "error", err)
 			return
+		}
+		if value, ok, err := store.LoadRuntime(devicelist.AnnouncePendingKey); err != nil {
+			logger.Warn("failed to read device list announce marker", "error", err)
+		} else if ok && string(value) != "done" {
+			if err := deviceLists.Broadcast(); err != nil {
+				logger.Warn("failed to announce account devices", "error", err)
+			} else {
+				_ = store.SaveRuntime(devicelist.AnnouncePendingKey, []byte("done"))
+			}
 		}
 		deviceAnnouncer = deviceLists
 	}
@@ -371,6 +413,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		logger.Error("create meet handshake failed", "error", err)
 		return
 	}
+	meet.SetDeviceList(deviceLists)
 	go meet.Run(ctx)
 
 	botSweeper, err := sweeper.NewSweeper(rmbot, sweeperRuntime, roster, messenger)
@@ -386,6 +429,13 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		return
 	}
 	dispatcher.RegisterConsumer(saveModel)
+
+	msgLogModel, err := msglog.NewModel(store.MsgLog(), id)
+	if err != nil {
+		logger.Error("create msglog model failed", "error", err)
+		return
+	}
+	dispatcher.RegisterConsumer(msgLogModel)
 
 	deviceListModel, err := devicelist.NewModel(roster, store, messenger)
 	if err != nil {
@@ -522,6 +572,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))
 	mux.HandleFunc("/roster/pending", handlers.PendingMeets(pendingView))
 	mux.HandleFunc("/history", handlers.History(store, roster, fileTransferRepo))
+	mux.HandleFunc("GET /history/updates", handlers.HistoryUpdates(store, roster, fileTransferRepo))
 	mux.HandleFunc("/search", handlers.Search(store, roster, fileTransferRepo))
 	mux.HandleFunc("GET /file/{id}", handlers.File(fileTransferRepo))
 	mux.HandleFunc("POST /set-alias", handlers.Alias(ident, domain.ValidateAlias))

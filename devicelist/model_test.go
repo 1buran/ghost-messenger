@@ -43,7 +43,7 @@ type fakeDeviceListAck struct {
 	to     types.PeerID
 }
 
-func (f *fakeDeviceListAck) SendAck(msgID string, to types.PeerID) error {
+func (f *fakeDeviceListAck) SendAck(msgID string, to types.PeerID, peer types.GhostID) error {
 	f.called = true
 	f.msgID = msgID
 	f.to = to

@@ -243,11 +243,22 @@ func Write(w io.Writer, msg *GhostMessage, priv crypto.PrivKey) (int, error) {
 // WritePayload signs an already marshaled payload and writes the length-prefixed
 // envelope.
 func WritePayload(w io.Writer, payload []byte, priv crypto.PrivKey) (int, error) {
+	if priv == nil {
+		return 0, errors.New("private key is nil")
+	}
 	sign, err := priv.Sign(payload)
 	if err != nil {
 		return 0, err
 	}
+	return WriteSignedPayload(w, payload, sign)
+}
 
+// WriteSignedPayload writes a length-prefixed envelope carrying an existing
+// signature over payload.
+func WriteSignedPayload(w io.Writer, payload, sign []byte) (int, error) {
+	if len(sign) == 0 {
+		return 0, errors.New("envelope sign is empty")
+	}
 	envelope := &Envelope{
 		Payload: payload,
 		Sign:    sign,

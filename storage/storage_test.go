@@ -23,7 +23,7 @@ func newTestStore(t *testing.T) *Storage {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	store, err := InitStore(ctx, t.TempDir())
+	store, err := InitStore(ctx, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}

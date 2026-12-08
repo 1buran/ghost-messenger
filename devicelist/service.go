@@ -20,6 +20,9 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
+// AnnouncePendingKey is set by the one-time device-list announce migration.
+const AnnouncePendingKey = "device:list:announce:pending"
+
 var (
 	// ErrNoAccountKey reports a secondary trying to issue an account list.
 	ErrNoAccountKey = errors.New("account key is unavailable")

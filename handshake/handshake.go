@@ -52,6 +52,11 @@ type Connector interface {
 	Connect(ctx context.Context, node types.PeerID) error
 }
 
+// DeviceList queues the signed account device list for a saved contact.
+type DeviceList interface {
+	Send(to types.GhostID) error
+}
+
 // MeetRepository stores pending meet requests. The storage layer owns the key
 // layout and the atomic transitions; the handshake only decides what a request
 // means. The entries expire, so a stale request cannot accept a MEET forever.
@@ -77,6 +82,7 @@ type handshake struct {
 	chat      MeetChat
 	repo      MeetRepository
 	connector Connector
+	devices   DeviceList
 	myPeerID  types.GhostID
 	alias     func() string
 	outbox    chan outbound
@@ -222,11 +228,23 @@ func (h *handshake) deliver(ctx context.Context, node types.PeerID) error {
 	return nil
 }
 
+// SetDeviceList installs the optional device-list sender. A secondary has no
+// account key and therefore no sender.
+func (h *handshake) SetDeviceList(devices DeviceList) {
+	h.devices = devices
+}
+
 func (h *handshake) saveContact(id types.GhostID, node types.PeerID, alias string) error {
 	if err := h.roster.Add(id, node, false); err != nil {
 		return fmt.Errorf("failed to save the met contact: %w", err)
 	}
 	h.roster.SetAlias(id, alias)
+	if h.devices != nil {
+		if err := h.devices.Send(id); err != nil {
+			logger.Warn("failed to queue the account device list for the new contact",
+				"peer", id, "error", err)
+		}
+	}
 	return nil
 }
 

@@ -229,7 +229,7 @@ type fakeAcker struct {
 	err   error
 }
 
-func (a *fakeAcker) SendAck(id string, to types.PeerID) error {
+func (a *fakeAcker) SendAck(id string, to types.PeerID, peer types.GhostID) error {
 	*a.calls = append(*a.calls, "ack")
 	a.id = id
 	a.peer = to

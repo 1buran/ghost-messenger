@@ -22,11 +22,12 @@ import "github.com/1buran/ghost-messenger/types"
 // The queue index exists for every outgoing message until it is delivered or
 // failed; its value is the last attempt time, or empty before the first one.
 var (
-	bodyPrefix  = []byte("msg:body:")
-	peerPrefix  = []byte("msg:peer:")
-	metaPrefix  = []byte("msg:meta:")
-	queuePrefix = []byte("msg:queue:")
-	reactPrefix = []byte("msg:react:")
+	bodyPrefix    = []byte("msg:body:")
+	peerPrefix    = []byte("msg:peer:")
+	metaPrefix    = []byte("msg:meta:")
+	queuePrefix   = []byte("msg:queue:")
+	reactPrefix   = []byte("msg:react:")
+	syncAckPrefix = []byte("msg:sync:ack:")
 )
 
 const (
@@ -90,6 +91,19 @@ func messageSuffix(nano, id []byte) []byte {
 	suffix = append(suffix, nano...)
 	suffix = append(suffix, ':')
 	return append(suffix, id...)
+}
+
+// msg:sync:ack:<msgID []byte>:<sender types.GhostID>
+func syncAckKey(id []byte, from types.GhostID) []byte {
+	key := make([]byte, 0, len(syncAckPrefix)+len(id)+1+len(from))
+	key = append(key, syncAckPrefix...)
+	key = append(key, id...)
+	key = append(key, ':')
+	return append(key, from...)
+}
+
+func syncAckPrefixFor(id []byte) []byte {
+	return syncAckKey(id, "")
 }
 
 // msg:react:<msgID []byte>:<authorID types.GhostID>

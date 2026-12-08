@@ -58,14 +58,18 @@ func GhostMessageStreamHandler(
 
 		entry, ok, err := devices.Entry(peerID, from)
 		if err != nil {
-			logDeviceVerifyError(err)
+			logDeviceVerifyError(err,
+				"peer", peerID, "type", in.Message.GetType(), "id", in.Message.GetId(),
+				"payload", len(in.Payload), "sign", len(in.Sign))
 			return
 		}
 		if !ok {
 			// A certificate request is network I/O: do not start it for an
 			// envelope the transport key does not authenticate.
 			if err := protocol.VerifyTransport(in); err != nil {
-				logDeviceVerifyError(err)
+				logDeviceVerifyError(err,
+					"peer", peerID, "type", in.Message.GetType(), "id", in.Message.GetId(),
+					"payload", len(in.Payload), "sign", len(in.Sign))
 				return
 			}
 
@@ -83,7 +87,9 @@ func GhostMessageStreamHandler(
 			logger.Debug("requesting device cert", "peer", in.Peer)
 			entry, err = devices.RequestCert(ctx, peerID, from)
 			if err != nil {
-				logDeviceVerifyError(err)
+				logDeviceVerifyError(err,
+					"peer", peerID, "type", in.Message.GetType(), "id", in.Message.GetId(),
+					"payload", len(in.Payload), "sign", len(in.Sign))
 				return
 			}
 
@@ -91,7 +97,9 @@ func GhostMessageStreamHandler(
 			// dispatches it together with the other pending messages.
 		} else {
 			if err := identity.VerifyEntry(in, entry); err != nil {
-				logDeviceVerifyError(err)
+				logDeviceVerifyError(err,
+					"peer", peerID, "type", in.Message.GetType(), "id", in.Message.GetId(),
+					"payload", len(in.Payload), "sign", len(in.Sign))
 				return
 			}
 			dispatcher.Dispatch(in)
@@ -101,7 +109,7 @@ func GhostMessageStreamHandler(
 	}
 }
 
-func logDeviceVerifyError(err error) {
+func logDeviceVerifyError(err error, args ...any) {
 	if errors.Is(err, protocol.ErrVerificationFailed) ||
 		errors.Is(err, identity.ErrSenderMismatch) ||
 		errors.Is(err, identity.ErrTransportMismatch) ||
@@ -111,8 +119,8 @@ func logDeviceVerifyError(err error) {
 		errors.Is(err, identity.ErrCertSignature) ||
 		errors.Is(err, identity.ErrCertAccount) ||
 		errors.Is(err, identity.ErrDeviceNameTooLong) {
-		logger.Fail("message is invalid or fake", "error", err)
+		logger.Fail("message is invalid or fake", append(args, "error", err)...)
 		return
 	}
-	logger.Fail("failed to authenticate device", "error", err)
+	logger.Fail("failed to authenticate device", append(args, "error", err)...)
 }

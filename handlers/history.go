@@ -3,10 +3,12 @@ package handlers
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"html/template"
 	"math"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -21,8 +23,9 @@ import (
 )
 
 const (
-	historyLimit  = 25
-	historyAround = historyLimit / 2
+	historyLimit        = 25
+	historyAround       = historyLimit / 2
+	historyUpdatesLimit = 200
 )
 
 // MessageStorage reads the stored messages rendered by the chat views.
@@ -31,6 +34,8 @@ type MessageStorage interface {
 	LoadMessages(peer types.GhostID, before []byte, limit int) ([]messages.Message, error)
 	AroundMessages(peer types.GhostID, cursor []byte, older, newer int) ([]messages.Message, error)
 	SearchMessages(peer types.GhostID, before []byte, limit int, prefilter func([]byte) bool, keep func(messages.Message) bool) ([]messages.Message, error)
+	AfterMessages(peer types.GhostID, after []byte, limit int) ([]messages.Message, error)
+	HistoryMessage(id []byte) (messages.Message, error)
 }
 
 // Aliaser resolves the display name of a peer.
@@ -149,7 +154,74 @@ func History(store MessageStorage, roster Aliaser, files FileState) http.Handler
 	}
 }
 
-func historyMessage(item messages.Message, alias string, files FileState) []byte {
+// HistoryUpdates renders new rows and patches for the visible message IDs.
+// New rows are appended by the caller; patched rows carry hx-swap-oob and
+// replace their existing elements. This keeps ACK, EDIT, DELETE and REACTION
+// changes in sync without reloading the history.
+func HistoryUpdates(store MessageStorage, roster Aliaser, files FileState) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		peer := types.GhostID(r.URL.Query().Get("peer"))
+		after := r.URL.Query().Get("after")
+
+		var items []messages.Message
+		if after != "" {
+			var err error
+			items, err = store.AfterMessages(peer, []byte(after), historyUpdatesLimit)
+			if err != nil && !errors.Is(err, messages.ErrNotFound) {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
+
+		var patches []messages.Message
+		seen := make(map[string]bool)
+		for id := range strings.SplitSeq(r.URL.Query().Get("ids"), ",") {
+			id = strings.TrimSpace(id)
+			if id == "" || seen[id] {
+				continue
+			}
+			seen[id] = true
+			item, err := store.HistoryMessage([]byte(id))
+			if err == nil {
+				patches = append(patches, item)
+				continue
+			}
+			if !errors.Is(err, messages.ErrNotFound) && !errors.Is(err, messages.ErrDeleted) {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
+
+		if len(items) == 0 && len(patches) == 0 {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		var buf bytes.Buffer
+		for _, item := range patches {
+			buf.Write(historyMessage(item, roster.Alias(item.Peer), files, true))
+		}
+
+		lastDay := r.URL.Query().Get("day")
+		for _, item := range items {
+			html := historyMessage(item, roster.Alias(item.Peer), files)
+			if html == nil {
+				continue
+			}
+			day := htmlpart.DayKey(time.Unix(0, item.Timestamp))
+			if day != lastDay {
+				buf.Write(htmlpart.DayRule(day))
+			}
+			buf.Write(html)
+			lastDay = day
+		}
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(buf.Bytes())
+	}
+}
+
+func historyMessage(item messages.Message, alias string, files FileState, oob ...bool) []byte {
 	msg := new(protocol.GhostMessage)
 	if err := proto.Unmarshal(item.Data, msg); err != nil {
 		return nil
@@ -163,10 +235,22 @@ func historyMessage(item messages.Message, alias string, files FileState) []byte
 	if alias == "" {
 		alias = string(item.Peer)
 	}
+	// marked renders the row with hx-swap-oob so htmx replaces the existing
+	// element instead of appending it as a new message.
+	marked := len(oob) > 0 && oob[0]
 
 	ts := time.Unix(0, item.Timestamp)
 	if item.Status == messages.Deleted {
-		return htmlpart.MessageDeleted(msg.GetId(), item.Peer, alias, ts, item.Direction == messages.Outgoing)
+		id := msg.GetId()
+		if id == "" {
+			if i := bytes.LastIndexByte(item.Cursor, ':'); i >= 0 {
+				id = string(item.Cursor[i+1:])
+			}
+		}
+		if marked {
+			return htmlpart.MessageDeletedOOB(id, item.Peer, alias, ts, item.Direction == messages.Outgoing)
+		}
+		return htmlpart.MessageDeleted(id, item.Peer, alias, ts, item.Direction == messages.Outgoing)
 	}
 	reactions := htmlpart.ReactionsHTML(item.Reactions)
 	redacted := item.Status == messages.Redacted || item.Status == messages.RedactedDelivered
@@ -176,20 +260,20 @@ func historyMessage(item messages.Message, alias string, files FileState) []byte
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
 			text := htmlpart.TextHTML(msg.GetText())
-			if redacted {
-				return htmlpart.MessageFromEdited(msg.GetId(), text, item.Peer, alias, ts, reactions, true, false)
+			if redacted || marked {
+				return htmlpart.MessageFromEdited(msg.GetId(), text, item.Peer, alias, ts, reactions, redacted, marked)
 			}
 			return htmlpart.MessageFrom(msg.GetId(), text, item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
-			if redacted {
-				return htmlpart.MessageHTMLFromEdited(msg.GetId(), text, item.Peer, alias, ts, reactions, true, false)
+			if redacted || marked {
+				return htmlpart.MessageHTMLFromEdited(msg.GetId(), text, item.Peer, alias, ts, reactions, redacted, marked)
 			}
 			return htmlpart.MessageHTMLFrom(msg.GetId(), text, item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
-			if redacted {
-				return htmlpart.MessageImageFromEdited(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, reactions, true, false)
+			if redacted || marked {
+				return htmlpart.MessageImageFromEdited(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, reactions, redacted, marked)
 			}
 			return htmlpart.MessageImageFrom(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_FORWARD:
@@ -198,8 +282,8 @@ func historyMessage(item messages.Message, alias string, files FileState) []byte
 				return nil
 			}
 			note := messages.NormalizeForwardNote(msg.GetText())
-			if redacted {
-				return htmlpart.MessageForwardFromEdited(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, reactions, true, false)
+			if redacted || marked {
+				return htmlpart.MessageForwardFromEdited(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, reactions, redacted, marked)
 			}
 			return htmlpart.MessageForwardFrom(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_FILE:
@@ -211,20 +295,20 @@ func historyMessage(item messages.Message, alias string, files FileState) []byte
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
 			text := htmlpart.TextHTML(msg.GetText())
-			if redacted {
-				return htmlpart.MessageToEdited(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions, true, false)
+			if redacted || marked {
+				return htmlpart.MessageToEdited(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions, redacted, marked)
 			}
 			return htmlpart.MessageTo(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions)
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
-			if redacted {
-				return htmlpart.MessageToEdited(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions, true, false)
+			if redacted || marked {
+				return htmlpart.MessageToEdited(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions, redacted, marked)
 			}
 			return htmlpart.MessageTo(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions)
 		case protocol.GhostMessage_IMAGE:
 			bs64 := base64.StdEncoding.EncodeToString(msg.GetBlob())
-			if redacted {
-				return htmlpart.MessageImageToEdited(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, acked, failed, reactions, true, false)
+			if redacted || marked {
+				return htmlpart.MessageImageToEdited(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, acked, failed, reactions, redacted, marked)
 			}
 			return htmlpart.MessageImageTo(msg.GetId(), bs64, msg.GetText(), item.Peer, alias, ts, acked, failed, reactions)
 		case protocol.GhostMessage_FORWARD:
@@ -233,8 +317,8 @@ func historyMessage(item messages.Message, alias string, files FileState) []byte
 				return nil
 			}
 			note := messages.NormalizeForwardNote(msg.GetText())
-			if redacted {
-				return htmlpart.MessageForwardToEdited(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, acked, failed, reactions, true, false)
+			if redacted || marked {
+				return htmlpart.MessageForwardToEdited(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, acked, failed, reactions, redacted, marked)
 			}
 			return htmlpart.MessageForwardTo(msg.GetId(), note, sse.ForwardBody(inner), item.Peer, alias, ts, acked, failed, reactions)
 		case protocol.GhostMessage_FILE:

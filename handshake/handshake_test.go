@@ -201,6 +201,16 @@ func (f *fakeMeetRepo) DeleteInOutMeet(id types.GhostID) error {
 	return f.DeleteInMeet(id)
 }
 
+type fakeDeviceList struct {
+	sent []types.GhostID
+	err  error
+}
+
+func (f *fakeDeviceList) Send(to types.GhostID) error {
+	f.sent = append(f.sent, to)
+	return f.err
+}
+
 func newTestHandshake(t *testing.T, roster *meetRoster, chat *meetChat, repo *fakeMeetRepo) *handshake {
 	t.Helper()
 
@@ -787,4 +797,28 @@ func TestRunSkipsDeliveredRequest(t *testing.T) {
 			t.Fatalf("❌ delivery attempts = %d, want none for a delivered request", got)
 		}
 	})
+}
+
+func TestAcceptedContactReceivesDeviceList(t *testing.T) {
+	t.Parallel()
+
+	roster := &meetRoster{
+		aliases: map[types.GhostID]string{"me": "Alice"},
+		peerMap: map[types.PeerID]types.GhostID{"peer-1": "ghost-1"},
+		saved:   make(map[types.GhostID]bool),
+	}
+	repo := newFakeMeetRepo()
+	if err := repo.SaveInMeet("ghost-1", "peer-1", "Bob"); err != nil {
+		t.Fatal("❌", err)
+	}
+	s := newTestHandshake(t, roster, &meetChat{}, repo)
+	devices := &fakeDeviceList{}
+	s.SetDeviceList(devices)
+
+	if err := s.AcceptIncoming("ghost-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(devices.sent) != 1 || devices.sent[0] != "ghost-1" {
+		t.Fatalf("❌ device list sent to %v, want ghost-1", devices.sent)
+	}
 }

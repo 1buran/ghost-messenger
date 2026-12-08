@@ -16,7 +16,7 @@ var logger = logging.New("files")
 
 // acker acknowledges a stored message to the transport peer that sent it.
 type acker interface {
-	SendAck(msgID string, to types.PeerID) error
+	SendAck(msgID string, to types.PeerID, peer types.GhostID) error
 }
 
 // fileRepo stores an incoming FILE message and reports its local file state.
@@ -112,7 +112,7 @@ func (m *Model) Update(msg core.Msg) core.Effect {
 					"peer", ft.Peer, "id", in.Message.GetId())
 				return nil
 			}
-			if err := m.ack.SendAck(in.Message.GetId(), to); err != nil {
+			if err := m.ack.SendAck(in.Message.GetId(), to, in.Message.SenderID()); err != nil {
 				logger.Warn("failed to acknowledge incoming file transfer",
 					"peer", to, "id", in.Message.GetId(), "error", err)
 			}

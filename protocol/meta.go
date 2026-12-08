@@ -24,4 +24,10 @@ const (
 
 	// SyncNodesStreamID carries the master-owned account node list.
 	SyncNodesStreamID = "/ghost/sync/nodes/1.0.0"
+
+	// SyncMessagesStreamID carries conversation history frames between replicas.
+	SyncMessagesStreamID = "/ghost/sync/messages/1.0.0"
+	// SyncNoticeStreamID carries lightweight history-change notices between
+	// devices of the same account.
+	SyncNoticeStreamID = "/ghost/sync/notify/1.0.0"
 )

@@ -13,6 +13,25 @@
       <div class="text-[0.5rem] opacity-20 italic tracking-[0.4em] mb-6 border-b border-purple-900/20 pb-2">--- SECURE_SESSION_ESTABLISHED ---</div>
     </div>
   </div>
+  <!-- Sync-driven history updates. JavaScript only fills the hidden form and
+       triggers the htmx request; the request, target, swap and coalescing stay
+       in native htmx attributes. Patched rows arrive with hx-swap-oob and new
+       rows are appended after the live frames in #chat-messages. -->
+  <form id="history-update-params" hidden>
+    <input type="hidden" name="peer" />
+    <input type="hidden" name="after" />
+    <input type="hidden" name="ids" />
+    <input type="hidden" name="day" />
+  </form>
+  <div
+    id="history-updates"
+    hx-get="/history/updates"
+    hx-trigger="syncMessages"
+    hx-target="#chat-messages"
+    hx-swap="beforeend"
+    hx-include="#history-update-params"
+    class="hidden"
+  ></div>
   <!-- The one inline editor is moved next to the edited row and parked here
        while it is closed. It lives outside #chat-history to survive history
        swaps. -->
@@ -26,7 +45,7 @@
        the attributes of the replaced row, and an Ack arriving in that window
        would lose the class. -->
   <div
-    sse-swap="Ack,Spec,Failed,React,ReactDel,Delete,Edit,FileProgress,FileReady"
+    sse-swap="Ack,Spec,Failed,React,ReactDel,Delete,Edit,FileProgress,FileReady,Sync-Messages"
     hx-swap="none settle:0ms"
     class="hidden"
   ></div>

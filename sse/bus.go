@@ -95,6 +95,8 @@ const (
 	// SyncContactsMergedMsg asks the roster to reload after a contact state was
 	// merged outside the initial snapshot flow.
 	SyncContactsMergedMsg SSEMessageType = "Sync-Contacts-Merged"
+	// SyncMessagesMsg asks an open chat to reload after history replication.
+	SyncMessagesMsg SSEMessageType = "Sync-Messages"
 
 	// PresenceMsg carries one rendered contact row; the row uses an htmx
 	// out-of-band swap to replace its existing #peer-<id> element.
@@ -279,6 +281,11 @@ func (b *Bus) PairingFailed(types.PeerID) {
 		Type: PairFailedMsg,
 		Text: htmlpart.Status("Pairing failed", "error"),
 	})
+}
+
+// SyncMessages asks the open history view to reload after synced events.
+func (b *Bus) SyncMessages(peer types.GhostID) {
+	b.dispatcher.Dispatch(SSEMessage{Type: SyncMessagesMsg, Text: []byte(peer)})
 }
 
 // Devices asks the settings device list to reload.

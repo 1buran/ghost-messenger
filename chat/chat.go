@@ -16,6 +16,7 @@ import (
 	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/msglog"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
@@ -33,9 +34,13 @@ const (
 )
 
 type Channel interface {
-	// Send sends an already marshaled message payload to the given peer and
-	// returns an error if delivery failed.
+	// Send signs and sends an already marshaled message payload to the given
+	// peer.
 	Send(ctx context.Context, payload []byte, to types.PeerID) error
+	// Sign returns the device signature over payload for msglog proof.
+	Sign(payload []byte) ([]byte, error)
+	// SendSigned sends a payload with an existing device signature.
+	SendSigned(ctx context.Context, payload, sign []byte, to types.PeerID) error
 }
 
 // connectionState reports whether the transport has a live connection to the
@@ -74,6 +79,7 @@ type messageStore interface {
 	AwaitMessageAck(id []byte) error
 	RequeueMessage(id []byte) error
 	FailMessage(id []byte) error
+	UnqueueMessage(id []byte) error
 	RawMessage(id []byte) ([]byte, error)
 	Message(id []byte) (messages.Message, error)
 	MarkMessageDeleted(id, data []byte) error
@@ -99,12 +105,14 @@ func isPermanent(err error) bool {
 }
 
 type Service struct {
-	channel Channel
-	timeout time.Duration
-	repo    Repository
-	notify  Notifier
-	store   messageStore
-	files   fileStore
+	channel  Channel
+	timeout  time.Duration
+	repo     Repository
+	notify   Notifier
+	store    messageStore
+	files    fileStore
+	create   CreateLog
+	deviceID types.PeerID
 
 	from   string
 	fromID types.GhostID
@@ -152,16 +160,27 @@ func (s Service) deliver(data []byte, to types.PeerID) error {
 	return s.channel.Send(ctx, data, to)
 }
 
+// deliverSigned writes a payload with its stored proof, falling back to a fresh
+// signature when the event predates the msglog.
+func (s Service) deliverSigned(data []byte, to types.PeerID, sign []byte) error {
+	if len(sign) == 0 {
+		return s.deliver(data, to)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
+	defer cancel()
+	return s.channel.SendSigned(ctx, data, sign, to)
+}
+
 // deliverFirst tries the contact's known nodes in order until one accepts the
 // payload. A retryable failure on one node must not block another node of the
 // same account.
-func (s Service) deliverFirst(data []byte, targets []types.PeerID) error {
+func (s Service) deliverFirst(data []byte, targets []types.PeerID, sign []byte) error {
 	var permanent, retryable error
 	for _, to := range targets {
 		if state, ok := s.channel.(connectionState); ok && !state.Connected(to) {
 			continue
 		}
-		err := s.deliver(data, to)
+		err := s.deliverSigned(data, to, sign)
 		if err == nil {
 			return nil
 		}
@@ -241,7 +260,19 @@ func (s Service) Deliver(id []byte) error {
 		return nil
 	}
 
-	if err := s.deliverFirst(data, targets); err != nil {
+	event, err := s.createEvent(item, data)
+	if errors.Is(err, ErrForeignLogEvent) {
+		logger.Warn("dropped foreign msglog event from outgoing queue",
+			"id", string(item.ID), "peer", item.Peer)
+		if uerr := s.store.UnqueueMessage(id); uerr != nil {
+			logger.Warn("failed to unqueue foreign message", "id", string(item.ID), "error", uerr)
+		}
+		return nil
+	}
+	if err != nil {
+		return s.handleSendError(item, err)
+	}
+	if err := s.deliverFirst(event.GetPayload(), targets, event.GetSign()); err != nil {
 		return s.handleSendError(item, err)
 	}
 
@@ -783,21 +814,41 @@ func (s Service) QueueDeviceList(to types.GhostID, payload []byte) (string, erro
 }
 
 // SendAck acknowledges a message to the transport peer that sent it.
-func (s Service) SendAck(msgID string, to types.PeerID) error {
+func (s Service) SendAck(msgID string, to types.PeerID, peer types.GhostID) error {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_ACK, msgID)
-	return s.sendControl(msg, to)
+	return s.sendControl(msg, to, peer)
 }
 
 // SendEditAck confirms delivery of an EDIT control to the transport peer.
-func (s Service) SendEditAck(msgID string, to types.PeerID) error {
+func (s Service) SendEditAck(msgID string, to types.PeerID, peer types.GhostID) error {
 	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_EDIT_ACK, msgID)
-	return s.sendControl(msg, to)
+	return s.sendControl(msg, to, peer)
 }
 
-// sendControl sends a best-effort control message directly to a transport peer.
-// It does not publish a UI alert: a missing ACK leaves the outgoing delivery
-// checkbox inactive, and a failed ACK must not spam the conversation.
-func (s Service) sendControl(msg *protocol.GhostMessage, to types.PeerID) error {
+// sendControl publishes a best-effort control message and sends its signed
+// log payload so other account devices receive the same status transition.
+// A missing ACK leaves the outgoing delivery checkbox inactive, and a failed
+// ACK must not spam the conversation.
+func (s Service) sendControl(msg *protocol.GhostMessage, to types.PeerID, peer types.GhostID) error {
+	chat := domain.DirectChatID(s.fromID, peer)
+	if chat == "" || s.create == nil || !msglog.IsLoggable(msg.GetType()) {
+		return s.sendPlainControl(msg, to)
+	}
+	event, err := s.create(
+		chat,
+		s.deviceID,
+		s.fromID,
+		msg.GetId(),
+		s.logBuilder(chat, msg),
+	)
+	if err != nil {
+		logger.Warn("failed to create control msglog entry", "peer", peer, "error", err)
+		return s.sendPlainControl(msg, to)
+	}
+	return s.deliverSigned(event.GetPayload(), to, event.GetSign())
+}
+
+func (s Service) sendPlainControl(msg *protocol.GhostMessage, to types.PeerID) error {
 	data, err := proto.Marshal(msg)
 	if err != nil {
 		return fmt.Errorf("failed to marshal control message: %w", err)
@@ -822,15 +873,19 @@ func NewService(
 	notifier Notifier,
 	store messageStore,
 	files fileStore,
+	deviceID types.PeerID,
+	create CreateLog,
 ) Service {
 	return Service{
-		from:    alias,
-		fromID:  id,
-		channel: channel,
-		repo:    repo,
-		timeout: timeout,
-		notify:  notifier,
-		store:   store,
-		files:   files,
+		from:     alias,
+		fromID:   id,
+		channel:  channel,
+		repo:     repo,
+		timeout:  timeout,
+		notify:   notifier,
+		store:    store,
+		files:    files,
+		deviceID: deviceID,
+		create:   create,
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,23 @@ func (s *fakeHistoryStore) AroundMessages(peer types.GhostID, cursor []byte, old
 	s.at = cursor
 	s.older = older
 	s.newer = newer
+	return s.items, s.err
+}
+
+func (s *fakeHistoryStore) HistoryMessage(id []byte) (messages.Message, error) {
+	for _, item := range s.items {
+		msg := new(protocol.GhostMessage)
+		if proto.Unmarshal(item.Data, msg) == nil && msg.GetId() == string(id) {
+			return item, nil
+		}
+	}
+	return messages.Message{}, messages.ErrNotFound
+}
+
+func (s *fakeHistoryStore) AfterMessages(peer types.GhostID, after []byte, limit int) ([]messages.Message, error) {
+	s.peer = peer
+	s.before = after
+	s.limit = limit
 	return s.items, s.err
 }
 
@@ -815,5 +833,101 @@ func TestHistoryMoreWithoutAnyRenderableRow(t *testing.T) {
 	moreURL := `hx-get="/history?before=cursor-b&amp;peer=peer-1"`
 	if !strings.Contains(body, moreURL) {
 		t.Fatalf("❌ More URL does not use the oldest visible cursor:\n%s", body)
+	}
+}
+
+func TestHistoryUpdatesRendersOnlyNewRows(t *testing.T) {
+	t.Parallel()
+
+	data, err := proto.Marshal(protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "synced"))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &fakeHistoryStore{items: []messages.Message{{
+		Peer:      "peer-1",
+		Timestamp: time.Now().UnixNano(),
+		Data:      data,
+	}}}
+	rr := httptest.NewRecorder()
+	HistoryUpdates(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+		rr,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+			"/history/updates?peer=peer-1&after=id-1", nil),
+	)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("❌ status = %d, want 200", rr.Code)
+	}
+	if store.peer != "peer-1" || string(store.before) != "id-1" || store.limit != historyUpdatesLimit {
+		t.Fatalf("❌ query = peer=%q after=%q limit=%d", store.peer, store.before, store.limit)
+	}
+	if !strings.Contains(rr.Body.String(), "synced") {
+		t.Fatalf("❌ updates body has no message: %s", rr.Body.String())
+	}
+
+	rr = httptest.NewRecorder()
+	HistoryUpdates(store, fakeAliaser{}, nil)(
+		rr,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history/updates?peer=peer-1", nil),
+	)
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("❌ status without after = %d, want 204", rr.Code)
+	}
+}
+
+func TestHistoryUpdatesPatchesVisibleRows(t *testing.T) {
+	t.Parallel()
+
+	msg := protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "acked")
+	msg.Id = "id-1"
+	data, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &fakeHistoryStore{items: []messages.Message{{
+		Peer:      "peer-1",
+		Timestamp: time.Now().UnixNano(),
+		Direction: messages.Outgoing,
+		Status:    messages.Delivered,
+		Data:      data,
+	}}}
+	rr := httptest.NewRecorder()
+	HistoryUpdates(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+		rr,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+			"/history/updates?peer=peer-1&after=missing&ids=id-1", nil),
+	)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("❌ status = %d, want 200", rr.Code)
+	}
+	body := rr.Body.String()
+	if !strings.Contains(body, `hx-swap-oob="outerHTML"`) || !strings.Contains(body, `msg-chat is-out ack`) {
+		t.Fatalf("❌ patched row has no OOB ack state: %s", body)
+	}
+}
+
+func TestHistoryUpdatesSkipsExistingDayRule(t *testing.T) {
+	t.Parallel()
+
+	at := time.Now()
+	data, err := proto.Marshal(protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "same-day"))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &fakeHistoryStore{items: []messages.Message{{
+		Peer:      "peer-1",
+		Timestamp: at.UnixNano(),
+		Data:      data,
+	}}}
+	rr := httptest.NewRecorder()
+	HistoryUpdates(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+		rr,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+			"/history/updates?peer=peer-1&after=id-1&day="+url.QueryEscape(time.Now().Format(time.DateOnly)), nil),
+	)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("❌ status = %d, want 200", rr.Code)
+	}
+	if strings.Contains(rr.Body.String(), `class="day-sep"`) {
+		t.Fatalf("❌ duplicate day rule in updates: %s", rr.Body.String())
 	}
 }

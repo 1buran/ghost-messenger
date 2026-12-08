@@ -43,8 +43,32 @@ func retryableSendError(err error) error {
 	return &sendError{err: err}
 }
 
-// Send writes an already marshaled message payload to peerID.
+// Sign returns the device signature over payload for messages log proof.
+func (c P2PChannel) Sign(payload []byte) ([]byte, error) {
+	if c.priv == nil {
+		return nil, errors.New("device key is nil")
+	}
+	sign, err := c.priv.Sign(payload)
+	if err != nil {
+		return nil, fmt.Errorf("failed to sign messages log payload: %w", err)
+	}
+	return sign, nil
+}
+
+// Send signs an already marshaled message payload and writes it to peerID.
 func (c P2PChannel) Send(ctx context.Context, payload []byte, peerID types.PeerID) error {
+	sign, err := c.Sign(payload)
+	if err != nil {
+		return retryableSendError(fmt.Errorf("%w: %w", ErrWriteStream, err))
+	}
+	return c.SendSigned(ctx, payload, sign, peerID)
+}
+
+// SendSigned writes a payload with an existing device signature to peerID.
+func (c P2PChannel) SendSigned(ctx context.Context, payload, sign []byte, peerID types.PeerID) error {
+	if len(sign) == 0 {
+		return permanentSendError(fmt.Errorf("%w: envelope sign is empty", ErrWriteStream))
+	}
 	peer, err := peerID.Decode()
 	if err != nil {
 		return permanentSendError(fmt.Errorf("%w: %w", ErrPeerAddress, err))
@@ -57,7 +81,7 @@ func (c P2PChannel) Send(ctx context.Context, payload []byte, peerID types.PeerI
 	}
 	defer func() { _ = s.Close() }() // todo: check how we can keep alive it
 
-	if _, err := protocol.WritePayload(s, payload, c.priv); err != nil {
+	if _, err := protocol.WriteSignedPayload(s, payload, sign); err != nil {
 		if errors.Is(err, protocol.ErrFrameTooLarge) {
 			return permanentSendError(fmt.Errorf("%w: %w", ErrWriteStream, err))
 		}

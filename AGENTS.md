@@ -57,7 +57,7 @@ transfer integration checklist live in [SECURITY.md](SECURITY.md).
 All Go commands run from the repository root (that is where `go.mod` lives):
 
 ```sh
-cd protocol && protoc --go_out=. --go_opt=paths=source_relative device.proto device_control.proto pair_devices.proto message.proto file.proto sync_contacts.proto sync_nodes.proto pair_contacts.proto
+cd protocol && protoc --go_out=. --go_opt=paths=source_relative device.proto device_control.proto pair_devices.proto message.proto file.proto sync_contacts.proto sync_nodes.proto pair_contacts.proto sync_messages.proto sync_notice.proto
 cd ..
 go build ./...
 go test ./...
@@ -107,17 +107,21 @@ writes a repository index.
 - `node/syncer/state/` — replicated contact, device, node and runtime state
   adapters.
 - `storage/` — BadgerDB, repositories (`peers`, `devices`, `nodes`, `rooms`,
-  `events`, `specs`, `runtime`) and migrations.
+  `events`, `specs`, `runtime`), `storage/msglog` and migrations.
 - `identity/` — local alias, account/device IDs, keys and certificates.
 - `handshake/` — MEET handshake: actions, events and pending request state.
 - `chat/`, `contacts/`, `cache/` — services.
+- `msglog/` — append-only chat event log domain (`Builder`, incoming `Model`),
+  the application-level binlog used for sync. It is separate from the message
+  projection in `storage/messages`.
 - `handlers/` — HTTP handlers for the WebView.
 - `sse/` — Server-Sent Events for the UI (technical messages, errors).
 - `logging/` — application logger: fans records out to the console and the UI log
   tab, and owns the record format.
 - `protocol/` — protobuf messages and every short stream (`message.proto`,
   `file.proto`, `device.proto`, `device_control.proto`, `pair_devices.proto`,
-  `pair_contacts.proto`, `sync_contacts.proto`, `sync_nodes.proto`).
+  `pair_contacts.proto`, `sync_contacts.proto`, `sync_nodes.proto`,
+  `sync_messages.proto sync_notice.proto`).
 - `types/` — domain types: `GhostID` (short internal ID) and `PeerID` (libp2p peer.ID).
 
 The SDK for bots and other clients is a separate module,
@@ -164,9 +168,13 @@ repository does not carry it.
 - Use native htmx attributes (`hx-get`, `hx-post`, `hx-put`, `hx-delete`,
   `hx-target`, `hx-swap`, `hx-target-error`, `hx-sync`, `hx-disabled-elt`)
   and server-rendered HTML fragments for requests and updates.
-- Do not hand-write `fetch` request/response plumbing when htmx covers it.
-  Alpine is for dialog lifecycle, history entries and client-only state; it
-  must not duplicate request state that htmx owns.
+- Do not hand-write `fetch`, `XMLHttpRequest`, or `htmx.ajax` calls. If htmx
+  can issue the request, express it with `hx-*`; keep dynamic values in a form
+  or hidden inputs and trigger the request with an htmx event. JavaScript owns
+  client state, not request/response plumbing.
+- Exceptions are only protocols htmx cannot express safely today: resumable
+  binary uploads and request abort/route-race handling. Every exception needs a
+  TODO next to the call explaining why it cannot use an `hx-*` request.
 - Return a 2xx response with an HTML fragment when htmx has to swap the
   result; use 204 only when no swap is needed. `hx-target-error` requires a
   response body and the `response-targets` extension.

@@ -43,7 +43,7 @@ func TestSessionRequestsCertificateAndDrainsPending(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 
-	store, err := storage.InitStore(ctx, t.TempDir())
+	store, err := storage.InitStore(ctx, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -155,7 +155,7 @@ func TestSessionAcceptsLateDeviceCert(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 
-	store, err := storage.InitStore(ctx, t.TempDir())
+	store, err := storage.InitStore(ctx, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}

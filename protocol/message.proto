@@ -56,6 +56,12 @@ message GhostMessage {
   string text = 4;        // Text, alias, target message ID or other text payload
   int64 timestamp = 5;
   bytes blob = 6;         // Binary payload; reaction code for REACTION
+
+  // origin_gen identifies the generation of the author's messages log. It is a
+  // random non-zero value and changes when the origin sequence is recreated.
+  uint64 origin_gen = 7;
+  // origin_seq is the per-chat, per-origin-device sequence of published events.
+  uint64 origin_seq = 8;
 }
 
 message Envelope {

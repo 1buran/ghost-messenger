@@ -1,0 +1,38 @@
+syntax = "proto3";
+package protocol;
+
+option go_package = "github.com/1buran/ghost-messenger/protocol";
+
+// GhostMessagesLog is one immutable entry of a chat binlog. The payload is the
+// original GhostMessage, so its ID, sender, timestamp and type are covered by
+// sign. device_id is the transport peer that produced sign.
+message GhostMessagesLog {
+  string chat_id = 1;
+  string device_id = 2;
+  bytes payload = 3;
+  bytes sign = 4;
+}
+
+// OriginCursor identifies one origin event or one origin high-water mark,
+// depending on the request field that contains it.
+message OriginCursor {
+  string account_id = 1;
+  string device_id = 2;
+  uint64 gen = 3;
+  uint64 seq = 4;
+}
+
+// SyncMessagesRequest asks for events not covered by the request.
+message SyncMessagesRequest {
+  string chat_id = 1;
+  uint32 limit = 2;
+  // seen lists contiguous high-water marks: every origin_seq <= seq is known.
+  repeated OriginCursor seen = 3;
+  // have lists exact events above seen; seq is not a high-water mark.
+  repeated OriginCursor have = 4;
+}
+
+// SyncMessagesResponse returns up to limit events not covered by the request.
+message SyncMessagesResponse {
+  repeated GhostMessagesLog events = 1;
+}

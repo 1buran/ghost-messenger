@@ -19,6 +19,7 @@ import (
 	"github.com/1buran/ghost-messenger/storage/events"
 	"github.com/1buran/ghost-messenger/storage/meet"
 	"github.com/1buran/ghost-messenger/storage/messages"
+	"github.com/1buran/ghost-messenger/storage/msglog"
 	"github.com/1buran/ghost-messenger/storage/nodes"
 	"github.com/1buran/ghost-messenger/storage/peers"
 	"github.com/1buran/ghost-messenger/storage/rmbot"
@@ -62,6 +63,7 @@ type Storage struct {
 	meet     *meet.Repo
 	events   *events.Repo
 	messages *messages.Repo
+	msglog   *msglog.Log
 	rmbot    *rmbot.Repo
 	runtime  *runtime.Repo
 	settings *settings.Repo
@@ -523,6 +525,29 @@ func (s Storage) AroundMessages(peer types.GhostID, cursor []byte, older, newer 
 	return s.messages.Around(peer, cursor, older, newer)
 }
 
+// AfterMessages returns messages stored after the given message ID.
+func (s Storage) AfterMessages(peer types.GhostID, after []byte, limit int) ([]msg.Message, error) {
+	return s.messages.After(peer, after, limit)
+}
+
+// SaveSyncedMessage stores a replicated message without queueing it for send.
+func (s Storage) SaveSyncedMessage(
+	peer types.GhostID,
+	id, data []byte,
+	status msg.Status,
+	direction msg.Direction,
+) ([]byte, error) {
+	return s.messages.SaveSynced(peer, id, data, status, direction)
+}
+
+// UnqueueMessage removes one message from the outgoing queue.
+func (s Storage) UnqueueMessage(id []byte) error { return s.messages.Unqueue(id) }
+
+// HistoryMessage returns one row for history rendering, including deleted placeholders.
+func (s Storage) HistoryMessage(id []byte) (msg.Message, error) {
+	return s.messages.HistoryMessage(id)
+}
+
 // Message returns one stored message by ID, including its reactions.
 func (s Storage) Message(id []byte) (msg.Message, error) {
 	return s.messages.Message(id)
@@ -575,6 +600,16 @@ func (s Storage) FailMessage(id []byte) error {
 	return s.messages.Fail(id)
 }
 
+// DeferMessageAck stores an ACK whose target has not arrived yet.
+func (s Storage) DeferMessageAck(id []byte, from types.GhostID) error {
+	return s.messages.DeferAck(id, from)
+}
+
+// ApplyDeferredMessageAcks applies deferred ACKs after the target is saved.
+func (s Storage) ApplyDeferredMessageAcks(id []byte) error {
+	return s.messages.ApplyDeferredAcks(id)
+}
+
 // MarkMessageDelivered applies an ACK from the peer and removes the queue index.
 func (s Storage) MarkMessageDelivered(id []byte, from types.GhostID) error {
 	return s.messages.MarkDelivered(id, from)
@@ -588,6 +623,26 @@ func (s Storage) MarkEditDelivered(id []byte, from types.GhostID) error {
 // SweepMessageQueue expires and requeues outgoing messages whose timeouts elapsed.
 func (s Storage) SweepMessageQueue(now time.Time, ttl, sendingTimeout, ackTimeout time.Duration) (msg.SweepResult, error) {
 	return s.messages.SweepQueue(now, ttl, sendingTimeout, ackTimeout)
+}
+
+// MsgLog returns the serialized msglog writer.
+func (s Storage) MsgLog() *msglog.Log {
+	return s.msglog
+}
+
+// MsgLogEvent returns a stored msglog event.
+func (s Storage) MsgLogEvent(chat types.GhostID, messageID string) (*protocol.GhostMessagesLog, error) {
+	return s.msglog.Event(chat, messageID)
+}
+
+// LoadMsgLog returns chat events not covered by seen, skipping have.
+func (s Storage) LoadMsgLog(
+	peer types.GhostID,
+	seen map[msglog.OriginKey]uint64,
+	have msglog.HaveSet,
+	limit int,
+) ([]*protocol.GhostMessagesLog, error) {
+	return s.msglog.Load(peer, seen, have, limit)
 }
 
 // RawMessage returns the stored body of the message with the given protocol ID.
@@ -636,13 +691,16 @@ func (s Storage) runBackgroundDBCompactor(ctx context.Context) {
 	}
 }
 
-// Close closes the underlying database.
+// Close flushes the msglog and closes the underlying database.
 func (s Storage) Close() error {
+	if s.msglog != nil {
+		s.msglog.Shutdown()
+	}
 	return s.db.Close()
 }
 
 // InitStore opens the BadgerDB store at basePath and starts the background compactor.
-func InitStore(ctx context.Context, basePath string) (*Storage, error) {
+func InitStore(ctx context.Context, basePath string, observer func(types.GhostID)) (*Storage, error) {
 	opts := badger.DefaultOptions(filepath.Join(basePath, storageDir)).
 		WithLogger(nil) // disable flood of log messages
 
@@ -669,9 +727,11 @@ func InitStore(ctx context.Context, basePath string) (*Storage, error) {
 	s.meet = meet.New(db)
 	s.events = events.New(db)
 	s.messages = messages.New(db)
+	s.msglog = msglog.NewLog(msglog.New(db), observer)
 	s.rmbot = rmbot.New(db)
 	s.runtime = runtime.New(db)
 	s.settings = settings.New(db)
+	go s.msglog.Run(ctx)
 	go s.runBackgroundDBCompactor(ctx)
 
 	return s, nil

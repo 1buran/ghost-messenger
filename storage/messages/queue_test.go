@@ -372,3 +372,24 @@ func TestSweepQueueRejectsInvalidTimeouts(t *testing.T) {
 		t.Fatal("❌ expected an error for a negative ack timeout")
 	}
 }
+
+func TestSaveSyncedDoesNotEnterQueue(t *testing.T) {
+	t.Parallel()
+
+	repo := newTestRepo(t)
+	if _, err := repo.SaveSynced(
+		"peer-a", []byte("id-1"), []byte("one"), msg.WaitForAck, msg.Outgoing,
+	); err != nil {
+		t.Fatal("❌", err)
+	}
+	ids, err := repo.QueuedIDs("peer-a")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(ids) != 0 {
+		t.Fatalf("❌ queued IDs = %q, want none", ids)
+	}
+	if got := statusOf(t, repo, "id-1"); got != msg.WaitForAck {
+		t.Fatalf("❌ status = %v, want WaitForAck", got)
+	}
+}

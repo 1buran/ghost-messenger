@@ -17,6 +17,7 @@ import (
 	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/msglog"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
@@ -28,6 +29,8 @@ type fakeChannel struct {
 	err       error
 	connected map[types.PeerID]bool
 	attempts  []types.PeerID
+	signed    bool
+	sign      []byte
 }
 
 func (f *fakeChannel) Send(_ context.Context, data []byte, to types.PeerID) error {
@@ -40,6 +43,14 @@ func (f *fakeChannel) Send(_ context.Context, data []byte, to types.PeerID) erro
 	f.to = to
 	return f.err
 }
+
+func (f *fakeChannel) SendSigned(ctx context.Context, data, sign []byte, to types.PeerID) error {
+	f.signed = true
+	f.sign = append([]byte(nil), sign...)
+	return f.Send(ctx, data, to)
+}
+
+func (f *fakeChannel) Sign([]byte) ([]byte, error) { return []byte("signature"), nil }
 
 func (f *fakeChannel) Connected(id types.PeerID) bool {
 	if f.connected == nil {
@@ -325,6 +336,8 @@ func (f *fakeStore) RequeueMessage(id []byte) error {
 	return nil
 }
 
+func (f *fakeStore) UnqueueMessage([]byte) error { return nil }
+
 func (f *fakeStore) FailMessage(id []byte) error {
 	if f.statusErr != nil {
 		return f.statusErr
@@ -365,13 +378,126 @@ func (f *fakeStore) DeleteReaction(msgID string, from types.GhostID) error {
 	return f.reactionErr
 }
 
+type fakeLog struct {
+	event     *protocol.GhostMessagesLog
+	messageID string
+	err       error
+	created   uint64
+}
+
+func (f *fakeLog) Create(
+	chat types.GhostID,
+	device types.PeerID,
+	account types.GhostID,
+	messageID string,
+	build msglog.Builder,
+) (*protocol.GhostMessagesLog, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.event != nil && f.messageID == messageID {
+		return f.event, nil
+	}
+	event, err := build(1, f.created+1)
+	if err != nil {
+		return nil, err
+	}
+	f.created++
+	f.event = event
+	f.messageID = messageID
+	return event, nil
+}
+
 func newTestService() (Service, *fakeChannel, *fakeRepo, *fakeNotifier, *fakeStore) {
 	channel := &fakeChannel{}
 	repo := &fakeRepo{peer: "peer-1", alias: "Alice"}
 	notify := &fakeNotifier{}
 	rec := &fakeStore{raw: make(map[string][]byte)}
-	svc := NewService("me", "Me", channel, repo, time.Second, notify, rec, nil)
+	svc := NewService("me", "Me", channel, repo, time.Second, notify, rec, nil, "device-1", nil)
 	return svc, channel, repo, notify, rec
+}
+
+func TestServiceCreatesOutgoingLogOnDelivery(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, repo, _, _ := newTestService()
+	repo.nodes = []types.PeerID{"node-1"}
+	channel.connected = map[types.PeerID]bool{"node-1": true}
+	log := &fakeLog{}
+	svc.create = log.Create
+
+	id, err := svc.SaveText("hello", "ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if log.event != nil {
+		t.Fatal("❌ queued message was logged before delivery")
+	}
+	if err := svc.Deliver([]byte(id)); err != nil {
+		t.Fatal("❌", err)
+	}
+	if log.created != 1 || log.event == nil {
+		t.Fatal("❌ outgoing messages log entry was not created")
+	}
+	event := log.event
+	if event.GetChatId() != "ghost-1:me" ||
+		event.GetDeviceId() != "device-1" ||
+		string(event.GetSign()) != "signature" {
+		t.Fatalf("❌ messages log entry = %+v, want ghost-1:me, device-1 and signature", event)
+	}
+	message := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(event.GetPayload(), message); err != nil {
+		t.Fatal("❌", err)
+	}
+	if message.GetId() != id || message.GetOriginGen() == 0 || message.GetOriginSeq() == 0 {
+		t.Fatalf("❌ messages log message = %+v, want ID and origin metadata", message)
+	}
+	if !channel.signed || string(channel.sign) != "signature" {
+		t.Fatalf("❌ sent sign = %q, signed=%v, want the created proof", channel.sign, channel.signed)
+	}
+	if !bytes.Equal(channel.data, event.GetPayload()) {
+		t.Fatal("❌ sent and created payloads differ")
+	}
+}
+
+func TestServiceRetriesWithCreatedEvent(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, repo, _, rec := newTestService()
+	repo.nodes = []types.PeerID{"node-1"}
+	channel.connected = map[types.PeerID]bool{}
+	log := &fakeLog{}
+	svc.create = log.Create
+
+	id, err := svc.SaveText("hello", "ghost-1")
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if log.event != nil {
+		t.Fatal("❌ queued message was logged before delivery")
+	}
+
+	_ = svc.Deliver([]byte(id))
+	if log.created != 1 || log.event == nil {
+		t.Fatal("❌ first delivery did not create the event")
+	}
+	if len(channel.attempts) != 0 {
+		t.Fatalf("❌ attempts while offline = %v, want none", channel.attempts)
+	}
+
+	channel.connected["node-1"] = true
+	if err := svc.Deliver([]byte(id)); err != nil {
+		t.Fatal("❌", err)
+	}
+	if log.created != 1 {
+		t.Fatalf("❌ retry created the event again: %d", log.created)
+	}
+	if !channel.signed || string(channel.sign) != "signature" {
+		t.Fatalf("❌ retry sign = %q, signed=%v, want the created proof", channel.sign, channel.signed)
+	}
+	if got := rec.statuses[id]; got != messages.WaitForAck {
+		t.Fatalf("❌ message status = %v, want WaitForAck", got)
+	}
 }
 
 func TestServiceSendText(t *testing.T) {
@@ -411,6 +537,8 @@ func TestServiceQueueDeviceListStoresDurableControl(t *testing.T) {
 	t.Parallel()
 
 	svc, _, _, notify, rec := newTestService()
+	log := &fakeLog{}
+	svc.create = log.Create
 	payload := []byte("signed-device-list")
 
 	id, err := svc.QueueDeviceList("ghost-1", payload)
@@ -436,6 +564,9 @@ func TestServiceQueueDeviceListStoresDurableControl(t *testing.T) {
 	if notify.sendID != "" {
 		t.Fatalf("❌ a control message was rendered in the chat: %q", notify.sendID)
 	}
+	if log.event != nil {
+		t.Fatal("❌ DEVICE_LIST reached the messages log")
+	}
 }
 
 func TestServiceSendTextWithoutStore(t *testing.T) {
@@ -444,7 +575,7 @@ func TestServiceSendTextWithoutStore(t *testing.T) {
 	channel := &fakeChannel{}
 	repo := &fakeRepo{peer: "peer-1", alias: "Alice"}
 	notify := &fakeNotifier{}
-	svc := NewService("me", "Me", channel, repo, time.Second, notify, nil, nil)
+	svc := NewService("me", "Me", channel, repo, time.Second, notify, nil, nil, "device-1", nil)
 
 	id, err := svc.SendText("hi", "ghost-1")
 	if err != nil {
@@ -469,7 +600,7 @@ func TestServiceSendRawHTMLWithoutStore(t *testing.T) {
 
 	channel := &fakeChannel{}
 	repo := &fakeRepo{peer: "peer-1", alias: "Alice"}
-	svc := NewService("me", "Me", channel, repo, time.Second, &fakeNotifier{}, nil, nil)
+	svc := NewService("me", "Me", channel, repo, time.Second, &fakeNotifier{}, nil, nil, "device-1", nil)
 
 	id, err := svc.SendRawHTML("<b>hi</b>", "ghost-1")
 	if err != nil {
@@ -867,7 +998,7 @@ func TestServiceControlMessages(t *testing.T) {
 		{
 			name: "ack",
 			call: func(s Service, _ *fakeChannel) (string, error) {
-				return "", s.SendAck("msg-1", "peer-1")
+				return "", s.SendAck("msg-1", "peer-1", "ghost-1")
 			},
 			wantType: protocol.GhostMessage_ACK,
 			wantText: "msg-1",
@@ -875,7 +1006,7 @@ func TestServiceControlMessages(t *testing.T) {
 		{
 			name: "edit ack",
 			call: func(s Service, _ *fakeChannel) (string, error) {
-				return "", s.SendEditAck("edit-1", "peer-1")
+				return "", s.SendEditAck("edit-1", "peer-1", "ghost-1")
 			},
 			wantType: protocol.GhostMessage_EDIT_ACK,
 			wantText: "edit-1",
@@ -929,7 +1060,7 @@ func TestServiceAckUsesTransportPeerWithoutAlert(t *testing.T) {
 	svc, channel, _, notify, _ := newTestService()
 	channel.err = errors.New("no addresses")
 
-	err := svc.SendAck("msg-1", "peer-2")
+	err := svc.SendAck("msg-1", "peer-2", "ghost-1")
 	if err == nil {
 		t.Fatal("❌ SendAck succeeded, want the transport error")
 	}
@@ -1308,7 +1439,7 @@ func TestServiceDeletesQueuedMessageLocally(t *testing.T) {
 		t.Fatalf("❌ NotifyDeleted(%+v), want the outgoing row data", notify)
 	}
 	if len(rec.records) != 0 || channel.msg != nil {
-		t.Fatal("❌ a local deletion reached storage or the network")
+		t.Fatal("❌ a local deletion reached the queue or the network")
 	}
 }
 
@@ -1502,7 +1633,7 @@ func TestServiceEditsQueuedMessageInPlace(t *testing.T) {
 		t.Fatalf("❌ EditMessage returned %q, want the original ID for a never-sent message", id)
 	}
 	if len(rec.records) != 0 || channel.msg != nil {
-		t.Fatal("❌ an in-place edit reached storage or the network")
+		t.Fatal("❌ an in-place edit reached the queue or the network")
 	}
 	if rec.statuses[target.GetId()] != messages.Queued {
 		t.Fatalf("❌ status = %v, want Queued", rec.statuses[target.GetId()])
@@ -1553,4 +1684,37 @@ type fakeFileStore struct {
 func (f *fakeFileStore) Delete(fileID string) error {
 	f.deleted = append(f.deleted, fileID)
 	return nil
+}
+
+func TestServiceAckCreatesLogEntry(t *testing.T) {
+	t.Parallel()
+
+	svc, channel, _, notify, _ := newTestService()
+	log := &fakeLog{}
+	svc.create = log.Create
+
+	if err := svc.SendAck("msg-1", "peer-1", "ghost-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if log.event == nil {
+		t.Fatal("❌ ack was not written to msglog")
+	}
+	event := log.event
+	if event.GetChatId() != "ghost-1:me" || event.GetDeviceId() != "device-1" ||
+		string(event.GetSign()) != "signature" {
+		t.Fatalf("❌ ack log entry = %+v", event)
+	}
+	message := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(event.GetPayload(), message); err != nil {
+		t.Fatal("❌", err)
+	}
+	if message.GetType() != protocol.GhostMessage_ACK || message.GetText() != "msg-1" {
+		t.Fatalf("❌ ack payload = %+v", message)
+	}
+	if !channel.signed || string(channel.sign) != "signature" {
+		t.Fatal("❌ ack was not sent with the stored signature")
+	}
+	if notify.alertText != "" {
+		t.Fatalf("❌ alert = %q, want none", notify.alertText)
+	}
 }

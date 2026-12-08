@@ -5,6 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
+	"github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/storage"
 	"github.com/1buran/ghost-messenger/storage/dbutil"
 	"github.com/1buran/ghost-messenger/types"
@@ -16,7 +20,7 @@ func newTestStore(t *testing.T) *storage.Storage {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	store, err := storage.InitStore(ctx, t.TempDir())
+	store, err := storage.InitStore(ctx, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -123,6 +127,7 @@ func TestRunMarksMigrationsApplied(t *testing.T) {
 		"migrate_roster_aliases_to_subkey",
 		"migrate_roster_use_internal_ids",
 		"migrate_bot_spec_use_internal_ids",
+		"migrate_announce_device_list",
 	} {
 		marker := "migrations:" + id + ":applied"
 		data, err := dbutil.Load(store.Database(), marker)
@@ -136,4 +141,42 @@ func TestRunMarksMigrationsApplied(t *testing.T) {
 
 	// Running again must skip the already-applied migrations without errors.
 	Run(store)
+}
+
+func TestMigrateApplyMsglogAcks(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	id := "e082b123-b323-4ec2-b758-52d7c9e317ad"
+	if _, err := store.SaveMessage("peer-a", []byte(id), []byte("message"), messages.WaitForAck, messages.Outgoing); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	ack := protocol.NewTextMessage("peer-a", protocol.GhostMessage_ACK, id)
+	ackData, err := proto.Marshal(ack)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	eventData, err := proto.Marshal(&protocol.GhostMessagesLog{
+		ChatId:   "peer-a:peer-b",
+		DeviceId: "device-a",
+		Payload:  ackData,
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := dbutil.Save(store.Database(), "msg:log:test-event", eventData); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	if err := MigrateApplyMsglogAcks(store); err != nil {
+		t.Fatal("❌", err)
+	}
+	message, err := store.Message([]byte(id))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if message.Status != messages.Delivered {
+		t.Fatalf("❌ status = %v, want Delivered", message.Status)
+	}
 }

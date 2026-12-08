@@ -229,6 +229,8 @@ func (s *Session) Drain(peerID types.PeerID, entry identity.Entry) {
 	}
 }
 
+// todo: cache the pin-check result in identity.Entry so the hot path avoids
+// marshaling and comparing the account public key on every message.
 func (s *Session) checkPinned(entry identity.Entry, accountID types.GhostID) error {
 	if entry.AccountID != accountID {
 		return identity.ErrAccountMismatch

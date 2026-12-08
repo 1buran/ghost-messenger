@@ -34,9 +34,27 @@ func New(db *badger.DB) *Repo {
 }
 
 // Save stores a message body, its indexes, status and direction in one
-// transaction and returns the body-key suffix, <nano>:<uuid>. It returns
-// messages.ErrDuplicate when a message with the same id is already stored.
+// transaction and returns the body-key suffix, <nano>:<uuid>. Outgoing messages
+// also enter the send queue. It returns messages.ErrDuplicate when a message
+// with the same id is already stored.
 func (h Repo) Save(peer types.GhostID, id, data []byte, status msg.Status, direction msg.Direction) ([]byte, error) {
+	return h.save(peer, id, data, status, direction, true)
+}
+
+// SaveSynced stores a replicated message. It is shaped like an outgoing message
+// for the projection, but it is not added to the send queue: the origin device
+// already published it.
+func (h Repo) SaveSynced(peer types.GhostID, id, data []byte, status msg.Status, direction msg.Direction) ([]byte, error) {
+	return h.save(peer, id, data, status, direction, false)
+}
+
+func (h Repo) save(
+	peer types.GhostID,
+	id, data []byte,
+	status msg.Status,
+	direction msg.Direction,
+	queue bool,
+) ([]byte, error) {
 	if peer == "" {
 		return nil, errors.New("peer is empty")
 	}
@@ -78,7 +96,7 @@ func (h Repo) Save(peer types.GhostID, id, data []byte, status msg.Status, direc
 			}
 			// Every outgoing message is indexed until the peer acknowledges it
 			// or the send fails permanently.
-			if direction == msg.Outgoing {
+			if queue && direction == msg.Outgoing {
 				if err := txn.Set(queueKey(peer, suffix), nil); err != nil {
 					return err
 				}
@@ -274,6 +292,100 @@ func (h Repo) RawMessage(id []byte) ([]byte, error) {
 		return nil, fmt.Errorf("failed to load message body: %w", err)
 	}
 	return body, nil
+}
+
+// After returns messages stored after the given message ID, oldest first.
+func (h Repo) After(peer types.GhostID, after []byte, limit int) ([]msg.Message, error) {
+	if len(after) == 0 {
+		return nil, nil
+	}
+
+	var m meta
+	err := h.db.View(func(txn *badger.Txn) error {
+		var err error
+		m, err = metaByID(txn, after)
+		return err
+	})
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return nil, msg.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to load update cursor: %w", err)
+	}
+	if peer != "" && m.peer != peer {
+		return nil, msg.ErrNotFound
+	}
+
+	prefix := bodyPrefix
+	prefetchValues := true
+	if peer != "" {
+		prefix = peerKeyPrefix(peer)
+		prefetchValues = false
+	}
+	return h.scan(scanOpts{
+		prefix:         prefix,
+		cursor:         messageSuffix(m.nano, after),
+		limit:          limit,
+		prefetchValues: prefetchValues,
+	})
+}
+
+// HistoryMessage returns the projection row needed to render a history item.
+// Unlike Message, a deleted message is returned as a placeholder without its
+// wiped body, so a synced DELETE can replace the visible row.
+func (h Repo) HistoryMessage(id []byte) (msg.Message, error) {
+	if len(id) == 0 {
+		return msg.Message{}, errors.New("message id is empty")
+	}
+
+	var result msg.Message
+	err := h.db.View(func(txn *badger.Txn) error {
+		m, err := metaByID(txn, id)
+		if errors.Is(err, badger.ErrKeyNotFound) {
+			return msg.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		timestamp, err := strconv.ParseInt(string(m.nano), 10, 64)
+		if err != nil {
+			return fmt.Errorf("failed to parse message timestamp: %w", err)
+		}
+		result = msg.Message{
+			Cursor:    messageSuffix(m.nano, id),
+			Timestamp: timestamp,
+			Peer:      m.peer,
+			Direction: m.direction,
+			Status:    m.status,
+		}
+		if m.status == msg.Deleted {
+			return nil
+		}
+
+		data, err := bodyBySuffix(txn, result.Cursor)
+		if errors.Is(err, badger.ErrKeyNotFound) {
+			return msg.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		result.Data = data
+
+		opts := badger.DefaultIteratorOptions
+		opts.PrefetchValues = true
+		it := txn.NewIterator(opts)
+		defer it.Close()
+		result.Reactions, err = reactionByID(it, id)
+		return err
+	})
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return msg.Message{}, msg.ErrNotFound
+	}
+	if err != nil {
+		return msg.Message{}, fmt.Errorf("failed to load history message: %w", err)
+	}
+	return result, nil
 }
 
 // page scans prefix, newest first, and returns up to limit messages oldest

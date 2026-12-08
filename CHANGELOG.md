@@ -7,14 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Message history replication over an append-only msglog. Every published
+  message gets a signed per-device origin stream; account devices and direct-chat
+  peers exchange `seen`/`have` progress over `/ghost/sync/messages/1.0.0` and
+  pull missing pages when a peer comes online. Imported events are applied to the
+  local projection without unread markers, while the UI keeps using the contact
+  ID.
+- Delivery status replication: `ACK` and `EDIT_ACK` are signed loggable events,
+  so delivered/edited status converges across the account's devices.
+- History change notices over `/ghost/sync/notify/1.0.0`. Notices are durable
+  and coalesced per device and canonical chat, and pull only the changed chat;
+  presence remains the fallback for offline devices.
+- Account device lists are broadcast once to existing contacts and sent to every
+  newly accepted contact, so direct-chat history can be pulled in both
+  directions without waiting for a first message from each device.
+- Open chats apply `/history/updates`: new rows append in place and visible rows
+  are patched out of band for replicated ACK, EDIT, DELETE and REACTION changes.
+
 ### Fixed
 
+- Synced own messages no longer enter the outgoing queue, and stale queue
+  entries whose msglog event belongs to another device are dropped instead of
+  being re-sent with a foreign signature.
+- A sync provider requests a missing device certificate on demand, closing the
+  authorization race while a device list is still being delivered.
+- Self-chats are rejected by canonical chat IDs and skipped during sync, so they
+  cannot produce unauthorized requests or invalid notices.
 - Direct messages now try every known node of the recipient account instead of
   staying postponed for one offline contact node. The node list is cached for
   24 hours and invalidated when device certificates, account keys or contact
   routing change.
 - Editing a message in the desktop client now focuses the textarea and keeps the
   whole editor above the composer on WebKitGTK.
+
+### Security
+
+- Synced msglog events are verified against the origin device certificate and
+  signed payload. A direct-chat provider serves only chats where the local
+  account participates and only to a device of one of the two chat accounts.
 
 ## [v0.31.0] - 2026-12-05
 

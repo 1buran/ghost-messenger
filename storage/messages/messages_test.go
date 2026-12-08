@@ -707,3 +707,33 @@ func TestDeleteRemovesMoreThanOneBatch(t *testing.T) {
 		t.Fatalf("❌ RawMessage(keep) = %q, want body", body)
 	}
 }
+
+func TestAfterReturnsMessagesAfterID(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+	for _, item := range []struct {
+		peer types.GhostID
+		id   string
+	}{
+		{"peer-a", "id-1"},
+		{"peer-b", "id-2"},
+		{"peer-a", "id-3"},
+	} {
+		if _, err := history.Save(item.peer, []byte(item.id), []byte(item.id), msg.Pending, msg.Outgoing); err != nil {
+			t.Fatal("❌", err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	items, err := history.After("peer-a", []byte("id-1"), 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(items) != 1 || string(items[0].Data) != "id-3" {
+		t.Fatalf("❌ After(peer-a, id-1) = %v, want id-3", items)
+	}
+	if _, err := history.After("peer-a", []byte("missing"), 10); !errors.Is(err, msg.ErrNotFound) {
+		t.Fatalf("❌ After with a missing cursor = %v, want ErrNotFound", err)
+	}
+}

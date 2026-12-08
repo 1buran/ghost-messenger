@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package protocol;
+
+option go_package = "github.com/1buran/ghost-messenger/protocol";
+
+// SyncNotice tells another device of the same account that a chat history has
+// changed. The receiver pulls the missing msglog pages from the notifier.
+message SyncNotice {
+  string chat_id = 1;
+}

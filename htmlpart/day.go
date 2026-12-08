@@ -13,6 +13,7 @@ func DayRule(day string) []byte {
 		return nil
 	}
 	return renderTemplate("day-sep.html", map[string]any{
+		"Day":   day,
 		"Label": dayLabel(day),
 	})
 }

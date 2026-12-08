@@ -233,6 +233,12 @@ const chatScroll = {
 // The in-flight history request is plain state: an AbortController must not be
 // wrapped in Alpine's reactive proxy.
 let historyAbort = null;
+let syncReloadTimer = null;
+let historyAppend = false;
+let historyAppendAtBottom = false;
+let historyUpdateBusy = false;
+let historyUpdatePending = false;
+let historyUpdatePeer = "";
 
 // The in-flight share request: a second click on another contact must not let a
 // slower first response overwrite the dialog.
@@ -770,6 +776,64 @@ document.addEventListener("alpine:init", () => {
      * fragment route only exists on the client and may name a peer. `at` centers
      * the page on a message cursor; `target` is the row to bring into view.
      */
+    /**
+     * Appends only messages the sync pass already stored. The last row in the
+     * whole message container is the cursor: live frames and the history page
+     * share it, so a message that arrived live is not appended twice.
+     */
+    appendSyncedHistory(peer) {
+      if (this.searchActive) return;
+      if (this.historyKey !== "" && this.historyKey !== peer) return;
+      if (this.historyKey === null) return;
+      if (historyUpdateBusy) {
+        historyUpdatePending = true;
+        historyUpdatePeer = peer;
+        return;
+      }
+
+      const rows = Array.from(document.querySelectorAll("#chat-messages [data-msg-id]"));
+      const after = rows.length ? rows[rows.length - 1].dataset.msgId : "";
+      const target = document.getElementById("chat-history");
+      if (!target) return;
+      if (!after) {
+        this.reloadHistory();
+        return;
+      }
+
+      const form = document.getElementById("history-update-params");
+      const updater = document.getElementById("history-updates");
+      if (!form || !updater) return;
+      const days = document.querySelectorAll("#chat-messages .day-sep");
+      form.elements.peer.value = this.historyKey;
+      form.elements.after.value = after;
+      // Patch the rows already on screen: ACK, EDIT, DELETE and reactions are
+      // state changes, not rows after the cursor. Leave an open editor or menu
+      // alone; new rows still append and the next sync patches the rest.
+      const canPatch = !this.edit.id && !this.messageMenu.id;
+      form.elements.ids.value = canPatch
+        ? rows
+            .slice(-100)
+            .map((row) => row.dataset.msgId)
+            .join(",")
+        : "";
+      form.elements.day.value = days.length ? days[days.length - 1].dataset.day : "";
+      historyUpdateBusy = true;
+      historyUpdatePeer = peer;
+      historyAppend = true;
+      historyAppendAtBottom = isAtBottom(chatElement());
+      window.htmx.trigger(updater, "syncMessages");
+    },
+
+    /** Reloads the currently visible history after synced events changed it. */
+    reloadHistory() {
+      if (this.searchActive || this.edit.id || this.messageMenu.id) return;
+      const peer = this.historyKey;
+      if (peer === null) return;
+      this.historyKey = null;
+      this.historyAt = "";
+      return this.loadHistory(peer);
+    },
+
     async loadHistory(peerID = "", { at = "", target = "" } = {}) {
       if (!at && this.historyKey === peerID && !this.historyAt) return;
 
@@ -810,8 +874,8 @@ document.addEventListener("alpine:init", () => {
       const url = query ? `/history?${query}` : "/history";
 
       try {
-        // TODO: check whether htmx is worth it here; the request needs abort
-        // and route-race handling that htmx.ajax does not expose directly.
+        // TODO: use htmx when it can express this request's abort and
+        // route-race handling; this fetch is the documented exception.
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error(`history request failed: ${response.status}`);
 
@@ -1494,29 +1558,16 @@ document.addEventListener("alpine:init", () => {
       return this.forwardTargets.includes(id);
     },
 
-    /** Sends the selected messages to every chosen recipient. */
-    async submitForward() {
-      if (this.forwarding || this.selected.length === 0 || this.forwardTargets.length === 0) return;
-      this.forwarding = true;
-
-      const body = new URLSearchParams();
-      this.selected.forEach((id) => body.append("messageID", id));
-      this.forwardTargets.forEach((id) => body.append("targetID", id));
-
-      try {
-        // TODO: check whether a form with hidden inputs and hx-post="/forward"
-        // removes enough of this method to justify the extra markup.
-        const response = await fetch("/forward", { method: "POST", body });
-        if (!response.ok) throw new Error(`forward request failed: ${response.status}`);
-
-        this.selecting = false;
-        this.clearSelected();
-      } catch (err) {
-        console.error("❌ Failed to forward messages:", err);
+    /** Settles the native htmx forward request. */
+    forwardDone(event) {
+      this.forwarding = false;
+      if (!event.detail.successful) {
         alert("Failed to forward messages");
-      } finally {
-        this.forwarding = false;
+        return;
       }
+      this.selecting = false;
+      this.clearSelected();
+      this.forwardOpen = false;
     },
 
     /** Reads the target from the clicked menu row, away from the x-for scope. */
@@ -1709,8 +1760,8 @@ document.addEventListener("alpine:init", () => {
         formData.append("caption", "");
 
         try {
-          // TODO: check whether a real form with hx-encoding="multipart/form-data"
-          // is cleaner than this FormData request.
+          // TODO: this is an exception while the file picker and the
+          // multipart form are not owned by htmx.
           const response = await fetch("/send-image", { method: "POST", body: formData });
           if (!response.ok) throw new Error(await response.text());
         } catch (err) {
@@ -1738,6 +1789,8 @@ document.addEventListener("alpine:init", () => {
       const ready = waitFileAck(id);
 
       try {
+        // TODO: resumable FILE transfer needs a JSON start request and explicit
+        // ACK waiting, which htmx does not own.
         const response = await fetch("/send-file/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1789,6 +1842,8 @@ document.addEventListener("alpine:init", () => {
     /** uploadSlice sends the file from offset as the body of one request. */
     async uploadSlice(id, offset, file) {
       try {
+        // TODO: raw resumable chunks and their offset response are a streaming
+        // protocol; htmx requests cannot carry this loop.
         const response = await fetch(`/send-file/body?id=${encodeURIComponent(id)}&offset=${offset}`, {
           method: "PUT",
           headers: { "Content-Type": "application/octet-stream" },
@@ -1832,8 +1887,8 @@ document.addEventListener("alpine:init", () => {
 
       try {
         const suffix = id ? `?id=${encodeURIComponent(id)}` : "";
-        // TODO: check whether htmx is worth it here; the response is plain text
-        // and the request needs abort handling.
+        // TODO: the share link is plain text and needs abort handling; this is
+        // the documented exception until it gets an htmx fragment.
         const response = await fetch(`/share${suffix}`, { signal: controller.signal });
         if (!response.ok) throw new Error(`share request failed: ${response.status}`);
         const link = (await response.text()).trim();
@@ -2205,6 +2260,31 @@ document.addEventListener(
   true,
 );
 
+// A sync update uses the native hx-get element. The promise-free htmx request
+// settles after its optional OOB patches and append, so reset the scroll guard
+// here and scroll only if the reader was already at the bottom.
+document.body.addEventListener("htmx:afterRequest", (e) => {
+  if (e.detail.elt?.id !== "history-updates") return;
+  const atBottom = historyAppendAtBottom;
+  const failed = e.detail.failed;
+  const peer = historyUpdatePeer;
+  historyAppend = false;
+  historyAppendAtBottom = false;
+  historyUpdateBusy = false;
+  historyUpdatePeer = "";
+
+  if (failed) {
+    historyUpdatePending = false;
+    ghost?.reloadHistory?.();
+    return;
+  }
+  if (atBottom) scrollToBottom(chatElement());
+  if (historyUpdatePending) {
+    historyUpdatePending = false;
+    ghost?.appendSyncedHistory?.(peer);
+  }
+});
+
 document.addEventListener("DOMContentLoaded", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterSwap", (e) => {
@@ -2225,6 +2305,7 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
   }
 
   if (e.detail?.target?.id === "chat-history") {
+    if (historyAppend) return;
     ghost?.historyLoaded?.();
     return;
   }
@@ -2311,6 +2392,21 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
       input.value = "";
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }
+  }
+
+  // Synced history changed the open conversation or the global feed. Reload
+  // only the visible history so the projection becomes visible without an
+  // unread marker or an incoming-message frame.
+  if (e.detail.type === "Sync-Messages") {
+    const peer = e.detail.data;
+    if (!ghost) return;
+
+    clearTimeout(syncReloadTimer);
+    syncReloadTimer = setTimeout(() => {
+      syncReloadTimer = null;
+      ghost?.appendSyncedHistory(peer);
+    }, 120);
+    return;
   }
 
   // A contact state was merged outside the initial snapshot flow: reload only

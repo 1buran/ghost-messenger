@@ -378,3 +378,29 @@ func TestBusContactsStatusGoesThroughDispatcher(t *testing.T) {
 		t.Fatal("❌ timed out waiting for the synced contacts frame")
 	}
 }
+
+func TestBusSyncMessagesFrame(t *testing.T) {
+	// Serial: the test consumes from the shared package-level SSEMEssageBus.
+	t.Cleanup(func() {
+		for len(SSEMEssageBus) > 0 {
+			<-SSEMEssageBus
+		}
+	})
+
+	d := core.NewDispatcher()
+	d.RegisterConsumer(&SSEMessage{})
+	go d.Run(t.Context())
+
+	bus := NewBus(d)
+	bus.SyncMessages("peer-1")
+
+	select {
+	case frame := <-SSEMEssageBus:
+		got := string(frame.Bytes())
+		if !strings.Contains(got, "event: Sync-Messages") || !strings.Contains(got, "peer-1") {
+			t.Fatalf("❌ unexpected sync frame: %s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("❌ timed out waiting for the sync frame")
+	}
+}

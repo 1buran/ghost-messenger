@@ -145,13 +145,18 @@ func (GhostMessage_Type) EnumDescriptor() ([]byte, []int) {
 }
 
 type GhostMessage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Type          GhostMessage_Type      `protobuf:"varint,1,opt,name=type,proto3,enum=protocol.GhostMessage_Type" json:"type,omitempty"`
-	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`                             // UUID (MessageID)
-	SenderId      string                 `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"` // AccountID in v2; legacy PeerID in v1
-	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`                         // Text, alias, target message ID or other text payload
-	Timestamp     int64                  `protobuf:"varint,5,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
-	Blob          []byte                 `protobuf:"bytes,6,opt,name=blob,proto3" json:"blob,omitempty"` // Binary payload; reaction code for REACTION
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Type      GhostMessage_Type      `protobuf:"varint,1,opt,name=type,proto3,enum=protocol.GhostMessage_Type" json:"type,omitempty"`
+	Id        string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`                             // UUID (MessageID)
+	SenderId  string                 `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"` // AccountID in v2; legacy PeerID in v1
+	Text      string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`                         // Text, alias, target message ID or other text payload
+	Timestamp int64                  `protobuf:"varint,5,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
+	Blob      []byte                 `protobuf:"bytes,6,opt,name=blob,proto3" json:"blob,omitempty"` // Binary payload; reaction code for REACTION
+	// origin_gen identifies the generation of the author's messages log. It is a
+	// random non-zero value and changes when the origin sequence is recreated.
+	OriginGen uint64 `protobuf:"varint,7,opt,name=origin_gen,json=originGen,proto3" json:"origin_gen,omitempty"`
+	// origin_seq is the per-chat, per-origin-device sequence of published events.
+	OriginSeq     uint64 `protobuf:"varint,8,opt,name=origin_seq,json=originSeq,proto3" json:"origin_seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -228,6 +233,20 @@ func (x *GhostMessage) GetBlob() []byte {
 	return nil
 }
 
+func (x *GhostMessage) GetOriginGen() uint64 {
+	if x != nil {
+		return x.OriginGen
+	}
+	return 0
+}
+
+func (x *GhostMessage) GetOriginSeq() uint64 {
+	if x != nil {
+		return x.OriginSeq
+	}
+	return 0
+}
+
 type Envelope struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Payload       []byte                 `protobuf:"bytes,1,opt,name=payload,proto3" json:"payload,omitempty"`
@@ -284,14 +303,18 @@ var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\bprotocol\"\xda\x03\n" +
+	"\rmessage.proto\x12\bprotocol\"\x98\x04\n" +
 	"\fGhostMessage\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
 	"\tsender_id\x18\x03 \x01(\tR\bsenderId\x12\x12\n" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x12\x1c\n" +
 	"\ttimestamp\x18\x05 \x01(\x03R\ttimestamp\x12\x12\n" +
-	"\x04blob\x18\x06 \x01(\fR\x04blob\"\xa5\x02\n" +
+	"\x04blob\x18\x06 \x01(\fR\x04blob\x12\x1d\n" +
+	"\n" +
+	"origin_gen\x18\a \x01(\x04R\toriginGen\x12\x1d\n" +
+	"\n" +
+	"origin_seq\x18\b \x01(\x04R\toriginSeq\"\xa5\x02\n" +
 	"\x04Type\x12\b\n" +
 	"\x04TEXT\x10\x00\x12\b\n" +
 	"\x04MEET\x10\x01\x12\t\n" +

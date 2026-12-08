@@ -276,6 +276,40 @@ func (h Repo) fail(id []byte) (bool, error) {
 	return changed, nil
 }
 
+// Unqueue removes id from the outgoing queue without changing its status.
+func (h Repo) Unqueue(id []byte) error {
+	if len(id) == 0 {
+		return errors.New("message id is empty")
+	}
+
+	var err error
+	for range maxSaveAttempts {
+		err = h.db.Update(func(txn *badger.Txn) error {
+			m, err := metaByID(txn, id)
+			if errors.Is(err, badger.ErrKeyNotFound) {
+				return msg.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if m.direction != msg.Outgoing {
+				return nil
+			}
+			return txn.Delete(queueKey(m.peer, messageSuffix(m.nano, id)))
+		})
+		if !errors.Is(err, badger.ErrConflict) {
+			break
+		}
+	}
+	if errors.Is(err, msg.ErrNotFound) {
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("failed to unqueue message: %w", err)
+	}
+	return nil
+}
+
 // MarkDelivered applies an ACK from the given peer and removes the message
 // from the queue. An ACK from another peer is rejected.
 func (h Repo) MarkDelivered(id []byte, from types.GhostID) error {

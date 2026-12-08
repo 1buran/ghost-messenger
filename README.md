@@ -138,7 +138,7 @@ done
 Rebuild protobuf things
 
 ```
-cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto file.proto device.proto device_control.proto pair_devices.proto pair_contacts.proto sync_contacts.proto sync_nodes.proto
+cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto file.proto device.proto device_control.proto pair_devices.proto pair_contacts.proto sync_contacts.proto sync_nodes.proto sync_messages.proto sync_notice.proto
 ```
 
 ### web client
@@ -184,6 +184,52 @@ Go + Wails shell that starts the node and loads the web client in a native
 window with the system WebView. It consumes the core as a Go module pinned to a
 release tag; its release task builds the core's web assets from a checkout at
 that tag and publishes Linux and Windows archives.
+
+## Glossary
+
+### GhostID
+
+The external short ID of an account or contact (11 characters). In v2 it is the
+account ID; the legacy v1 derivation from a device PeerID is kept for
+compatibility. The UI uses it in `#chat/<GhostID>`.
+
+### PeerID
+
+The libp2p peer ID of a node or device, usually 52 characters. A device's
+`DeviceID` in `msglog` is its PeerID; one account can have several devices, each
+with its own origin stream. `GhostID` and `PeerID` are not interchangeable.
+
+### projection
+
+The materialized message history in `storage/messages`: bodies, indexes,
+statuses and reactions read by the UI. It is the read model, not the append-only
+source used for replication.
+
+### msglog
+
+`msglog` is the append-only chat event log used for synchronization: an
+application-level analogue of an RDBMS binlog, and the source for future
+replication between the account's devices and chat peers. It is not the message
+history projection: `storage/messages` stores the materialized view read by the
+UI, while `storage/msglog` stores immutable signed events that replicas exchange.
+
+- Each origin stream is identified by `(account, device, generation)`.
+  `origin_seq` is allocated per stream when an outgoing event is created and is
+  committed atomically with the log entry.
+- The event log is keyed by `<chat, account, device, gen, seq>`; per-origin
+  heads index the streams for pagination.
+- `seen` is a per-origin contiguous high-water mark. `have` lists exact events
+  already stored above that mark, so a provider does not resend them.
+- Direct-chat `chat_id` in `msglog` is canonical:
+  `<lower account id>:<higher account id>`. UI URLs and the projection keep
+  using the contact ID.
+- Sync is pull-based: a provider returns events after `seen`, skipping `have`.
+- Replicas announce local history changes with a short `SyncNotice` stream.
+  Notices are durable and coalesced per device and chat, and pull only the chat
+  named by the canonical `chat_id`. Presence remains the fallback for offline
+  devices.
+- `ACK` and `EDIT_ACK` are loggable control events, so delivery status
+  converges across the account's devices.
 
 ## Chat modes
 

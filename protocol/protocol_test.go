@@ -187,6 +187,41 @@ func TestWriteReadRoundTrip(t *testing.T) {
 	}
 }
 
+func TestWriteSignedPayloadRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	priv, id := newTestKey(t)
+	msg := NewTextMessage("ghost-1", GhostMessage_TEXT, "hello world")
+	payload, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	sign, err := priv.Sign(payload)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	var buf bytes.Buffer
+	n, err := WriteSignedPayload(&buf, payload, sign)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if n != buf.Len() {
+		t.Fatalf("❌ WriteSignedPayload returned %d bytes, buffer has %d", n, buf.Len())
+	}
+
+	in, err := ReadEnvelope(&buf, id)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if !bytes.Equal(in.Payload, payload) || !bytes.Equal(in.Sign, sign) {
+		t.Fatal("❌ ReadEnvelope did not preserve the payload and signature")
+	}
+	if err := VerifyTransport(in); err != nil {
+		t.Fatalf("❌ VerifyTransport() error = %v, want nil", err)
+	}
+}
+
 func TestReadIncomingReturnsPayload(t *testing.T) {
 	t.Parallel()
 
