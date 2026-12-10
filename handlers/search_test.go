@@ -19,6 +19,7 @@ func searchTestBody(t *testing.T, id string, typ protocol.GhostMessage_Type, tex
 
 	msg := protocol.NewTextMessage("peer-1", typ, text)
 	msg.Id = id
+	msg.Timestamp = time.Date(2026, time.November, 17, 12, 0, 0, 0, time.Local).Unix()
 	data, err := proto.Marshal(msg)
 	if err != nil {
 		t.Fatal("❌", err)
@@ -29,7 +30,6 @@ func searchTestBody(t *testing.T, id string, typ protocol.GhostMessage_Type, tex
 func TestSearchRendersLiteralMatches(t *testing.T) {
 	t.Parallel()
 
-	at := time.Date(2026, time.November, 17, 12, 0, 0, 0, time.Local)
 	inner, err := proto.Marshal(&protocol.GhostMessage{
 		Type: protocol.GhostMessage_TEXT,
 		Text: "deep hello inside",
@@ -52,13 +52,13 @@ func TestSearchRendersLiteralMatches(t *testing.T) {
 	}
 
 	items := []messages.Message{
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Cursor: []byte("cursor-a"), Data: searchTestBody(t, "id-plain", protocol.GhostMessage_TEXT, "Hello World")},
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Cursor: []byte("cursor-b"), Data: searchTestBody(t, "id-none", protocol.GhostMessage_TEXT, "nothing here")},
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Cursor: []byte("cursor-c"), Data: searchTestBody(t, "id-lower", protocol.GhostMessage_TEXT, "say hello there")},
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Cursor: []byte("cursor-d"), Data: searchTestBody(t, "id-html", protocol.GhostMessage_HTML, "<b>HELLO</b>")},
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Cursor: []byte("cursor-e"), Data: image},
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Cursor: []byte("cursor-f"), Data: forward},
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Cursor: []byte("cursor-g"), Data: searchTestBody(t, "id-control", protocol.GhostMessage_DELETE, "hello control")},
+		{Peer: "peer-1", Direction: messages.Incoming, Cursor: []byte("cursor-a"), Data: searchTestBody(t, "id-plain", protocol.GhostMessage_TEXT, "Hello World")},
+		{Peer: "peer-1", Direction: messages.Incoming, Cursor: []byte("cursor-b"), Data: searchTestBody(t, "id-none", protocol.GhostMessage_TEXT, "nothing here")},
+		{Peer: "peer-1", Direction: messages.Incoming, Cursor: []byte("cursor-c"), Data: searchTestBody(t, "id-lower", protocol.GhostMessage_TEXT, "say hello there")},
+		{Peer: "peer-1", Direction: messages.Incoming, Cursor: []byte("cursor-d"), Data: searchTestBody(t, "id-html", protocol.GhostMessage_HTML, "<b>HELLO</b>")},
+		{Peer: "peer-1", Direction: messages.Incoming, Cursor: []byte("cursor-e"), Data: image},
+		{Peer: "peer-1", Direction: messages.Incoming, Cursor: []byte("cursor-f"), Data: forward},
+		{Peer: "peer-1", Direction: messages.Incoming, Cursor: []byte("cursor-g"), Data: searchTestBody(t, "id-control", protocol.GhostMessage_DELETE, "hello control")},
 	}
 
 	store := &fakeHistoryStore{items: items}
@@ -132,7 +132,6 @@ func TestSearchMoreUsesTheOldestMatch(t *testing.T) {
 		items = append(items, messages.Message{
 			Peer:      "peer-1",
 			Direction: messages.Incoming,
-			Timestamp: time.Now().UnixNano(),
 			Cursor:    []byte("cursor-" + string(rune('a'+i))),
 			Data:      searchTestBody(t, "id-"+string(rune('a'+i)), protocol.GhostMessage_TEXT, "hello"),
 		})
@@ -161,7 +160,7 @@ func TestSearchScopesToPeer(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeHistoryStore{items: []messages.Message{
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: time.Now().UnixNano(), Data: searchTestBody(t, "id-one", protocol.GhostMessage_TEXT, "hello")},
+		{Peer: "peer-1", Direction: messages.Incoming, Data: searchTestBody(t, "id-one", protocol.GhostMessage_TEXT, "hello")},
 	}}
 	rr := httptest.NewRecorder()
 	Search(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/search?q=hello&peer=peer-1", nil))
@@ -176,9 +175,9 @@ func TestHistoryAroundCursor(t *testing.T) {
 
 	at := time.Date(2026, time.November, 17, 12, 0, 0, 0, time.Local)
 	items := []messages.Message{
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Cursor: []byte("cursor-a"), Data: searchTestBody(t, "id-one", protocol.GhostMessage_TEXT, "one")},
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Cursor: []byte("cursor-b"), Data: searchTestBody(t, "id-two", protocol.GhostMessage_TEXT, "two")},
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Cursor: []byte("cursor-c"), Data: searchTestBody(t, "id-three", protocol.GhostMessage_TEXT, "three")},
+		{Peer: "peer-1", Direction: messages.Incoming, Cursor: []byte("cursor-a"), Data: searchTestBody(t, "id-one", protocol.GhostMessage_TEXT, "one")},
+		{Peer: "peer-1", Direction: messages.Incoming, Cursor: []byte("cursor-b"), Data: searchTestBody(t, "id-two", protocol.GhostMessage_TEXT, "two")},
+		{Peer: "peer-1", Direction: messages.Incoming, Cursor: []byte("cursor-c"), Data: searchTestBody(t, "id-three", protocol.GhostMessage_TEXT, "three")},
 	}
 	store := &fakeHistoryStore{items: items}
 
@@ -210,7 +209,6 @@ func TestSearchDoesNotMatchMetadata(t *testing.T) {
 		{
 			Peer:      "peer-1",
 			Direction: messages.Incoming,
-			Timestamp: time.Now().UnixNano(),
 			Cursor:    []byte("cursor-a"),
 			Data:      searchTestBody(t, "id-peer-1", protocol.GhostMessage_TEXT, "nothing here"),
 		},
@@ -235,7 +233,6 @@ func TestSearchMatchesUnicodeCaseInsensitive(t *testing.T) {
 		{
 			Peer:      "peer-1",
 			Direction: messages.Incoming,
-			Timestamp: time.Now().UnixNano(),
 			Cursor:    []byte("cursor-a"),
 			Data:      searchTestBody(t, "id-unicode", protocol.GhostMessage_TEXT, "Привет, мир"),
 		},
@@ -280,7 +277,6 @@ func TestSearchFindsFileTransferByName(t *testing.T) {
 		Peer:      "peer-1",
 		Direction: messages.Incoming,
 		Status:    messages.Received,
-		Timestamp: time.Now().UnixNano(),
 		Cursor:    []byte("cursor-file"),
 		Data:      data,
 	}}}

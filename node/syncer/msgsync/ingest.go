@@ -44,12 +44,15 @@ func (s *Syncer) ingest(event *protocol.GhostMessagesLog) error {
 	if err := s.store.AppendWait(event); err != nil {
 		return fmt.Errorf("failed to append replicated msglog event: %w", err)
 	}
-	if _, err := s.store.MoveSeenUp(types.GhostID(event.GetChatId()), origin); err != nil {
-		return fmt.Errorf("failed to move replicated msglog seen: %w", err)
-	}
 	if err := s.handler.Handle(peer, message, event.GetPayload()); err != nil {
+		// Keep seen behind the event: the projection must be retried. The
+		// alternative advances the cursor and permanently loses the update.
 		logger.Warn("failed to apply replicated msglog event",
 			"chat", event.GetChatId(), "id", message.GetId(), "error", err)
+		return fmt.Errorf("failed to apply replicated msglog event: %w", err)
+	}
+	if _, err := s.store.MoveSeenUp(types.GhostID(event.GetChatId()), origin); err != nil {
+		return fmt.Errorf("failed to move replicated msglog seen: %w", err)
 	}
 	return nil
 }

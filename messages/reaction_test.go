@@ -16,13 +16,13 @@ type fakeReactionStore struct {
 	deleted bool
 }
 
-func (f *fakeReactionStore) SaveReaction(msgID string, from types.GhostID, code string) error {
+func (f *fakeReactionStore) SaveReactionEvent(msgID string, from types.GhostID, code string, _ string) error {
 	f.called, f.deleted = true, false
 	f.msgID, f.from, f.code = msgID, from, code
 	return f.err
 }
 
-func (f *fakeReactionStore) DeleteReaction(msgID string, from types.GhostID) error {
+func (f *fakeReactionStore) DeleteReactionEvent(msgID string, from types.GhostID, _ string) error {
 	f.called, f.deleted = true, true
 	f.msgID, f.from, f.code = msgID, from, ""
 	return f.err

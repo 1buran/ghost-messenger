@@ -37,7 +37,7 @@ func (h Repo) StartSend(id []byte) (msg.QueuedMessage, bool, error) {
 			return m.status, false, errors.New("incoming message cannot be sent")
 		}
 
-		key := queueKey(m.peer, messageSuffix(m.nano, id))
+		key := queueKey(m.peer, id)
 		if err := txn.Set(key, appendNano(nil, time.Now().UnixNano())); err != nil {
 			return m.status, false, err
 		}
@@ -70,8 +70,7 @@ func (h Repo) QueuedIDs(peer types.GhostID) ([][]byte, error) {
 		defer it.Close()
 
 		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
-			suffix := it.Item().Key()[len(prefix):]
-			id := idFromSuffix(suffix)
+			id := it.Item().Key()[len(prefix):]
 			if len(id) == 0 {
 				continue
 			}
@@ -131,7 +130,7 @@ func (h Repo) SweepQueue(now time.Time, ttl, sendingTimeout, ackTimeout time.Dur
 		for it.Seek(queuePrefix); it.ValidForPrefix(queuePrefix); it.Next() {
 			key := it.Item().Key()
 			rest := key[len(queuePrefix):]
-			// The key is <peer>:<nano>:<uuid>; the peer is a base64url
+			// The key is <peer>:<uuid>; the peer is a base64url
 			// GhostID, so the last colon starts the message ID.
 			colon := bytes.LastIndexByte(rest, ':')
 			if colon < 0 || colon == len(rest)-1 {
@@ -158,7 +157,7 @@ func (h Repo) SweepQueue(now time.Time, ttl, sendingTimeout, ackTimeout time.Dur
 				id:      id,
 				peer:    m.peer,
 				status:  m.status,
-				created: parseNanoTime(m.nano),
+				created: idTime(id),
 				attempt: parseNanoTime(value),
 			})
 		}
@@ -221,7 +220,7 @@ func (h Repo) MarkWaitForAck(id []byte) error {
 		if m.status != msg.Sending && m.status != msg.Queued {
 			return m.status, false, nil
 		}
-		key := queueKey(m.peer, messageSuffix(m.nano, id))
+		key := queueKey(m.peer, id)
 		if err := txn.Set(key, appendNano(nil, time.Now().UnixNano())); err != nil {
 			return m.status, false, err
 		}
@@ -264,7 +263,7 @@ func (h Repo) fail(id []byte) (bool, error) {
 		case msg.Delivered, msg.Received, msg.Failed, msg.Deleted, msg.Redacted, msg.RedactedDelivered:
 			return m.status, false, nil
 		}
-		if err := txn.Delete(queueKey(m.peer, messageSuffix(m.nano, id))); err != nil {
+		if err := txn.Delete(queueKey(m.peer, id)); err != nil {
 			return m.status, false, err
 		}
 		changed = true
@@ -295,7 +294,7 @@ func (h Repo) Unqueue(id []byte) error {
 			if m.direction != msg.Outgoing {
 				return nil
 			}
-			return txn.Delete(queueKey(m.peer, messageSuffix(m.nano, id)))
+			return txn.Delete(queueKey(m.peer, id))
 		})
 		if !errors.Is(err, badger.ErrConflict) {
 			break
@@ -324,7 +323,7 @@ func (h Repo) MarkDelivered(id []byte, from types.GhostID) error {
 		if m.direction == msg.Incoming || m.status == msg.Received || m.status == msg.Deleted {
 			return m.status, false, nil
 		}
-		if err := txn.Delete(queueKey(m.peer, messageSuffix(m.nano, id))); err != nil {
+		if err := txn.Delete(queueKey(m.peer, id)); err != nil {
 			return m.status, false, err
 		}
 		switch m.status {
@@ -379,7 +378,7 @@ func (h Repo) updateMeta(id []byte, fn func(txn *badger.Txn, m meta) (msg.Status
 			return errors.New("outgoing message cannot be received")
 		}
 
-		value, err := appendMeta(nil, next, m.direction, m.peer, m.nano)
+		value, err := appendMeta(nil, next, m.direction, m.peer)
 		if err != nil {
 			return err
 		}

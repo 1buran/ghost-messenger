@@ -111,11 +111,11 @@ func History(store MessageStorage, roster Aliaser, files FileState) http.Handler
 			lastDay  string
 		)
 		for _, item := range items {
-			html := historyMessage(item, roster.Alias(item.Peer), files)
+			html, ts := historyRow(item, roster.Alias(item.Peer), files)
 			if html == nil {
 				continue
 			}
-			day := htmlpart.DayKey(time.Unix(0, item.Timestamp))
+			day := htmlpart.DayKey(ts)
 			if !rendered {
 				rendered = true
 				// The More button and the first day rule replace each other as
@@ -199,16 +199,17 @@ func HistoryUpdates(store MessageStorage, roster Aliaser, files FileState) http.
 
 		var buf bytes.Buffer
 		for _, item := range patches {
-			buf.Write(historyMessage(item, roster.Alias(item.Peer), files, true))
+			row, _ := historyRow(item, roster.Alias(item.Peer), files, true)
+			buf.Write(row)
 		}
 
 		lastDay := r.URL.Query().Get("day")
 		for _, item := range items {
-			html := historyMessage(item, roster.Alias(item.Peer), files)
+			html, ts := historyRow(item, roster.Alias(item.Peer), files)
 			if html == nil {
 				continue
 			}
-			day := htmlpart.DayKey(time.Unix(0, item.Timestamp))
+			day := htmlpart.DayKey(ts)
 			if day != lastDay {
 				buf.Write(htmlpart.DayRule(day))
 			}
@@ -221,11 +222,23 @@ func HistoryUpdates(store MessageStorage, roster Aliaser, files FileState) http.
 	}
 }
 
-func historyMessage(item messages.Message, alias string, files FileState, oob ...bool) []byte {
+// historyRow renders one stored message and returns its domain timestamp. The
+// payload is unmarshaled once so the caller can group rows by day.
+func historyRow(item messages.Message, alias string, files FileState, oob ...bool) ([]byte, time.Time) {
 	msg := new(protocol.GhostMessage)
 	if err := proto.Unmarshal(item.Data, msg); err != nil {
-		return nil
+		return nil, time.Time{}
 	}
+	return historyMessageFrom(msg, item, alias, files, oob...), time.Unix(msg.GetTimestamp(), 0)
+}
+
+func historyMessageFrom(
+	msg *protocol.GhostMessage,
+	item messages.Message,
+	alias string,
+	files FileState,
+	oob ...bool,
+) []byte {
 	if msg.GetType() == protocol.GhostMessage_REACTION ||
 		msg.GetType() == protocol.GhostMessage_REACTION_DELETE ||
 		msg.GetType() == protocol.GhostMessage_DELETE ||
@@ -239,7 +252,7 @@ func historyMessage(item messages.Message, alias string, files FileState, oob ..
 	// element instead of appending it as a new message.
 	marked := len(oob) > 0 && oob[0]
 
-	ts := time.Unix(0, item.Timestamp)
+	ts := time.Unix(msg.GetTimestamp(), 0)
 	if item.Status == messages.Deleted {
 		id := msg.GetId()
 		if id == "" {

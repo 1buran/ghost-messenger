@@ -182,7 +182,6 @@ func (f *fakeStore) Message(id []byte) (Message, error) {
 		return Message{}, ErrNotFound
 	}
 	return Message{
-		Timestamp: 1,
 		Peer:      f.peers[string(id)],
 		Direction: f.directions[string(id)],
 		Status:    f.statuses[string(id)],

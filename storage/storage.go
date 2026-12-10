@@ -600,6 +600,11 @@ func (s Storage) FailMessage(id []byte) error {
 	return s.messages.Fail(id)
 }
 
+// DeferMessageDelete records a DELETE tombstone before its target arrives.
+func (s Storage) DeferMessageDelete(id []byte) error {
+	return s.messages.DeferDelete(id)
+}
+
 // DeferMessageAck stores an ACK whose target has not arrived yet.
 func (s Storage) DeferMessageAck(id []byte, from types.GhostID) error {
 	return s.messages.DeferAck(id, from)
@@ -650,9 +655,29 @@ func (s Storage) RawMessage(id []byte) ([]byte, error) {
 	return s.messages.RawMessage(id)
 }
 
+// EditVersion returns the newest applied edit version for a message.
+func (s Storage) EditVersion(id []byte) (string, bool, error) {
+	return s.messages.EditVersion(id)
+}
+
+// SetEditVersion records the newest applied edit version for a message.
+func (s Storage) SetEditVersion(id []byte, eventID string) error {
+	return s.messages.SetEditVersion(id, eventID)
+}
+
 // SaveReaction stores the latest reaction code from the sender for msgID.
 func (s Storage) SaveReaction(msgID string, from types.GhostID, code string) error {
 	return s.messages.SaveReaction(msgID, from, code)
+}
+
+// SaveReactionEvent stores a versioned reaction state from a synced event.
+func (s Storage) SaveReactionEvent(msgID string, from types.GhostID, code string, eventID string) error {
+	return s.messages.SaveReactionEvent(msgID, from, code, eventID)
+}
+
+// DeleteReactionEvent stores a versioned reaction deletion from a synced event.
+func (s Storage) DeleteReactionEvent(msgID string, from types.GhostID, eventID string) error {
+	return s.messages.DeleteReactionEvent(msgID, from, eventID)
 }
 
 // Reaction returns the sender's current reaction code for msgID.

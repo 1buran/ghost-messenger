@@ -154,7 +154,7 @@ func TestIngestRejectsNonDirectChat(t *testing.T) {
 	}
 }
 
-func TestIngestKeepsSeenWhenApplyFails(t *testing.T) {
+func TestIngestRetriesWhenApplyFails(t *testing.T) {
 	t.Parallel()
 
 	key, deviceID := newDeviceKey(t)
@@ -167,11 +167,14 @@ func TestIngestKeepsSeenWhenApplyFails(t *testing.T) {
 		"account-a",
 		func(types.GhostID, *protocol.GhostMessage, []byte) error { return errors.New("apply failed") },
 	)
-	if err != nil {
-		t.Fatalf("❌ apply failure propagated: %v", err)
+	if err == nil {
+		t.Fatal("❌ apply failure was swallowed")
 	}
-	if store.appended != event || store.chat == "" {
+	if store.appended != event {
 		t.Fatal("❌ event was not committed before apply")
+	}
+	if store.chat != "" {
+		t.Fatal("❌ seen advanced despite a failed projection")
 	}
 }
 

@@ -4,23 +4,16 @@ import "github.com/1buran/ghost-messenger/types"
 
 // Key layout:
 //
-//	msg:body:<nano>:<uuid>              message body (raw protobuf)
-//	msg:peer:<ghostID>:<nano>:<uuid>    direct conversation index (empty value)
-//	msg:chan:<name>:<nano>:<uuid>       group chat index (reserved, not implemented)
-//	msg:meta:<uuid>                     [status][direction][peer][nano:19]
-//	msg:queue:<ghostID>:<nano>:<uuid>   outgoing queue index (attempt nano value)
-//	msg:react:<uuid>:<ghostID>          reaction code by author
+//	msg:body:<uuid>              message body (raw protobuf)
+//	msg:peer:<ghostID>:<uuid>    direct conversation index (empty value)
+//	msg:chan:<name>:<uuid>       group chat index (reserved, not implemented)
+//	msg:meta:<uuid>              [status][direction][peer]
+//	msg:queue:<ghostID>:<uuid>   outgoing queue index (attempt time value)
+//	msg:react:<uuid>:<ghostID>   reaction state by author
 //
-// <nano> is a fixed-width Unix nanosecond timestamp; it sorts the keys by the
-// local storage time. <nano>:<uuid> is the shared suffix that joins an index
-// key to its body key. The global feed is a reverse scan of msg:body:, so it
-// needs no separate index. The metadata is keyed by the message UUID and
-// carries the peer, status, direction and fixed-width nano; the full suffix is
-// rebuilt from the nano and the key's UUID, so it replaces a separate seen
-// index; a status update does not rewrite a possibly large body. Reactions are
-// state attached to a message: one key per author, loaded by the message UUID.
-// The queue index exists for every outgoing message until it is delivered or
-// failed; its value is the last attempt time, or empty before the first one.
+// The UUID is the UUIDv7 protocol message id. It sorts by creation time and is
+// the only ordering key of the projection. The queue value keeps the last send
+// attempt time; the body and metadata stay keyed by the message id.
 var (
 	bodyPrefix    = []byte("msg:body:")
 	peerPrefix    = []byte("msg:peer:")
@@ -28,6 +21,8 @@ var (
 	queuePrefix   = []byte("msg:queue:")
 	reactPrefix   = []byte("msg:react:")
 	syncAckPrefix = []byte("msg:sync:ack:")
+	deletedPrefix = []byte("msg:deleted:")
+	editVerPrefix = []byte("msg:editver:")
 )
 
 const (
@@ -35,23 +30,21 @@ const (
 	digits    = "0123456789"
 )
 
-// tsUUID - <nano:19>:<uuid>
-
-// msg:body:<tsUUID []byte>
-func bodyKey(tsUUID []byte) []byte {
-	key := make([]byte, 0, len(bodyPrefix)+len(tsUUID))
+// msg:body:<uuid>
+func bodyKey(id []byte) []byte {
+	key := make([]byte, 0, len(bodyPrefix)+len(id))
 	key = append(key, bodyPrefix...)
-	return append(key, tsUUID...)
+	return append(key, id...)
 }
 
-// msg:peer:<peerID types.GhostID>:<tsUUID []byte>
-func peerKey(peerID types.GhostID, tsUUID []byte) []byte {
+// msg:peer:<peerID types.GhostID>:<uuid>
+func peerKey(peerID types.GhostID, id []byte) []byte {
 	peerBytes := []byte(peerID)
-	key := make([]byte, 0, len(peerPrefix)+len(peerBytes)+1+len(tsUUID))
+	key := make([]byte, 0, len(peerPrefix)+len(peerBytes)+1+len(id))
 	key = append(key, peerPrefix...)
 	key = append(key, peerBytes...)
 	key = append(key, ':')
-	return append(key, tsUUID...)
+	return append(key, id...)
 }
 
 // msg:peer:<peerID types.GhostID>:
@@ -70,14 +63,14 @@ func metaKey(msgID []byte) []byte {
 	return append(key, msgID...)
 }
 
-// msg:queue:<peerID types.GhostID>:<tsUUID []byte>
-func queueKey(peerID types.GhostID, tsUUID []byte) []byte {
+// msg:queue:<peerID types.GhostID>:<uuid>
+func queueKey(peerID types.GhostID, id []byte) []byte {
 	peerBytes := []byte(peerID)
-	key := make([]byte, 0, len(queuePrefix)+len(peerBytes)+1+len(tsUUID))
+	key := make([]byte, 0, len(queuePrefix)+len(peerBytes)+1+len(id))
 	key = append(key, queuePrefix...)
 	key = append(key, peerBytes...)
 	key = append(key, ':')
-	return append(key, tsUUID...)
+	return append(key, id...)
 }
 
 // msg:queue:<peerID types.GhostID>:
@@ -85,12 +78,19 @@ func queueKeyPrefix(peerID types.GhostID) []byte {
 	return queueKey(peerID, nil)
 }
 
-// messageSuffix builds <nano:19>:<uuid> from the meta parts.
-func messageSuffix(nano, id []byte) []byte {
-	suffix := make([]byte, 0, len(nano)+1+len(id))
-	suffix = append(suffix, nano...)
-	suffix = append(suffix, ':')
-	return append(suffix, id...)
+// msg:editver:<msgID []byte> stores the UUIDv7 id of the newest edit.
+func editVersionKey(id []byte) []byte {
+	key := make([]byte, 0, len(editVerPrefix)+len(id))
+	key = append(key, editVerPrefix...)
+	return append(key, id...)
+}
+
+// msg:deleted:<msgID []byte> is a permanent tombstone: a DELETE wins even
+// when the base message arrives later.
+func deletedKey(id []byte) []byte {
+	key := make([]byte, 0, len(deletedPrefix)+len(id))
+	key = append(key, deletedPrefix...)
+	return append(key, id...)
 }
 
 // msg:sync:ack:<msgID []byte>:<sender types.GhostID>
@@ -124,7 +124,8 @@ func reactKeyPrefix(msgID []byte) []byte {
 	return append(key, ':')
 }
 
-// <dst []byte>+<nano:19>
+// appendNano encodes the queue attempt time. Message ordering no longer uses
+// timestamps; only the queue timeout keeps this value.
 func appendNano(dst []byte, ns int64) []byte {
 	var buf [nanoWidth]byte
 	i := len(buf)

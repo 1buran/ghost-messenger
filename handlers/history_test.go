@@ -97,15 +97,21 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	t.Parallel()
 
 	at := time.Date(2026, time.October, 20, 12, 34, 0, 0, time.Local)
-	incoming, err := proto.Marshal(protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello\nworld"))
+	incomingMsg := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello\nworld")
+	incomingMsg.Timestamp = at.Unix()
+	incoming, err := proto.Marshal(incomingMsg)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	outgoing, err := proto.Marshal(protocol.NewTextMessage("me", protocol.GhostMessage_HTML, "<b>hi</b>"))
+	outgoingMsg := protocol.NewTextMessage("me", protocol.GhostMessage_HTML, "<b>hi</b>")
+	outgoingMsg.Timestamp = at.Unix()
+	outgoing, err := proto.Marshal(outgoingMsg)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	image, err := proto.Marshal(protocol.NewBlobMessage("me", protocol.GhostMessage_IMAGE, []byte{1, 2, 3}, "pic"))
+	imageMsg := protocol.NewBlobMessage("me", protocol.GhostMessage_IMAGE, []byte{1, 2, 3}, "pic")
+	imageMsg.Timestamp = at.Unix()
+	image, err := proto.Marshal(imageMsg)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -127,12 +133,14 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	}
 	redactedIn := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "redacted incoming")
 	redactedIn.Id = "id-redacted-in"
+	redactedIn.Timestamp = at.Unix()
 	redactedInData, err := proto.Marshal(redactedIn)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
 	redactedOut := protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "redacted outgoing")
 	redactedOut.Id = "id-redacted-out"
+	redactedOut.Timestamp = at.Unix()
 	redactedOutData, err := proto.Marshal(redactedOut)
 	if err != nil {
 		t.Fatal("❌", err)
@@ -164,18 +172,18 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	}
 
 	store := &fakeHistoryStore{items: []messages.Message{
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: at.UnixNano(), Data: incoming},
-		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: at.UnixNano(), Data: outgoing},
-		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Failed, Timestamp: at.UnixNano(), Data: outgoing},
-		{Peer: "peer-1", Direction: messages.Outgoing, Timestamp: at.UnixNano(), Data: image},
-		{Peer: "peer-1", Direction: messages.Incoming, Status: messages.Deleted, Timestamp: at.UnixNano(), Data: deletedIn},
-		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Deleted, Timestamp: at.UnixNano(), Data: deletedOut},
-		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: at.UnixNano(), Data: deleteControl},
-		{Peer: "peer-1", Direction: messages.Incoming, Status: messages.Redacted, Timestamp: at.UnixNano(), Data: redactedInData},
-		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.RedactedDelivered, Timestamp: at.UnixNano(), Data: redactedOutData},
-		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: at.UnixNano(), Data: editControl},
-		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: at.UnixNano(), Data: reactionControl},
-		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: at.UnixNano(), Data: reactionDeleteControl},
+		{Peer: "peer-1", Direction: messages.Incoming, Data: incoming},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Data: outgoing},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Failed, Data: outgoing},
+		{Peer: "peer-1", Direction: messages.Outgoing, Data: image},
+		{Peer: "peer-1", Direction: messages.Incoming, Status: messages.Deleted, Data: deletedIn},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Deleted, Data: deletedOut},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Data: deleteControl},
+		{Peer: "peer-1", Direction: messages.Incoming, Status: messages.Redacted, Data: redactedInData},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.RedactedDelivered, Data: redactedOutData},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Data: editControl},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Data: reactionControl},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Data: reactionDeleteControl},
 		{Peer: "peer-1", Direction: messages.Incoming, Data: []byte("not a message")},
 	}}
 	roster := fakeAliaser{"peer-1": "Alice"}
@@ -249,7 +257,6 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 func TestHistoryRendersIncomingHTMLWide(t *testing.T) {
 	t.Parallel()
 
-	at := time.Date(2026, time.October, 20, 12, 34, 0, 0, time.Local)
 	msg := protocol.NewTextMessage("peer-1", protocol.GhostMessage_HTML, `<div class="post">digest</div>`)
 	data, err := proto.Marshal(msg)
 	if err != nil {
@@ -259,7 +266,6 @@ func TestHistoryRendersIncomingHTMLWide(t *testing.T) {
 	store := &fakeHistoryStore{items: []messages.Message{{
 		Peer:      "peer-1",
 		Direction: messages.Incoming,
-		Timestamp: at.UnixNano(),
 		Data:      data,
 		Reactions: map[types.GhostID]string{"peer-1": "heart"},
 	}}}
@@ -289,7 +295,6 @@ func TestHistoryRendersIncomingHTMLWide(t *testing.T) {
 func TestHistoryAttachesReactionsToTheirMessage(t *testing.T) {
 	t.Parallel()
 
-	at := time.Date(2026, time.October, 20, 12, 34, 0, 0, time.Local)
 	text := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello")
 	textData, err := proto.Marshal(text)
 	if err != nil {
@@ -301,7 +306,6 @@ func TestHistoryAttachesReactionsToTheirMessage(t *testing.T) {
 			{
 				Peer:      "peer-1",
 				Direction: messages.Incoming,
-				Timestamp: at.UnixNano(),
 				Data:      textData,
 				Reactions: map[types.GhostID]string{"peer-1": "heart", "me": "heart"},
 			},
@@ -336,7 +340,6 @@ func TestHistoryRendersMoreButton(t *testing.T) {
 			Cursor:    []byte("cursor-" + string(rune('a'+i))),
 			Peer:      "peer-1",
 			Direction: messages.Incoming,
-			Timestamp: at.UnixNano(),
 			Data:      data,
 		})
 	}
@@ -381,7 +384,7 @@ func TestHistoryLoadsPeer(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 	store := &fakeHistoryStore{items: []messages.Message{{
-		Peer: "peer-1", Direction: messages.Incoming, Timestamp: time.Now().UnixNano(), Data: body,
+		Peer: "peer-1", Direction: messages.Incoming, Data: body,
 	}}}
 
 	rr := httptest.NewRecorder()
@@ -412,7 +415,6 @@ func TestHistoryPeerPaginationKeepsPeer(t *testing.T) {
 			Cursor:    []byte("cursor-" + string(rune('a'+i))),
 			Peer:      "peer-1",
 			Direction: messages.Incoming,
-			Timestamp: at.UnixNano(),
 			Data:      data,
 		})
 	}
@@ -447,7 +449,7 @@ func TestHistoryFallsBackToPeerID(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 	store := &fakeHistoryStore{items: []messages.Message{{
-		Peer: "peer-1", Direction: messages.Incoming, Timestamp: time.Now().UnixNano(), Data: body,
+		Peer: "peer-1", Direction: messages.Incoming, Data: body,
 	}}}
 
 	rr := httptest.NewRecorder()
@@ -482,8 +484,8 @@ func TestHistoryRendersForwards(t *testing.T) {
 	}
 
 	store := &fakeHistoryStore{items: []messages.Message{
-		{Peer: "peer-1", Direction: messages.Incoming, Timestamp: time.Now().UnixNano(), Data: makeForward("forward-in")},
-		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Timestamp: time.Now().UnixNano(), Data: makeForward("forward-out")},
+		{Peer: "peer-1", Direction: messages.Incoming, Data: makeForward("forward-in")},
+		{Peer: "peer-1", Direction: messages.Outgoing, Status: messages.Delivered, Data: makeForward("forward-out")},
 	}}
 	roster := fakeAliaser{"peer-1": "Alice"}
 
@@ -533,7 +535,6 @@ func TestHistoryRendersFileTransfer(t *testing.T) {
 		Peer:      "peer-1",
 		Direction: messages.Incoming,
 		Status:    messages.Received,
-		Timestamp: at.UnixNano(),
 		Data:      data,
 	}}}
 
@@ -623,7 +624,6 @@ func TestHistoryRendersOutgoingFileTransfer(t *testing.T) {
 		Peer:      "peer-1",
 		Direction: messages.Outgoing,
 		Status:    messages.Delivered,
-		Timestamp: at.UnixNano(),
 		Data:      data,
 	}}}
 
@@ -650,7 +650,9 @@ func TestHistoryRendersOutgoingFileTransfer(t *testing.T) {
 func historyRowAt(t *testing.T, text string, at time.Time) messages.Message {
 	t.Helper()
 
-	body, err := proto.Marshal(protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, text))
+	msg := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, text)
+	msg.Timestamp = at.Unix()
+	body, err := proto.Marshal(msg)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -658,7 +660,6 @@ func historyRowAt(t *testing.T, text string, at time.Time) messages.Message {
 		Cursor:    []byte("cursor-" + text),
 		Peer:      "peer-1",
 		Direction: messages.Incoming,
-		Timestamp: at.UnixNano(),
 		Data:      body,
 	}
 }
@@ -732,7 +733,6 @@ func TestHistoryMoreUsesFirstRenderedRow(t *testing.T) {
 			Peer:      "peer-1",
 			Direction: messages.Outgoing,
 			Status:    messages.Delivered,
-			Timestamp: at.UnixNano(),
 			Data:      control,
 		},
 		historyRowAt(t, "first", at),
@@ -813,7 +813,6 @@ func TestHistoryMoreWithoutAnyRenderableRow(t *testing.T) {
 			Peer:      "peer-1",
 			Direction: messages.Outgoing,
 			Status:    messages.Delivered,
-			Timestamp: time.Now().UnixNano(),
 			Data:      control,
 		})
 	}
@@ -844,9 +843,8 @@ func TestHistoryUpdatesRendersOnlyNewRows(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 	store := &fakeHistoryStore{items: []messages.Message{{
-		Peer:      "peer-1",
-		Timestamp: time.Now().UnixNano(),
-		Data:      data,
+		Peer: "peer-1",
+		Data: data,
 	}}}
 	rr := httptest.NewRecorder()
 	HistoryUpdates(store, fakeAliaser{"peer-1": "Alice"}, nil)(
@@ -885,7 +883,6 @@ func TestHistoryUpdatesPatchesVisibleRows(t *testing.T) {
 	}
 	store := &fakeHistoryStore{items: []messages.Message{{
 		Peer:      "peer-1",
-		Timestamp: time.Now().UnixNano(),
 		Direction: messages.Outgoing,
 		Status:    messages.Delivered,
 		Data:      data,
@@ -908,15 +905,13 @@ func TestHistoryUpdatesPatchesVisibleRows(t *testing.T) {
 func TestHistoryUpdatesSkipsExistingDayRule(t *testing.T) {
 	t.Parallel()
 
-	at := time.Now()
 	data, err := proto.Marshal(protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "same-day"))
 	if err != nil {
 		t.Fatal("❌", err)
 	}
 	store := &fakeHistoryStore{items: []messages.Message{{
-		Peer:      "peer-1",
-		Timestamp: at.UnixNano(),
-		Data:      data,
+		Peer: "peer-1",
+		Data: data,
 	}}}
 	rr := httptest.NewRecorder()
 	HistoryUpdates(store, fakeAliaser{"peer-1": "Alice"}, nil)(

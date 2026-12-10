@@ -7,7 +7,6 @@ import (
 	"io"
 	"time"
 
-	"github.com/google/uuid"
 	libp2pproto "github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/1buran/ghost-messenger/protocol"
@@ -18,7 +17,7 @@ func (s *Syncer) sendPush(ctx context.Context, peer types.PeerID, states []*prot
 	frame := &protocol.GhostContactSync{
 		Type:     protocol.GhostContactSync_PUSH,
 		Contacts: states,
-		Id:       uuid.NewString(),
+		Id:       protocol.NewMessageID(),
 	}
 	return s.sendContactFrame(ctx, peer, frame)
 }
@@ -27,7 +26,7 @@ func (s *Syncer) sendAck(ctx context.Context, peer types.PeerID, acks []*protoco
 	frame := &protocol.GhostContactSync{
 		Type: protocol.GhostContactSync_ACK,
 		Acks: acks,
-		Id:   uuid.NewString(),
+		Id:   protocol.NewMessageID(),
 	}
 	return s.sendContactFrame(ctx, peer, frame)
 }
@@ -35,7 +34,7 @@ func (s *Syncer) sendAck(ctx context.Context, peer types.PeerID, acks []*protoco
 func (s *Syncer) sendPairContactsRequest(ctx context.Context, peer types.PeerID) error {
 	frame := &protocol.GhostPairContacts{
 		Type: protocol.GhostPairContacts_REQUEST,
-		Id:   uuid.NewString(),
+		Id:   protocol.NewMessageID(),
 	}
 	return s.sendPairContactsFrame(ctx, peer, frame)
 }
@@ -96,7 +95,7 @@ func (s *Syncer) sendNodesIfNeeded(ctx context.Context, accountID types.GhostID,
 	frame := &protocol.GhostNodesSync{
 		Type:  protocol.GhostNodesSync_PUSH,
 		Nodes: &protocol.GhostNodes{Version: version, Nodes: nodes},
-		Id:    uuid.NewString(),
+		Id:    protocol.NewMessageID(),
 	}
 	return s.sendNodesFrame(ctx, peer, frame, true)
 }
@@ -105,7 +104,7 @@ func (s *Syncer) sendNodesAck(ctx context.Context, peer types.PeerID, version ui
 	frame := &protocol.GhostNodesSync{
 		Type:         protocol.GhostNodesSync_ACK,
 		AckedVersion: version,
-		Id:           uuid.NewString(),
+		Id:           protocol.NewMessageID(),
 	}
 	return s.sendNodesFrame(ctx, peer, frame, false)
 }

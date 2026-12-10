@@ -34,7 +34,7 @@ func (b *Bus) NotifyEdited(msg messages.Message, alias string) {
 
 // editedRow renders the replacement row of one stored message.
 func editedRow(payload *protocol.GhostMessage, msg messages.Message, alias string) []byte {
-	ts := time.Unix(0, msg.Timestamp)
+	ts := time.Unix(payload.GetTimestamp(), 0)
 	outgoing := msg.Direction == messages.Outgoing
 	redacted := msg.Status == messages.Redacted || msg.Status == messages.RedactedDelivered
 	acked := outgoing && (msg.Status == messages.Delivered || msg.Status == messages.RedactedDelivered)

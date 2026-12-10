@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
-	"time"
 
 	"github.com/dgraph-io/badger/v4"
 
@@ -34,9 +32,9 @@ func New(db *badger.DB) *Repo {
 }
 
 // Save stores a message body, its indexes, status and direction in one
-// transaction and returns the body-key suffix, <nano>:<uuid>. Outgoing messages
-// also enter the send queue. It returns messages.ErrDuplicate when a message
-// with the same id is already stored.
+// transaction and returns the body-key suffix, the message id. Outgoing
+// messages also enter the send queue. It returns messages.ErrDuplicate when a
+// message with the same id is already stored.
 func (h Repo) Save(peer types.GhostID, id, data []byte, status msg.Status, direction msg.Direction) ([]byte, error) {
 	return h.save(peer, id, data, status, direction, true)
 }
@@ -44,7 +42,12 @@ func (h Repo) Save(peer types.GhostID, id, data []byte, status msg.Status, direc
 // SaveSynced stores a replicated message. It is shaped like an outgoing message
 // for the projection, but it is not added to the send queue: the origin device
 // already published it.
-func (h Repo) SaveSynced(peer types.GhostID, id, data []byte, status msg.Status, direction msg.Direction) ([]byte, error) {
+func (h Repo) SaveSynced(
+	peer types.GhostID,
+	id, data []byte,
+	status msg.Status,
+	direction msg.Direction,
+) ([]byte, error) {
 	return h.save(peer, id, data, status, direction, false)
 }
 
@@ -74,12 +77,14 @@ func (h Repo) save(
 		return nil, errors.New("outgoing message cannot be received")
 	}
 
-	nano := appendNano(nil, time.Now().UnixNano())
-	suffix := messageSuffix(nano, id)
-
 	var err error
 	for range maxSaveAttempts {
 		err = h.db.Update(func(txn *badger.Txn) error {
+			if _, err := txn.Get(deletedKey(id)); err == nil {
+				return msg.ErrDeleted
+			} else if !errors.Is(err, badger.ErrKeyNotFound) {
+				return err
+			}
 			switch _, err := txn.Get(metaKey(id)); {
 			case err == nil:
 				return msg.ErrDuplicate
@@ -87,21 +92,21 @@ func (h Repo) save(
 				return err
 			}
 
-			if err := txn.Set(bodyKey(suffix), data); err != nil {
+			if err := txn.Set(bodyKey(id), data); err != nil {
 				return err
 			}
-			// The index key carries the whole suffix, so its value is empty.
-			if err := txn.Set(peerKey(peer, suffix), nil); err != nil {
+			// The index key carries the message id, so its value is empty.
+			if err := txn.Set(peerKey(peer, id), nil); err != nil {
 				return err
 			}
 			// Every outgoing message is indexed until the peer acknowledges it
 			// or the send fails permanently.
 			if queue && direction == msg.Outgoing {
-				if err := txn.Set(queueKey(peer, suffix), nil); err != nil {
+				if err := txn.Set(queueKey(peer, id), nil); err != nil {
 					return err
 				}
 			}
-			value, err := appendMeta(nil, status, direction, peer, nano)
+			value, err := appendMeta(nil, status, direction, peer)
 			if err != nil {
 				return err
 			}
@@ -112,13 +117,13 @@ func (h Repo) save(
 		}
 	}
 	if err != nil {
-		if errors.Is(err, msg.ErrDuplicate) {
-			return nil, msg.ErrDuplicate
+		if errors.Is(err, msg.ErrDuplicate) || errors.Is(err, msg.ErrDeleted) {
+			return nil, err
 		}
 		return nil, fmt.Errorf("failed to save message: %w", err)
 	}
 
-	return suffix, nil
+	return id, nil
 }
 
 // UpdateStatus atomically updates the delivery status of the message with the
@@ -153,7 +158,7 @@ func (h Repo) UpdateStatus(id []byte, update func(current msg.Status) msg.Status
 		if current.direction == msg.Outgoing && next == msg.Received {
 			return errors.New("outgoing message cannot be received")
 		}
-		value, err := appendMeta(nil, next, current.direction, current.peer, current.nano)
+		value, err := appendMeta(nil, next, current.direction, current.peer)
 		if err != nil {
 			return err
 		}
@@ -234,20 +239,18 @@ func (h Repo) Delete(peer types.GhostID) error {
 						return err
 					}
 				}
-				for _, suffix := range suffixes {
-					if err := txn.Delete(peerKey(peer, suffix)); err != nil {
+				for _, id := range suffixes {
+					if err := txn.Delete(peerKey(peer, id)); err != nil {
 						return err
 					}
-					if err := txn.Delete(queueKey(peer, suffix)); err != nil {
+					if err := txn.Delete(queueKey(peer, id)); err != nil {
 						return err
 					}
-					if err := txn.Delete(bodyKey(suffix)); err != nil {
+					if err := txn.Delete(bodyKey(id)); err != nil {
 						return err
 					}
-					if id := idFromSuffix(suffix); len(id) > 0 {
-						if err := txn.Delete(metaKey(id)); err != nil {
-							return err
-						}
+					if err := txn.Delete(metaKey(id)); err != nil {
+						return err
 					}
 				}
 				return nil
@@ -271,17 +274,19 @@ func (h Repo) RawMessage(id []byte) ([]byte, error) {
 	var body []byte
 	err := h.db.View(func(txn *badger.Txn) error {
 		m, err := metaByID(txn, id)
+		if errors.Is(err, badger.ErrKeyNotFound) {
+			return msg.ErrNotFound
+		}
 		if err != nil {
 			return err
 		}
 		if m.status == msg.Deleted {
 			return msg.ErrDeleted
 		}
-		suffix := make([]byte, 0, nanoWidth+1+len(id))
-		suffix = append(suffix, m.nano...)
-		suffix = append(suffix, ':')
-		suffix = append(suffix, id...)
-		bodyItem, err := txn.Get(bodyKey(suffix))
+		bodyItem, err := txn.Get(bodyKey(id))
+		if errors.Is(err, badger.ErrKeyNotFound) {
+			return msg.ErrNotFound
+		}
 		if err != nil {
 			return err
 		}
@@ -289,6 +294,9 @@ func (h Repo) RawMessage(id []byte) ([]byte, error) {
 		return err
 	})
 	if err != nil {
+		if errors.Is(err, msg.ErrNotFound) || errors.Is(err, msg.ErrDeleted) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("failed to load message body: %w", err)
 	}
 	return body, nil
@@ -299,23 +307,6 @@ func (h Repo) After(peer types.GhostID, after []byte, limit int) ([]msg.Message,
 	if len(after) == 0 {
 		return nil, nil
 	}
-
-	var m meta
-	err := h.db.View(func(txn *badger.Txn) error {
-		var err error
-		m, err = metaByID(txn, after)
-		return err
-	})
-	if errors.Is(err, badger.ErrKeyNotFound) {
-		return nil, msg.ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to load update cursor: %w", err)
-	}
-	if peer != "" && m.peer != peer {
-		return nil, msg.ErrNotFound
-	}
-
 	prefix := bodyPrefix
 	prefetchValues := true
 	if peer != "" {
@@ -324,7 +315,7 @@ func (h Repo) After(peer types.GhostID, after []byte, limit int) ([]msg.Message,
 	}
 	return h.scan(scanOpts{
 		prefix:         prefix,
-		cursor:         messageSuffix(m.nano, after),
+		cursor:         after,
 		limit:          limit,
 		prefetchValues: prefetchValues,
 	})
@@ -348,13 +339,8 @@ func (h Repo) HistoryMessage(id []byte) (msg.Message, error) {
 			return err
 		}
 
-		timestamp, err := strconv.ParseInt(string(m.nano), 10, 64)
-		if err != nil {
-			return fmt.Errorf("failed to parse message timestamp: %w", err)
-		}
 		result = msg.Message{
-			Cursor:    messageSuffix(m.nano, id),
-			Timestamp: timestamp,
+			Cursor:    id,
 			Peer:      m.peer,
 			Direction: m.direction,
 			Status:    m.status,
@@ -363,7 +349,7 @@ func (h Repo) HistoryMessage(id []byte) (msg.Message, error) {
 			return nil
 		}
 
-		data, err := bodyBySuffix(txn, result.Cursor)
+		data, err := bodyBySuffix(txn, id)
 		if errors.Is(err, badger.ErrKeyNotFound) {
 			return msg.ErrNotFound
 		}
@@ -458,12 +444,10 @@ func (h Repo) scan(opts scanOpts) ([]msg.Message, error) {
 				continue // the cursor message was already shown
 			}
 
-			suffix := make([]byte, len(key)-len(opts.prefix))
-			copy(suffix, key[len(opts.prefix):])
-
-			id := idFromSuffix(suffix)
+			id := make([]byte, len(key)-len(opts.prefix))
+			copy(id, key[len(opts.prefix):])
 			if len(id) == 0 {
-				continue // a malformed suffix
+				continue // a malformed key
 			}
 
 			var (
@@ -473,7 +457,7 @@ func (h Repo) scan(opts scanOpts) ([]msg.Message, error) {
 			if opts.prefetchValues {
 				data, err = it.Item().ValueCopy(nil)
 			} else {
-				data, err = bodyBySuffix(txn, suffix)
+				data, err = bodyBySuffix(txn, id)
 			}
 			if errors.Is(err, badger.ErrKeyNotFound) {
 				continue // a dangling index entry
@@ -493,17 +477,8 @@ func (h Repo) scan(opts scanOpts) ([]msg.Message, error) {
 			if err != nil {
 				return err
 			}
-			if !bytes.Equal(m.nano, suffix[:nanoWidth]) {
-				return errors.New("message meta nano does not match its key")
-			}
-			timestamp, err := strconv.ParseInt(string(m.nano), 10, 64)
-			if err != nil {
-				return fmt.Errorf("failed to parse message timestamp: %w", err)
-			}
-
 			item := msg.Message{
-				Cursor:    suffix,
-				Timestamp: timestamp,
+				Cursor:    id,
 				Peer:      m.peer,
 				Direction: m.direction,
 				Status:    m.status,

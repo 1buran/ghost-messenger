@@ -109,3 +109,16 @@ func TestDeletedIsTerminal(t *testing.T) {
 		t.Fatalf("❌ status after ACK and fail = %v, want Deleted", got)
 	}
 }
+
+func TestDeleteTombstoneBlocksLaterSave(t *testing.T) {
+	t.Parallel()
+
+	repo := newTestRepo(t)
+	id := []byte("id-1")
+	if err := repo.DeferDelete(id); err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := repo.Save("peer-a", id, []byte("late"), msg.WaitForAck, msg.Outgoing); !errors.Is(err, msg.ErrDeleted) {
+		t.Fatalf("❌ Save after delete = %v, want ErrDeleted", err)
+	}
+}

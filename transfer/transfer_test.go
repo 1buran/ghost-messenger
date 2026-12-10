@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
@@ -32,7 +32,7 @@ func TestSendEmpty(t *testing.T) {
 
 func TestTransferConfigure(t *testing.T) {
 	tr := Transfer{
-		ID:   uuid.NewString(),
+		ID:   uuid.NewV7().String(),
 		Peer: "peer",
 		Path: "file",
 		Size: 1,
@@ -99,7 +99,7 @@ func testSend(t *testing.T, size int64) {
 
 	src, sum := writeSource(t, size)
 	dst := filepath.Join(t.TempDir(), "dest")
-	id := uuid.NewString()
+	id := uuid.NewV7().String()
 
 	repo := newFakeRepo()
 	repo.add(Transfer{
@@ -163,7 +163,7 @@ func TestSendWithoutSHA(t *testing.T) {
 
 	src, sum := writeSource(t, size)
 	dst := filepath.Join(t.TempDir(), "dest")
-	id := uuid.NewString()
+	id := uuid.NewV7().String()
 
 	repo := newFakeRepo()
 	repo.add(Transfer{
@@ -219,7 +219,7 @@ func TestSendResume(t *testing.T) {
 
 	src, sum := writeSource(t, size)
 	dst := filepath.Join(t.TempDir(), "dest")
-	id := uuid.NewString()
+	id := uuid.NewV7().String()
 
 	repo := newFakeRepo()
 	repo.add(Transfer{
@@ -308,7 +308,7 @@ func TestReceiveRejectsChunkHash(t *testing.T) {
 	connect(t, h1, h2)
 
 	dst := filepath.Join(t.TempDir(), "dest")
-	id := uuid.NewString()
+	id := uuid.NewV7().String()
 	data := []byte("tampered chunk")
 	want := sha256.Sum256([]byte("other chunk"))
 
@@ -366,7 +366,7 @@ func TestReceiveRejectsFileHash(t *testing.T) {
 
 	src, sum := writeSource(t, size)
 	dst := filepath.Join(t.TempDir(), "dest")
-	id := uuid.NewString()
+	id := uuid.NewV7().String()
 
 	// The chunk hash is valid for the corrupted bytes; only the whole-file
 	// commitment in the file transfer catches the substitution.
@@ -425,7 +425,7 @@ func TestReceiveRejectsWrongPeer(t *testing.T) {
 	connect(t, hAttack, hRecv)
 
 	dst := filepath.Join(t.TempDir(), "dest")
-	id := uuid.NewString()
+	id := uuid.NewV7().String()
 	data := []byte("valid chunk")
 	sum := sha256.Sum256(data)
 

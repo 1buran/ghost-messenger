@@ -3,6 +3,8 @@ package messages
 import (
 	"errors"
 	"fmt"
+	"time"
+	"uuid"
 
 	"github.com/dgraph-io/badger/v4"
 
@@ -20,11 +22,10 @@ type meta struct {
 	status    msg.Status
 	direction msg.Direction
 	peer      types.GhostID
-	nano      []byte
 }
 
-func bodyBySuffix(txn *badger.Txn, suffix []byte) ([]byte, error) {
-	item, err := txn.Get(bodyKey(suffix))
+func bodyBySuffix(txn *badger.Txn, id []byte) ([]byte, error) {
+	item, err := txn.Get(bodyKey(id))
 	if err != nil {
 		return nil, err
 	}
@@ -43,11 +44,9 @@ func metaByID(txn *badger.Txn, id []byte) (meta, error) {
 	return parseMeta(value, id)
 }
 
-// parseMeta decodes [status][direction][peer][nano:19]. The nano is fixed-width
-// at the end, so the peer is read up to it; the suffix is rebuilt from the nano
-// and the message ID when the body key is needed.
+// parseMeta decodes [status][direction][peer].
 func parseMeta(value, id []byte) (meta, error) {
-	if len(value) < 2+nanoWidth+1 { // status + direction + peer + nano
+	if len(value) < 3 {
 		return meta{}, fmt.Errorf("message meta has invalid length %d", len(value))
 	}
 	if len(id) == 0 {
@@ -61,11 +60,10 @@ func parseMeta(value, id []byte) (meta, error) {
 	if direction > msg.Outgoing {
 		return meta{}, fmt.Errorf("message direction %d is unknown", direction)
 	}
-	peer := value[2 : len(value)-nanoWidth]
+	peer := value[2:]
 	if len(peer) == 0 {
 		return meta{}, errors.New("message meta has an empty peer")
 	}
-	nano := value[len(value)-nanoWidth:]
 	if direction == msg.Incoming {
 		switch status {
 		case msg.Received, msg.Deleted, msg.Redacted:
@@ -80,13 +78,12 @@ func parseMeta(value, id []byte) (meta, error) {
 		status:    status,
 		direction: direction,
 		peer:      types.GhostID(peer),
-		nano:      nano,
 	}, nil
 }
 
-func appendMeta(dst []byte, status msg.Status, direction msg.Direction, peer types.GhostID, nano []byte) ([]byte, error) {
-	if peer == "" || len(nano) != nanoWidth {
-		return nil, errors.New("message meta has an empty peer or an invalid nano")
+func appendMeta(dst []byte, status msg.Status, direction msg.Direction, peer types.GhostID) ([]byte, error) {
+	if peer == "" {
+		return nil, errors.New("message meta has an empty peer")
 	}
 	if !status.Valid() {
 		return nil, fmt.Errorf("message status %d is unknown", status)
@@ -94,18 +91,32 @@ func appendMeta(dst []byte, status msg.Status, direction msg.Direction, peer typ
 	if direction > msg.Outgoing {
 		return nil, fmt.Errorf("message direction %d is unknown", direction)
 	}
-
 	dst = append(dst, byte(status), byte(direction))
-	dst = append(dst, peer...)
-	return append(dst, nano...), nil
+	return append(dst, peer...), nil
 }
 
-// idFromSuffix returns the UUID part of <nano>:<uuid>.
+// idFromSuffix returns the message id carried by an index suffix.
 func idFromSuffix(suffix []byte) []byte {
-	if len(suffix) <= nanoWidth+1 || suffix[nanoWidth] != ':' {
+	if len(suffix) == 0 {
 		return nil
 	}
-	return suffix[nanoWidth+1:]
+	return suffix
+}
+
+// idTime returns the UUIDv7 creation time. It is used only for queue TTLs; the
+// projection itself does not carry a timestamp.
+func idTime(id []byte) time.Time {
+	u, err := uuid.Parse(string(id))
+	if err != nil {
+		return time.Now()
+	}
+	ms := int64(u[0])<<40 |
+		int64(u[1])<<32 |
+		int64(u[2])<<24 |
+		int64(u[3])<<16 |
+		int64(u[4])<<8 |
+		int64(u[5])
+	return time.UnixMilli(ms)
 }
 
 func normalizeLimit(limit int) int {

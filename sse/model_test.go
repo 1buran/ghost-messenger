@@ -186,7 +186,6 @@ func TestBusNotifyEditedGoesThroughDispatcher(t *testing.T) {
 
 	bus := NewBus(d)
 	bus.NotifyEdited(messages.Message{
-		Timestamp: time.Now().UnixNano(),
 		Peer:      types.GhostID("peer-1"),
 		Direction: messages.Outgoing,
 		Status:    messages.Redacted,

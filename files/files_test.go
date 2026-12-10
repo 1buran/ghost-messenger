@@ -7,11 +7,10 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
-	"time"
+	"uuid"
 
 	"google.golang.org/protobuf/proto"
 
-	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 
@@ -358,12 +357,11 @@ func testIncoming(t *testing.T, from peer.ID, name string, size uint64, sum []by
 		t.Fatalf("❌ failed to marshal descriptor: %v", err)
 	}
 	msg := &protocol.GhostMessage{
-		Type:      protocol.GhostMessage_FILE,
-		Id:        uuid.NewString(),
-		SenderId:  from.String(),
-		Timestamp: time.Now().UnixNano(),
-		Text:      caption,
-		Blob:      blob,
+		Type:     protocol.GhostMessage_FILE,
+		Id:       uuid.NewV7().String(),
+		SenderId: from.String(),
+		Text:     caption,
+		Blob:     blob,
 	}
 	payload, err := proto.Marshal(msg)
 	if err != nil {
@@ -409,7 +407,6 @@ func (s *fakeStore) SaveMessage(
 		return nil, messages.ErrDuplicate
 	}
 	s.messages[string(id)] = messages.Message{
-		Timestamp: time.Now().UnixNano(),
 		Peer:      peer,
 		Direction: direction,
 		Status:    status,

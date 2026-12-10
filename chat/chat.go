@@ -85,8 +85,8 @@ type messageStore interface {
 	MarkMessageDeleted(id, data []byte) error
 	MarkMessageEdited(id, data []byte) error
 	Reaction(msgID string, from types.GhostID) (string, bool, error)
-	SaveReaction(msgID string, from types.GhostID, code string) error
-	DeleteReaction(msgID string, from types.GhostID) error
+	SaveReactionEvent(msgID string, from types.GhostID, code string, eventID string) error
+	DeleteReactionEvent(msgID string, from types.GhostID, eventID string) error
 }
 
 // fileStore removes local file transfer data when a message is deleted.
@@ -407,7 +407,7 @@ func (s Service) sendReaction(msgID, code string, to types.GhostID) (string, err
 	if err != nil {
 		return msg.GetId(), err
 	}
-	if err := s.store.SaveReaction(msgID, s.fromID, code); err != nil {
+	if err := s.store.SaveReactionEvent(msgID, s.fromID, code, msg.GetId()); err != nil {
 		logger.Warn("failed to save reaction", "msgID", msgID, "from", s.fromID, "error", err)
 	}
 	s.notify.NotifyReaction(msgID, string(s.fromID), code)
@@ -425,7 +425,7 @@ func (s Service) removeReaction(msgID string, to types.GhostID) (string, error) 
 	if err != nil {
 		return msg.GetId(), err
 	}
-	if err := s.store.DeleteReaction(msgID, s.fromID); err != nil {
+	if err := s.store.DeleteReactionEvent(msgID, s.fromID, msg.GetId()); err != nil {
 		logger.Warn("failed to delete reaction", "msgID", msgID, "from", s.fromID, "error", err)
 	}
 	s.notify.NotifyReactionDelete(msgID, string(s.fromID))

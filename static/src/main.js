@@ -181,15 +181,19 @@ document.addEventListener(
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// newUUID returns a canonical v4 UUID. crypto.randomUUID needs a secure
-// context; the getRandomValues fallback keeps the upload working in an older
-// WebView.
+// newUUID returns a canonical UUIDv7. The first 48 bits carry the current Unix
+// milliseconds, so FILE ids sort by creation time like server message ids.
 function newUUID() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
+  if (typeof crypto === "undefined" || typeof crypto.getRandomValues !== "function") {
+    throw new Error("secure random generator is unavailable");
   }
   const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  let ms = Date.now();
+  for (let i = 5; i >= 0; i -= 1) {
+    bytes[i] = ms % 256;
+    ms = Math.floor(ms / 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;

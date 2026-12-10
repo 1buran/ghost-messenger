@@ -6,11 +6,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
 	"google.golang.org/protobuf/proto"
 
 	"github.com/dgraph-io/badger/v4"
-	"github.com/google/uuid"
 
 	msglog "github.com/1buran/ghost-messenger/msglog"
 	"github.com/1buran/ghost-messenger/protocol"
@@ -314,7 +314,7 @@ func TestRepoCreate(t *testing.T) {
 	t.Parallel()
 
 	log := newTestLog(t)
-	ids := []string{uuid.NewString(), uuid.NewString()}
+	ids := []string{uuid.NewV7().String(), uuid.NewV7().String()}
 	var seqs []uint64
 	created := make([]*protocol.GhostMessagesLog, 0, 2)
 	for _, id := range ids {

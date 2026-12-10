@@ -26,8 +26,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Open chats apply `/history/updates`: new rows append in place and visible rows
   are patched out of band for replicated ACK, EDIT, DELETE and REACTION changes.
 
+### Changed
+
+- Message projection keys and history cursors now use UUIDv7 message ids;
+  protocol, control and FILE ids are UUIDv7 too. `Message.Timestamp` was
+  removed: display time and day grouping come from the signed payload.
+- Reaction and edit state resolve changes by the UUIDv7 event id. Queue TTL is
+  derived from the message id, and DELETE keeps a permanent tombstone.
+
 ### Fixed
 
+- A projection failure no longer advances the sync `seen` cursor, so the event
+  is retried instead of being lost.
 - Synced own messages no longer enter the outgoing queue, and stale queue
   entries whose msglog event belongs to another device are dropped instead of
   being re-sent with a foreign signature.

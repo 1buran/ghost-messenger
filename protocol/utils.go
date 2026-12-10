@@ -2,16 +2,20 @@ package protocol
 
 import (
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/1buran/ghost-messenger/types"
 )
 
+// NewMessageID returns a time-ordered UUIDv7 message id.
+func NewMessageID() string {
+	return uuid.NewV7().String()
+}
+
 func NewTextMessage(from types.GhostID, typ GhostMessage_Type, text string) *GhostMessage {
 	return &GhostMessage{
 		Type:      typ,
-		Id:        uuid.NewString(),
+		Id:        NewMessageID(),
 		Text:      text,
 		Timestamp: time.Now().Unix(),
 		SenderId:  string(from),
@@ -21,7 +25,7 @@ func NewTextMessage(from types.GhostID, typ GhostMessage_Type, text string) *Gho
 func NewBlobMessage(from types.GhostID, typ GhostMessage_Type, data []byte, title string) *GhostMessage {
 	return &GhostMessage{
 		Type:      typ,
-		Id:        uuid.NewString(),
+		Id:        NewMessageID(),
 		Blob:      data,
 		Timestamp: time.Now().Unix(),
 		Text:      title,

@@ -243,7 +243,6 @@ func (f *fakeStore) Message(id []byte) (messages.Message, error) {
 		return messages.Message{}, messages.ErrNotFound
 	}
 	return messages.Message{
-		Timestamp: 1,
 		Peer:      f.peers[string(id)],
 		Direction: f.directions[string(id)],
 		Status:    f.statuses[string(id)],
@@ -368,12 +367,12 @@ func (f *fakeStore) Reaction(msgID string, from types.GhostID) (string, bool, er
 	return "", false, nil
 }
 
-func (f *fakeStore) SaveReaction(msgID string, from types.GhostID, code string) error {
+func (f *fakeStore) SaveReactionEvent(msgID string, from types.GhostID, code string, _ string) error {
 	f.reactions = append(f.reactions, savedReaction{msgID: msgID, from: from, code: code})
 	return f.reactionErr
 }
 
-func (f *fakeStore) DeleteReaction(msgID string, from types.GhostID) error {
+func (f *fakeStore) DeleteReactionEvent(msgID string, from types.GhostID, _ string) error {
 	f.reactions = append(f.reactions, savedReaction{msgID: msgID, from: from})
 	return f.reactionErr
 }

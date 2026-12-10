@@ -11,8 +11,8 @@ import (
 
 // reactionStore stores reaction state keyed by message ID and sender.
 type reactionStore interface {
-	SaveReaction(msgID string, from types.GhostID, code string) error
-	DeleteReaction(msgID string, from types.GhostID) error
+	SaveReactionEvent(msgID string, from types.GhostID, code string, eventID string) error
+	DeleteReactionEvent(msgID string, from types.GhostID, eventID string) error
 }
 
 // ReactionModel persists incoming reactions as state attached to their
@@ -50,14 +50,14 @@ func (m *ReactionModel) Update(msg core.Msg) core.Effect {
 			return nil
 		}
 		return func() core.Msg {
-			if err := m.store.SaveReaction(msgID, from, code); err != nil {
+			if err := m.store.SaveReactionEvent(msgID, from, code, reaction.GetId()); err != nil {
 				logger.Warn("failed to save reaction", "msgID", msgID, "from", from, "error", err)
 			}
 			return nil
 		}
 	case protocol.GhostMessage_REACTION_DELETE:
 		return func() core.Msg {
-			if err := m.store.DeleteReaction(msgID, from); err != nil {
+			if err := m.store.DeleteReactionEvent(msgID, from, reaction.GetId()); err != nil {
 				logger.Warn("failed to delete reaction", "msgID", msgID, "from", from, "error", err)
 			}
 			return nil

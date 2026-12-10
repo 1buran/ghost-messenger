@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/libp2p/go-libp2p/core/crypto"
 
 	"github.com/1buran/ghost-messenger/contacts"
@@ -47,7 +46,7 @@ func IssueSnapshot(
 	}
 
 	snapshot := &protocol.GhostContactsSnapshot{
-		Id:        uuid.NewString(),
+		Id:        protocol.NewMessageID(),
 		AccountId: string(accountID),
 		Nodes:     nodes,
 		Contacts:  make([]*protocol.GhostContact, 0, len(states)),

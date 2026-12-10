@@ -3,7 +3,6 @@ package messages
 import (
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/dgraph-io/badger/v4"
 
@@ -32,8 +31,7 @@ func (h Repo) Message(id []byte) (msg.Message, error) {
 			return msg.ErrDeleted
 		}
 
-		suffix := messageSuffix(m.nano, id)
-		data, err := bodyBySuffix(txn, suffix)
+		data, err := bodyBySuffix(txn, id)
 		if errors.Is(err, badger.ErrKeyNotFound) {
 			return msg.ErrNotFound
 		}
@@ -50,14 +48,8 @@ func (h Repo) Message(id []byte) (msg.Message, error) {
 		if err != nil {
 			return err
 		}
-		timestamp, err := strconv.ParseInt(string(m.nano), 10, 64)
-		if err != nil {
-			return fmt.Errorf("failed to parse message timestamp: %w", err)
-		}
-
 		result = msg.Message{
-			Cursor:    suffix,
-			Timestamp: timestamp,
+			Cursor:    id,
 			Peer:      m.peer,
 			Direction: m.direction,
 			Status:    m.status,
@@ -99,8 +91,7 @@ func (h Repo) MarkEdited(id, data []byte) error {
 			return m.status, false, msg.ErrDeleted
 		}
 
-		suffix := messageSuffix(m.nano, id)
-		if err := txn.Set(bodyKey(suffix), data); err != nil {
+		if err := txn.Set(bodyKey(id), data); err != nil {
 			return m.status, false, err
 		}
 
@@ -117,7 +108,7 @@ func (h Repo) MarkEdited(id, data []byte) error {
 			return m.status, false, nil
 		}
 
-		if err := txn.Delete(queueKey(m.peer, suffix)); err != nil {
+		if err := txn.Delete(queueKey(m.peer, id)); err != nil {
 			return m.status, false, err
 		}
 		return msg.Redacted, true, nil

@@ -17,6 +17,9 @@ type deliveryStore interface {
 	MarkEditDelivered(id []byte, from types.GhostID) error
 	DeferMessageAck(id []byte, from types.GhostID) error
 	ApplyDeferredMessageAcks(id []byte) error
+	DeferMessageDelete(id []byte) error
+	EditVersion(id []byte) (string, bool, error)
+	SetEditVersion(id []byte, eventID string) error
 }
 
 type syncedStore interface {
@@ -111,11 +114,13 @@ func (h *MsglogHandler) handleSave(
 	}
 	var err error
 	if sender == h.local {
-		_, err = h.store.SaveSyncedMessage(chat, []byte(message.GetId()), payload, status, direction)
+		_, err = h.store.SaveSyncedMessage(
+			chat, []byte(message.GetId()), payload, status, direction,
+		)
 	} else {
 		_, err = h.store.SaveMessage(chat, []byte(message.GetId()), payload, status, direction)
 	}
-	if err != nil && !errors.Is(err, ErrDuplicate) {
+	if err != nil && !errors.Is(err, ErrDuplicate) && !errors.Is(err, ErrDeleted) {
 		return fmt.Errorf("failed to save synced message: %w", err)
 	}
 	if err := h.store.ApplyDeferredMessageAcks([]byte(message.GetId())); err != nil {
@@ -132,12 +137,23 @@ func (h *MsglogHandler) handleEdit(message *protocol.GhostMessage, sender types.
 	if err != nil {
 		return err
 	}
-	_, err = Edit(h.store, message.GetText(), replacement, sender)
+	target := message.GetText()
+	storedEvent, exists, err := h.store.EditVersion([]byte(target))
+	if err != nil {
+		return fmt.Errorf("failed to load edit version: %w", err)
+	}
+	if exists && message.GetId() <= storedEvent {
+		return nil
+	}
+	_, err = Edit(h.store, target, replacement, sender)
 	if errors.Is(err, ErrDeleted) || errors.Is(err, ErrNotFound) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("failed to apply synced edit: %w", err)
+	}
+	if err := h.store.SetEditVersion([]byte(target), message.GetId()); err != nil {
+		return fmt.Errorf("failed to save edit version: %w", err)
 	}
 	return nil
 }
@@ -147,7 +163,13 @@ func (h *MsglogHandler) handleDelete(message *protocol.GhostMessage, sender type
 		return errors.New("delete target is invalid")
 	}
 	_, err := Delete(h.store, message.GetText(), &sender)
-	if errors.Is(err, ErrDeleted) || errors.Is(err, ErrNotFound) {
+	if errors.Is(err, ErrNotFound) {
+		if err := h.store.DeferMessageDelete([]byte(message.GetText())); err != nil {
+			return fmt.Errorf("failed to defer synced delete: %w", err)
+		}
+		return nil
+	}
+	if errors.Is(err, ErrDeleted) {
 		return nil
 	}
 	if err != nil {
@@ -162,7 +184,7 @@ func (h *MsglogHandler) handleReaction(message *protocol.GhostMessage, sender ty
 	if !domain.IsUUID(msgID) || !domain.IsReactionCode(code) {
 		return errors.New("synced reaction is invalid")
 	}
-	if err := h.store.SaveReaction(msgID, sender, code); err != nil {
+	if err := h.store.SaveReactionEvent(msgID, sender, code, message.GetId()); err != nil {
 		return fmt.Errorf("failed to apply synced reaction: %w", err)
 	}
 	return nil
@@ -173,7 +195,7 @@ func (h *MsglogHandler) handleReactionDelete(message *protocol.GhostMessage, sen
 	if !domain.IsUUID(msgID) {
 		return errors.New("synced reaction target is invalid")
 	}
-	if err := h.store.DeleteReaction(msgID, sender); err != nil {
+	if err := h.store.DeleteReactionEvent(msgID, sender, message.GetId()); err != nil {
 		return fmt.Errorf("failed to apply synced reaction delete: %w", err)
 	}
 	return nil

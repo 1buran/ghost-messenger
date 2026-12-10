@@ -45,7 +45,12 @@ func (f *projectionFake) MarkMessageDelivered(id []byte, from types.GhostID) err
 func (f *projectionFake) MarkEditDelivered([]byte, types.GhostID) error { return nil }
 func (f *projectionFake) DeferMessageAck([]byte, types.GhostID) error   { return nil }
 func (f *projectionFake) ApplyDeferredMessageAcks([]byte) error         { return nil }
-func (f *projectionFake) UnqueueMessage([]byte) error                   { return nil }
+func (f *projectionFake) DeferMessageDelete([]byte) error               { return nil }
+func (f *projectionFake) EditVersion([]byte) (string, bool, error) {
+	return "", false, nil
+}
+func (f *projectionFake) SetEditVersion([]byte, string) error { return nil }
+func (f *projectionFake) UnqueueMessage([]byte) error         { return nil }
 
 func (f *projectionFake) SaveSyncedMessage(
 	peer types.GhostID,
@@ -65,6 +70,18 @@ func (f *projectionFake) SaveReaction(msgID string, from types.GhostID, code str
 }
 
 func (f *projectionFake) DeleteReaction(string, types.GhostID) error { return nil }
+func (f *projectionFake) SaveReactionEvent(msgID string, from types.GhostID, code string, _ string) error {
+	f.reactionMsg = msgID
+	f.reactionFrom = from
+	f.reactionCode = code
+	return nil
+}
+func (f *projectionFake) DeleteReactionEvent(msgID string, from types.GhostID, _ string) error {
+	f.reactionMsg = msgID
+	f.reactionFrom = from
+	f.reactionCode = ""
+	return nil
+}
 
 func TestMsglogHandlerSavesIncomingMessage(t *testing.T) {
 	t.Parallel()

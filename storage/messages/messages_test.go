@@ -60,10 +60,6 @@ func TestSaveLoadFeedAndRawMessage(t *testing.T) {
 		if len(loaded[0].Cursor) == 0 {
 			t.Fatal("❌ Load(peer-a) returned an empty cursor")
 		}
-		if loaded[0].Timestamp == 0 || loaded[0].Timestamp >= loaded[1].Timestamp {
-			t.Fatalf("❌ timestamps = %d, %d, want increasing non-zero values",
-				loaded[0].Timestamp, loaded[1].Timestamp)
-		}
 
 		older, err := history.Load("peer-a", loaded[1].Cursor, 10)
 		if err != nil {
@@ -118,7 +114,7 @@ func TestSaveLoadFeedAndRawMessage(t *testing.T) {
 			t.Fatalf("❌ RawMessage(id-2) = %q, want two", body)
 		}
 
-		if _, err := history.RawMessage([]byte("missing")); !errors.Is(err, badger.ErrKeyNotFound) {
+		if _, err := history.RawMessage([]byte("missing")); !errors.Is(err, msg.ErrNotFound) {
 			t.Fatalf("❌ RawMessage(missing) error = %v, want ErrKeyNotFound", err)
 		}
 	})
@@ -251,28 +247,26 @@ func TestMetaRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	id := []byte("id-1")
-	nano := appendNano(nil, 1)
-
-	value, err := appendMeta(nil, msg.Sent, msg.Outgoing, "peer-a", nano)
+	value, err := appendMeta(nil, msg.Sent, msg.Outgoing, "peer-a")
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	if len(value) != 2+len("peer-a")+nanoWidth {
-		t.Fatalf("❌ meta length = %d, want %d", len(value), 2+len("peer-a")+nanoWidth)
+	if len(value) != 2+len("peer-a") {
+		t.Fatalf("❌ meta length = %d, want %d", len(value), 2+len("peer-a"))
 	}
 	if value[0] != byte(msg.Sent) || value[1] != byte(msg.Outgoing) {
 		t.Fatalf("❌ meta header = %v, want [Sent][Outgoing]", value[:2])
 	}
-	if !bytes.Equal(value[2:2+len("peer-a")], []byte("peer-a")) || !bytes.Equal(value[2+len("peer-a"):], nano) {
-		t.Fatalf("❌ meta body = %v, want peer-a and nano", value[2:])
+	if !bytes.Equal(value[2:], []byte("peer-a")) {
+		t.Fatalf("❌ meta body = %v, want peer-a", value[2:])
 	}
 
 	m, err := parseMeta(value, id)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	if m.status != msg.Sent || m.direction != msg.Outgoing || m.peer != "peer-a" || !bytes.Equal(m.nano, nano) {
-		t.Fatalf("❌ parsed meta = %+v, want Sent, Outgoing, peer-a and nano", m)
+	if m.status != msg.Sent || m.direction != msg.Outgoing || m.peer != "peer-a" {
+		t.Fatalf("❌ parsed meta = %+v, want Sent, Outgoing and peer-a", m)
 	}
 }
 
@@ -280,11 +274,10 @@ func TestParseMetaRejectsInvalidValues(t *testing.T) {
 	t.Parallel()
 
 	id := []byte("id-1")
-	nano := appendNano(nil, 1)
 	valid := func(status, direction byte, peer string) []byte {
-		value := []byte{status, direction}
-		value = append(value, peer...)
-		return append(value, nano...)
+		value := make([]byte, 0, 2+len(peer))
+		value = append(value, status, direction)
+		return append(value, peer...)
 	}
 
 	tests := []struct {
@@ -495,7 +488,7 @@ func TestDeleteRemovesPeerMessages(t *testing.T) {
 			t.Fatalf("❌ Feed = %+v, want only peer-b", feed)
 		}
 
-		if _, err := history.RawMessage([]byte("id-1")); !errors.Is(err, badger.ErrKeyNotFound) {
+		if _, err := history.RawMessage([]byte("id-1")); !errors.Is(err, msg.ErrNotFound) {
 			t.Fatalf("❌ RawMessage(id-1) error = %v, want ErrKeyNotFound", err)
 		}
 		if _, err := history.RawMessage([]byte("id-3")); err != nil {
@@ -693,10 +686,10 @@ func TestDeleteRemovesMoreThanOneBatch(t *testing.T) {
 	if len(feed) != 1 || feed[0].Peer != "peer-b" {
 		t.Fatalf("❌ Feed = %+v, want only peer-b", feed)
 	}
-	if _, err := history.RawMessage([]byte("id-0")); !errors.Is(err, badger.ErrKeyNotFound) {
+	if _, err := history.RawMessage([]byte("id-0")); !errors.Is(err, msg.ErrNotFound) {
 		t.Fatalf("❌ RawMessage(id-0) error = %v, want ErrKeyNotFound", err)
 	}
-	if _, err := history.RawMessage([]byte(fmt.Sprintf("id-%d", total-1))); !errors.Is(err, badger.ErrKeyNotFound) {
+	if _, err := history.RawMessage([]byte(fmt.Sprintf("id-%d", total-1))); !errors.Is(err, msg.ErrNotFound) {
 		t.Fatalf("❌ RawMessage(last) error = %v, want ErrKeyNotFound", err)
 	}
 	body, err := history.RawMessage([]byte("keep"))
@@ -716,9 +709,9 @@ func TestAfterReturnsMessagesAfterID(t *testing.T) {
 		peer types.GhostID
 		id   string
 	}{
-		{"peer-a", "id-1"},
-		{"peer-b", "id-2"},
-		{"peer-a", "id-3"},
+		{"peer-a", "018f0000-0000-7000-8000-000000000001"},
+		{"peer-b", "018f0000-0000-7000-8000-000000000002"},
+		{"peer-a", "018f0000-0000-7000-8000-000000000003"},
 	} {
 		if _, err := history.Save(item.peer, []byte(item.id), []byte(item.id), msg.Pending, msg.Outgoing); err != nil {
 			t.Fatal("❌", err)
@@ -726,14 +719,61 @@ func TestAfterReturnsMessagesAfterID(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 
-	items, err := history.After("peer-a", []byte("id-1"), 10)
+	items, err := history.After("peer-a", []byte("018f0000-0000-7000-8000-000000000001"), 10)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	if len(items) != 1 || string(items[0].Data) != "id-3" {
+	if len(items) != 1 || string(items[0].Data) != "018f0000-0000-7000-8000-000000000003" {
 		t.Fatalf("❌ After(peer-a, id-1) = %v, want id-3", items)
 	}
-	if _, err := history.After("peer-a", []byte("missing"), 10); !errors.Is(err, msg.ErrNotFound) {
-		t.Fatalf("❌ After with a missing cursor = %v, want ErrNotFound", err)
+	if items, err := history.After("peer-a", []byte("missing"), 10); err != nil || len(items) != 0 {
+		t.Fatalf("❌ After with an unknown cursor = %v/%v, want empty", items, err)
+	}
+}
+
+func TestSaveReactionEventUsesLastWriterWins(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+	if err := history.SaveReactionEvent("id-1", "peer-a", "heart", "event-b"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := history.SaveReactionEvent("id-1", "peer-a", "joy", "event-a"); err != nil {
+		t.Fatal("❌", err)
+	}
+	code, ok, err := history.Reaction("id-1", "peer-a")
+	if err != nil || !ok || code != "heart" {
+		t.Fatalf("❌ reaction = %q/%v/%v, want heart", code, ok, err)
+	}
+
+	if err := history.DeleteReactionEvent("id-1", "peer-a", "event-c"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if code, ok, err := history.Reaction("id-1", "peer-a"); err != nil || ok || code != "" {
+		t.Fatalf("❌ reaction after delete = %q/%v/%v, want empty", code, ok, err)
+	}
+	if err := history.SaveReactionEvent("id-1", "peer-a", "joy", "event-d"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if code, ok, err := history.Reaction("id-1", "peer-a"); err != nil || !ok || code != "joy" {
+		t.Fatalf("❌ reaction after newer event = %q/%v/%v, want joy", code, ok, err)
+	}
+}
+
+func TestSaveSyncedUsesIDAsCursor(t *testing.T) {
+	t.Parallel()
+
+	history := newTestRepo(t)
+	if _, err := history.SaveSynced(
+		"peer-a", []byte("id-1"), []byte("one"), msg.WaitForAck, msg.Outgoing,
+	); err != nil {
+		t.Fatal("❌", err)
+	}
+	message, err := history.Message([]byte("id-1"))
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if string(message.Cursor) != "id-1" {
+		t.Fatalf("❌ cursor = %q, want id-1", message.Cursor)
 	}
 }

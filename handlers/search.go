@@ -65,7 +65,7 @@ func Search(store MessageStorage, roster Aliaser, files FileState) http.HandlerF
 			})
 		}
 		for _, item := range items {
-			row := historyMessage(item, roster.Alias(item.Peer), files)
+			row, _ := historyRow(item, roster.Alias(item.Peer), files)
 			if row == nil {
 				continue
 			}

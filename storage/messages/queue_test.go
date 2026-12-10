@@ -97,14 +97,14 @@ func TestQueuedIDsReturnsOnlyQueuedMessages(t *testing.T) {
 	if _, err := repo.Save("peer-a", []byte("id-1"), []byte("one"), msg.Queued, msg.Outgoing); err != nil {
 		t.Fatal("❌", err)
 	}
-	if _, err := repo.Save("peer-a", []byte("id-2"), []byte("two"), msg.Queued, msg.Outgoing); err != nil {
+	if _, err := repo.Save("peer-a", []byte("018f0000-0000-7000-8000-000000000002"), []byte("two"), msg.Queued, msg.Outgoing); err != nil {
 		t.Fatal("❌", err)
 	}
-	if _, err := repo.Save("peer-b", []byte("id-3"), []byte("three"), msg.Queued, msg.Outgoing); err != nil {
+	if _, err := repo.Save("peer-b", []byte("018f0000-0000-7000-8000-000000000003"), []byte("three"), msg.Queued, msg.Outgoing); err != nil {
 		t.Fatal("❌", err)
 	}
-	if _, started, err := repo.StartSend([]byte("id-2")); err != nil || !started {
-		t.Fatalf("❌ StartSend(id-2) = (%v, %v), want (true, nil)", started, err)
+	if _, started, err := repo.StartSend([]byte("018f0000-0000-7000-8000-000000000002")); err != nil || !started {
+		t.Fatalf("❌ StartSend(018f0000-0000-7000-8000-000000000002) = (%v, %v), want (true, nil)", started, err)
 	}
 
 	ids, err := repo.QueuedIDs("peer-a")
@@ -218,7 +218,7 @@ func TestSweepQueueExpiresMessages(t *testing.T) {
 	t.Parallel()
 
 	repo := newTestRepo(t)
-	if _, err := repo.Save("peer-a", []byte("id-1"), []byte("one"), msg.Queued, msg.Outgoing); err != nil {
+	if _, err := repo.Save("peer-a", []byte("018f0000-0000-7000-8000-000000000001"), []byte("one"), msg.Queued, msg.Outgoing); err != nil {
 		t.Fatal("❌", err)
 	}
 
@@ -226,13 +226,13 @@ func TestSweepQueueExpiresMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	if len(result.Expired) != 1 || result.Expired[0] != "id-1" {
-		t.Fatalf("❌ expired = %v, want [id-1]", result.Expired)
+	if len(result.Expired) != 1 || result.Expired[0] != "018f0000-0000-7000-8000-000000000001" {
+		t.Fatalf("❌ expired = %v, want [018f0000-0000-7000-8000-000000000001]", result.Expired)
 	}
 	if len(result.Ready) != 0 {
 		t.Fatalf("❌ ready = %v, want none", result.Ready)
 	}
-	if got := statusOf(t, repo, "id-1"); got != msg.Failed {
+	if got := statusOf(t, repo, "018f0000-0000-7000-8000-000000000001"); got != msg.Failed {
 		t.Fatalf("❌ status = %v, want Failed", got)
 	}
 	if n := countPrefix(t, repo, queueKeyPrefix("peer-a")); n != 0 {

@@ -6,8 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/transfer"
@@ -95,7 +94,7 @@ func TestDeletePeerRemovesOnlyThePeerFiles(t *testing.T) {
 
 func TestDeleteMissingFileTransfer(t *testing.T) {
 	repo, _ := newRepo(t, newFakeStore(), fakeContacts{})
-	if err := repo.Delete(uuid.NewString()); err != nil {
+	if err := repo.Delete(uuid.NewV7().String()); err != nil {
 		t.Fatalf("❌ delete missing file transfer: %v", err)
 	}
 }
