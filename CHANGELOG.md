@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A message delivered by both the offline queue and msglog sync is rendered
+  once: duplicate live frames and already-visible history rows are ignored.
 - A projection failure no longer advances the sync `seen` cursor, so the event
   is retried instead of being lost.
 - Synced own messages no longer enter the outgoing queue, and stale queue

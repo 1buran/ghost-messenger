@@ -1118,6 +1118,12 @@ document.addEventListener("alpine:init", () => {
       return match ? match[1] : "";
     },
 
+    /** Returns the message id carried by a live In/Out frame. */
+    frameMessageID(data) {
+      const match = /data-msg-id="([^"]+)"/.exec((data || "").slice(0, 512));
+      return match ? match[1] : "";
+    },
+
     rejectFrame(type, peer) {
       // A search result list is a snapshot: a live frame would land after it and
       // mix a conversation with the matches. Closing the search reloads the
@@ -2353,6 +2359,14 @@ document.body.addEventListener("htmx:sseBeforeMessage", (e) => {
   const peer = ghost?.framePeer?.(e.detail.data) || "";
   if (ghost?.rejectFrame?.(e.detail.type, peer)) {
     if (e.detail.type === "In") ghost?.noteUnread?.(peer);
+    e.preventDefault();
+    return;
+  }
+  // The same message can arrive live from the offline queue and later from
+  // sync (or the reverse). The projection is deduplicated, but the DOM is not:
+  // keep only the first rendered row.
+  const messageID = ghost?.frameMessageID?.(e.detail.data) || "";
+  if (messageID && document.getElementById("msg-" + messageID)) {
     e.preventDefault();
     return;
   }

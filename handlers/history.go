@@ -205,6 +205,9 @@ func HistoryUpdates(store MessageStorage, roster Aliaser, files FileState) http.
 
 		lastDay := r.URL.Query().Get("day")
 		for _, item := range items {
+			if seen[string(item.Cursor)] {
+				continue // already rendered as a live frame
+			}
 			html, ts := historyRow(item, roster.Alias(item.Peer), files)
 			if html == nil {
 				continue
