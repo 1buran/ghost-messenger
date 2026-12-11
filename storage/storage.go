@@ -665,6 +665,16 @@ func (s Storage) SetEditVersion(id []byte, eventID string) error {
 	return s.messages.SetEditVersion(id, eventID)
 }
 
+// SaveEditControl records the target message of an EDIT control.
+func (s Storage) SaveEditControl(editID, target string) error {
+	return s.messages.SaveEditControl(editID, target)
+}
+
+// EditControlTarget returns the target message of an EDIT control.
+func (s Storage) EditControlTarget(editID string) (string, error) {
+	return s.messages.EditControlTarget(editID)
+}
+
 // SaveReaction stores the latest reaction code from the sender for msgID.
 func (s Storage) SaveReaction(msgID string, from types.GhostID, code string) error {
 	return s.messages.SaveReaction(msgID, from, code)

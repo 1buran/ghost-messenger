@@ -51,6 +51,7 @@ type Store interface {
 type Contacts interface {
 	Saved(id types.GhostID) bool
 	PeerID(id types.GhostID) types.PeerID
+	PeerIDs(id types.GhostID) ([]types.PeerID, error)
 }
 
 // Repo stores FILE messages and resolves them into local transfers. It is a

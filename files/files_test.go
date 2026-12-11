@@ -65,6 +65,9 @@ func TestSaveFileTransferAndFind(t *testing.T) {
 	if found.PeerKey != from.String() {
 		t.Fatalf("❌ found peer key = %q, want %q", found.PeerKey, from)
 	}
+	if len(found.Peers) != 1 || found.Peers[0] != from {
+		t.Fatalf("❌ allowed peers = %v, want [%s]", found.Peers, from)
+	}
 	if found.Path != filepath.Join(dir, ft.ID) {
 		t.Fatalf("❌ found path = %q, want %q", found.Path, filepath.Join(dir, ft.ID))
 	}
@@ -379,6 +382,13 @@ func (c fakeContacts) PeerID(id types.GhostID) types.PeerID {
 		return ""
 	}
 	return types.PeerID(id)
+}
+
+func (c fakeContacts) PeerIDs(id types.GhostID) ([]types.PeerID, error) {
+	if !c[id] {
+		return nil, nil
+	}
+	return []types.PeerID{types.PeerID(id)}, nil
 }
 
 type fakeStore struct {

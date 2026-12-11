@@ -701,3 +701,15 @@ func (r *fakeRepo) Load(key string) (int64, bool, error) { return r.cursor.Load(
 func (r *fakeRepo) Save(key string, off int64) error { return r.cursor.Save(key, off) }
 
 var _ Repo = (*fakeRepo)(nil)
+
+func TestTransferAllowsAnyKnownDevice(t *testing.T) {
+	t.Parallel()
+
+	tr := Transfer{Peer: "master", Peers: []peer.ID{"master", "secondary"}}
+	if !tr.allows("secondary") {
+		t.Fatal("❌ secondary should be allowed")
+	}
+	if tr.allows("other") {
+		t.Fatal("❌ unknown peer was allowed")
+	}
+}

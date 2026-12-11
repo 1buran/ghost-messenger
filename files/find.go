@@ -6,6 +6,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/libp2p/go-libp2p/core/peer"
+
 	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
@@ -19,6 +21,18 @@ func (r *Repo) Find(fileID string) (transfer.Transfer, error) {
 	if err != nil {
 		return transfer.Transfer{}, err
 	}
+	peerIDs, err := r.contacts.PeerIDs(ft.Peer)
+	if err != nil {
+		return transfer.Transfer{}, fmt.Errorf("failed to load contact peers: %w", err)
+	}
+	allowed := make([]peer.ID, 0, len(peerIDs))
+	for _, id := range peerIDs {
+		decoded, err := id.Decode()
+		if err != nil {
+			return transfer.Transfer{}, fmt.Errorf("failed to decode peer id: %w", err)
+		}
+		allowed = append(allowed, decoded)
+	}
 	peerID, err := r.contacts.PeerID(ft.Peer).Decode()
 	if err != nil {
 		return transfer.Transfer{}, fmt.Errorf("failed to decode peer id: %w", err)
@@ -27,6 +41,7 @@ func (r *Repo) Find(fileID string) (transfer.Transfer, error) {
 	return transfer.Transfer{
 		ID:      ft.ID,
 		Peer:    peerID,
+		Peers:   allowed,
 		PeerKey: string(ft.Peer),
 		Path:    r.path(ft.ID),
 		Size:    ft.Size,

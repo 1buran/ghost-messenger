@@ -3,6 +3,7 @@ package messages
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -38,28 +39,64 @@ type projectionStore interface {
 	reactionStore
 	deliveryStore
 	syncedStore
+	SaveEditControl(editID, target string) error
+	EditControlTarget(editID string) (string, error)
+	Reaction(msgID string, from types.GhostID) (string, bool, error)
 }
 
-// MsglogHandler applies synced msglog events to the local projection without UI
-// notifications, unread markers or ACKs.
+// StateNotifier publishes synced changes to rows already present in the UI.
+// Only state mutations belong here: EDIT, DELETE, REACTION, REACTION_DELETE,
+// ACK and EDIT_ACK. New messages do not: they append history and must keep the
+// cursor-based Sync-Messages/history-updates path, otherwise the second append
+// path would duplicate rows, bypass history ordering and ignore unread state.
+type StateNotifier interface {
+	SyncedEdit(peer types.GhostID, message Message)
+	SyncedDelete(peer types.GhostID, messageID string, ts time.Time, outgoing bool)
+	SyncedReaction(peer types.GhostID, messageID, from, code string)
+	SyncedReactionDelete(peer types.GhostID, messageID, from string)
+	SyncedAck(messageID string)
+}
+
+// MsglogHandler applies synced msglog events to the local projection without
+// unread markers or ACKs. StateNotifier is optional and is used to refresh
+// already-open chats with the same OOB frames as direct transport events.
 type MsglogHandler struct {
-	store projectionStore
-	local types.GhostID
+	store    projectionStore
+	local    types.GhostID
+	notifier StateNotifier
 }
 
 // NewMsglogHandler returns a handler for the local account.
-func NewMsglogHandler(store projectionStore, local types.GhostID) (*MsglogHandler, error) {
+func NewMsglogHandler(
+	store projectionStore,
+	local types.GhostID,
+	notifier StateNotifier,
+) (*MsglogHandler, error) {
 	switch {
 	case store == nil:
 		return nil, errors.New("message store is nil")
 	case local == "":
 		return nil, errors.New("local account is empty")
+	case notifier == nil:
+		return nil, errors.New("state notifier is nil")
 	}
-	return &MsglogHandler{store: store, local: local}, nil
+	return &MsglogHandler{store: store, local: local, notifier: notifier}, nil
 }
 
-// Handle applies one synced message event.
+// Handle applies one synced message event for the configured local account.
 func (h *MsglogHandler) Handle(
+	chat types.GhostID,
+	message *protocol.GhostMessage,
+	payload []byte,
+) error {
+	return h.HandleFor(h.local, chat, message, payload)
+}
+
+// HandleFor applies one synced message event for an explicit local account.
+// The pre-restart bootstrap uses it before the service is recreated with the
+// newly joined account.
+func (h *MsglogHandler) HandleFor(
+	local types.GhostID,
 	chat types.GhostID,
 	message *protocol.GhostMessage,
 	payload []byte,
@@ -81,15 +118,15 @@ func (h *MsglogHandler) Handle(
 		protocol.GhostMessage_IMAGE,
 		protocol.GhostMessage_FORWARD,
 		protocol.GhostMessage_FILE:
-		return h.handleSave(chat, message, payload, sender)
+		return h.handleSave(local, chat, message, payload, sender)
 	case protocol.GhostMessage_EDIT:
-		return h.handleEdit(message, sender)
+		return h.handleEdit(chat, message, sender)
 	case protocol.GhostMessage_DELETE:
-		return h.handleDelete(message, sender)
+		return h.handleDelete(chat, message, sender)
 	case protocol.GhostMessage_REACTION:
-		return h.handleReaction(message, sender)
+		return h.handleReaction(chat, message, sender)
 	case protocol.GhostMessage_REACTION_DELETE:
-		return h.handleReactionDelete(message, sender)
+		return h.handleReactionDelete(chat, message, sender)
 	case protocol.GhostMessage_ACK:
 		return h.handleAck(message, sender)
 	case protocol.GhostMessage_EDIT_ACK:
@@ -100,20 +137,25 @@ func (h *MsglogHandler) Handle(
 }
 
 func (h *MsglogHandler) handleSave(
+	local types.GhostID,
 	chat types.GhostID,
 	message *protocol.GhostMessage,
 	payload []byte,
 	sender types.GhostID,
 ) error {
+	// New history rows intentionally bypass StateNotifier. They append to the
+	// feed and are delivered through the cursor-based Sync-Messages path, which
+	// owns ordering, pagination and unread state. StateNotifier is only for
+	// mutating rows that are already rendered.
 	if len(payload) == 0 {
 		return errors.New("synced message payload is empty")
 	}
 	status, direction := Received, Incoming
-	if sender == h.local {
+	if sender == local {
 		status, direction = WaitForAck, Outgoing
 	}
 	var err error
-	if sender == h.local {
+	if sender == local {
 		_, err = h.store.SaveSyncedMessage(
 			chat, []byte(message.GetId()), payload, status, direction,
 		)
@@ -129,7 +171,7 @@ func (h *MsglogHandler) handleSave(
 	return nil
 }
 
-func (h *MsglogHandler) handleEdit(message *protocol.GhostMessage, sender types.GhostID) error {
+func (h *MsglogHandler) handleEdit(chat types.GhostID, message *protocol.GhostMessage, sender types.GhostID) error {
 	if !domain.IsUUID(message.GetText()) {
 		return errors.New("edit target is invalid")
 	}
@@ -145,24 +187,30 @@ func (h *MsglogHandler) handleEdit(message *protocol.GhostMessage, sender types.
 	if exists && message.GetId() <= storedEvent {
 		return nil
 	}
-	_, err = Edit(h.store, target, replacement, sender)
+	edited, err := Edit(h.store, target, replacement, sender)
 	if errors.Is(err, ErrDeleted) || errors.Is(err, ErrNotFound) {
 		return nil
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNotSent) {
 		return fmt.Errorf("failed to apply synced edit: %w", err)
 	}
-	if err := h.store.SetEditVersion([]byte(target), message.GetId()); err != nil {
-		return fmt.Errorf("failed to save edit version: %w", err)
+	if err := h.store.SaveEditControl(message.GetId(), target); err != nil {
+		return fmt.Errorf("failed to save edit control: %w", err)
+	}
+	h.notifier.SyncedEdit(chat, edited)
+	if err == nil {
+		if err := h.store.SetEditVersion([]byte(target), message.GetId()); err != nil {
+			return fmt.Errorf("failed to save edit version: %w", err)
+		}
 	}
 	return nil
 }
 
-func (h *MsglogHandler) handleDelete(message *protocol.GhostMessage, sender types.GhostID) error {
+func (h *MsglogHandler) handleDelete(chat types.GhostID, message *protocol.GhostMessage, sender types.GhostID) error {
 	if !domain.IsUUID(message.GetText()) {
 		return errors.New("delete target is invalid")
 	}
-	_, err := Delete(h.store, message.GetText(), &sender)
+	deletion, err := Delete(h.store, message.GetText(), &sender)
 	if errors.Is(err, ErrNotFound) {
 		if err := h.store.DeferMessageDelete([]byte(message.GetText())); err != nil {
 			return fmt.Errorf("failed to defer synced delete: %w", err)
@@ -172,13 +220,14 @@ func (h *MsglogHandler) handleDelete(message *protocol.GhostMessage, sender type
 	if errors.Is(err, ErrDeleted) {
 		return nil
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNotSent) {
 		return fmt.Errorf("failed to apply synced delete: %w", err)
 	}
+	h.notifier.SyncedDelete(chat, deletion.MessageID, deletion.Timestamp, sender == h.local)
 	return nil
 }
 
-func (h *MsglogHandler) handleReaction(message *protocol.GhostMessage, sender types.GhostID) error {
+func (h *MsglogHandler) handleReaction(chat types.GhostID, message *protocol.GhostMessage, sender types.GhostID) error {
 	msgID := message.GetText()
 	code := string(message.GetBlob())
 	if !domain.IsUUID(msgID) || !domain.IsReactionCode(code) {
@@ -187,10 +236,17 @@ func (h *MsglogHandler) handleReaction(message *protocol.GhostMessage, sender ty
 	if err := h.store.SaveReactionEvent(msgID, sender, code, message.GetId()); err != nil {
 		return fmt.Errorf("failed to apply synced reaction: %w", err)
 	}
+	current, ok, err := h.store.Reaction(msgID, sender)
+	if err != nil {
+		return fmt.Errorf("failed to load synced reaction: %w", err)
+	}
+	if ok && current == code {
+		h.notifier.SyncedReaction(chat, msgID, string(sender), code)
+	}
 	return nil
 }
 
-func (h *MsglogHandler) handleReactionDelete(message *protocol.GhostMessage, sender types.GhostID) error {
+func (h *MsglogHandler) handleReactionDelete(chat types.GhostID, message *protocol.GhostMessage, sender types.GhostID) error {
 	msgID := message.GetText()
 	if !domain.IsUUID(msgID) {
 		return errors.New("synced reaction target is invalid")
@@ -198,10 +254,19 @@ func (h *MsglogHandler) handleReactionDelete(message *protocol.GhostMessage, sen
 	if err := h.store.DeleteReactionEvent(msgID, sender, message.GetId()); err != nil {
 		return fmt.Errorf("failed to apply synced reaction delete: %w", err)
 	}
+	_, ok, err := h.store.Reaction(msgID, sender)
+	if err != nil {
+		return fmt.Errorf("failed to load synced reaction: %w", err)
+	}
+	if !ok {
+		h.notifier.SyncedReactionDelete(chat, msgID, string(sender))
+	}
 	return nil
 }
 
 func (h *MsglogHandler) handleAck(message *protocol.GhostMessage, sender types.GhostID) error {
+	// ACK mutates an existing outgoing row, so it uses the same OOB state path
+	// as EDIT and DELETE instead of waiting for history-updates.
 	msgID := message.GetText()
 	if !domain.IsUUID(msgID) {
 		return errors.New("synced ack target is invalid")
@@ -219,6 +284,7 @@ func (h *MsglogHandler) handleAck(message *protocol.GhostMessage, sender types.G
 	if err != nil {
 		return fmt.Errorf("failed to mark synced message delivered: %w", err)
 	}
+	h.notifier.SyncedAck(msgID)
 	return nil
 }
 
@@ -229,20 +295,27 @@ func (h *MsglogHandler) handleEditAck(message *protocol.GhostMessage, sender typ
 	}
 	_ = h.store.MarkMessageDelivered([]byte(editID), sender)
 
-	raw, err := h.store.RawMessage([]byte(editID))
-	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrDeleted) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("failed to load synced edit control: %w", err)
-	}
-	control := new(protocol.GhostMessage)
-	if err := proto.Unmarshal(raw, control); err != nil {
-		return fmt.Errorf("failed to decode synced edit control: %w", err)
-	}
-	target := control.GetText()
-	if control.GetType() != protocol.GhostMessage_EDIT || !domain.IsUUID(target) {
-		return errors.New("synced edit control is invalid")
+	target, err := h.store.EditControlTarget(editID)
+	if errors.Is(err, ErrNotFound) {
+		// The originating device has the EDIT control as a projection row;
+		// other account devices rely on the synced edit-control mapping.
+		raw, rawErr := h.store.RawMessage([]byte(editID))
+		if errors.Is(rawErr, ErrNotFound) || errors.Is(rawErr, ErrDeleted) {
+			return nil
+		}
+		if rawErr != nil {
+			return fmt.Errorf("failed to load synced edit control: %w", rawErr)
+		}
+		control := new(protocol.GhostMessage)
+		if unmarErr := proto.Unmarshal(raw, control); unmarErr != nil {
+			return fmt.Errorf("failed to decode synced edit control: %w", unmarErr)
+		}
+		target = control.GetText()
+		if control.GetType() != protocol.GhostMessage_EDIT || !domain.IsUUID(target) {
+			return errors.New("synced edit control is invalid")
+		}
+	} else if err != nil {
+		return fmt.Errorf("failed to load synced edit target: %w", err)
 	}
 	err = h.store.MarkEditDelivered([]byte(target), sender)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrSenderMismatch) {
@@ -251,5 +324,6 @@ func (h *MsglogHandler) handleEditAck(message *protocol.GhostMessage, sender typ
 	if err != nil {
 		return fmt.Errorf("failed to mark synced edit delivered: %w", err)
 	}
+	h.notifier.SyncedAck(target)
 	return nil
 }

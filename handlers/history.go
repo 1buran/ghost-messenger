@@ -150,6 +150,7 @@ func History(store MessageStorage, roster Aliaser, files FileState) http.Handler
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(buf.Bytes())
 	}
 }
@@ -221,6 +222,7 @@ func HistoryUpdates(store MessageStorage, roster Aliaser, files FileState) http.
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(buf.Bytes())
 	}
 }

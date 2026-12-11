@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/libp2p/go-libp2p/core/peer"
 
@@ -54,6 +55,9 @@ type Transfer struct {
 	ID string
 	// Peer is the network peer on the other side.
 	Peer peer.ID
+	// Peers lists every peer allowed to serve an incoming transfer. When empty,
+	// Peer is the only allowed peer.
+	Peers []peer.ID
 	// PeerKey is the cursor key peer part; it defaults to Peer.String().
 	PeerKey string
 	// Path is the final file path. The receiver uses Path+".part"; the sender
@@ -99,6 +103,16 @@ func (t Transfer) validate() (Transfer, error) {
 		return t, fmt.Errorf("window %d is out of range", t.Window)
 	}
 	return t, nil
+}
+
+// allows reports whether remote may serve this incoming transfer. A contact
+// account may have several devices, so an incoming stream can come from any
+// peer listed by the contact repository.
+func (t Transfer) allows(remote peer.ID) bool {
+	if len(t.Peers) == 0 {
+		return t.Peer == remote
+	}
+	return slices.Contains(t.Peers, remote)
 }
 
 func (t Transfer) peerKey() string {

@@ -334,19 +334,30 @@ func TestRepoCreate(t *testing.T) {
 		t.Fatalf("❌ created sequences = %v, want [1 2]", seqs)
 	}
 
-	built := false
-	duplicate, err := log.Create("peer-a", "device-a", "account-a", ids[0], func(uint64, uint64) (*protocol.GhostMessagesLog, error) {
-		built = true
-		return nil, errors.New("duplicate create must not build")
+	duplicate, err := log.Create("peer-a", "device-a", "account-a", ids[0], func(gen, seq uint64) (*protocol.GhostMessagesLog, error) {
+		return buildTestEventID("peer-a", "account-a", "device-a", ids[0], gen, seq, "created")
 	})
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	if built {
-		t.Fatal("❌ duplicate create called the builder")
-	}
 	if !proto.Equal(duplicate, created[0]) {
 		t.Fatalf("❌ duplicate create = %v, want the first stored event", duplicate)
+	}
+
+	replaced, err := log.Create("peer-a", "device-a", "account-a", ids[0], func(gen, seq uint64) (*protocol.GhostMessagesLog, error) {
+		return buildTestEventID("peer-a", "account-a", "device-a", ids[0], gen, seq, "edited")
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if proto.Equal(replaced, created[0]) {
+		t.Fatal("❌ changed payload did not replace the stored event")
+	}
+	if got := testMessage(t, replaced).GetText(); got != "edited" {
+		t.Fatalf("❌ replaced text = %q, want edited", got)
+	}
+	if len(seqs) != 2 {
+		t.Fatalf("❌ replacement allocated a new sequence: %v", seqs)
 	}
 	log.restart(t)
 

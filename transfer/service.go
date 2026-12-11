@@ -101,7 +101,7 @@ func (s *Service) receive(stream network.Stream) {
 		ctrl.sendError(id, 0, fmt.Sprintf("invalid file transfer: %v", err))
 		return
 	}
-	if t.Peer != stream.Conn().RemotePeer() {
+	if !t.allows(stream.Conn().RemotePeer()) {
 		logger.Warn("file stream from a wrong peer", "file", t.ID, "peer", stream.Conn().RemotePeer())
 		ctrl.sendError(t.ID, 0, "wrong peer")
 		return

@@ -1,6 +1,7 @@
 package msglog
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 
@@ -98,7 +99,37 @@ func (h Repo) createEvent(
 			if err != nil {
 				return err
 			}
-			created = entry.event
+			oldMessage, err := validateEvent(entry.event)
+			if err != nil {
+				return err
+			}
+			candidate, err := build(oldMessage.GetOriginGen(), oldMessage.GetOriginSeq())
+			if err != nil {
+				return err
+			}
+			candidateMessage, err := validateEvent(candidate)
+			if err != nil {
+				return err
+			}
+			if candidate.GetChatId() != string(chat) ||
+				candidate.GetDeviceId() != string(device) ||
+				candidateMessage.GetSenderId() != string(account) ||
+				candidateMessage.GetId() != messageID {
+				return errors.New("msglog builder returned a mismatched event")
+			}
+			if !bytes.Equal(candidate.GetPayload(), entry.event.GetPayload()) {
+				data, err := proto.Marshal(candidate)
+				if err != nil {
+					return fmt.Errorf("failed to marshal replaced msglog entry: %w", err)
+				}
+				if err := txn.Set(entry.key, data); err != nil {
+					return err
+				}
+				created = candidate
+			}
+			if created == nil {
+				created = entry.event
+			}
 			return nil
 		} else if !errors.Is(err, badger.ErrKeyNotFound) {
 			return err
