@@ -25,7 +25,7 @@ type HistoryNotifier interface {
 
 // ingest verifies one received event, appends it to the local log and applies
 // it to the projection.
-func (s *Syncer) ingest(event *protocol.GhostMessagesLog) error {
+func (s *Syncer) ingest(event *protocol.GhostMessagesLog, account types.GhostID) error {
 	switch {
 	case s.store == nil:
 		return errors.New("msglog store is nil")
@@ -37,14 +37,14 @@ func (s *Syncer) ingest(event *protocol.GhostMessagesLog) error {
 		return errors.New("projection handler is nil")
 	}
 
-	message, peer, origin, err := verifyEvent(event, s.devices, s.account)
+	message, peer, origin, err := verifyEvent(event, s.devices, account)
 	if err != nil {
 		return err
 	}
 	if err := s.store.AppendWait(event); err != nil {
 		return fmt.Errorf("failed to append replicated msglog event: %w", err)
 	}
-	if err := s.handler.Handle(peer, message, event.GetPayload()); err != nil {
+	if err := s.handle(account, peer, message, event.GetPayload()); err != nil {
 		// Keep seen behind the event: the projection must be retried. The
 		// alternative advances the cursor and permanently loses the update.
 		logger.Warn("failed to apply replicated msglog event",
@@ -55,6 +55,25 @@ func (s *Syncer) ingest(event *protocol.GhostMessagesLog) error {
 		return fmt.Errorf("failed to move replicated msglog seen: %w", err)
 	}
 	return nil
+}
+
+// HandleFor applies an event for a specific local account. It is used by the
+// pre-restart bootstrap, where the local service still holds the temporary
+// pre-pairing identity.
+type accountHandler interface {
+	HandleFor(account types.GhostID, chat types.GhostID, message *protocol.GhostMessage, payload []byte) error
+}
+
+func (s *Syncer) handle(
+	account types.GhostID,
+	peer types.GhostID,
+	message *protocol.GhostMessage,
+	payload []byte,
+) error {
+	if handler, ok := s.handler.(accountHandler); ok {
+		return handler.HandleFor(account, peer, message, payload)
+	}
+	return s.handler.Handle(peer, message, payload)
 }
 
 func verifyEvent(

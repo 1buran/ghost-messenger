@@ -31,7 +31,7 @@ func ingestTest(
 	syncer := &Syncer{
 		store: store, devices: devices, account: account, handler: handlerFunc(handle),
 	}
-	return syncer.ingest(event)
+	return syncer.ingest(event, account)
 }
 
 type fakeReplicaStore struct {

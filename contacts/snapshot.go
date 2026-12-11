@@ -26,6 +26,9 @@ type Record struct {
 func (s *Service) Snapshot() ([]Record, error) {
 	contacts := make([]Contact, 0)
 	if err := s.repo.LoadPeers(func(id types.GhostID, alias string, bot bool) bool {
+		if id == s.self {
+			return true
+		}
 		contacts = append(contacts, Contact{ID: id, Alias: alias, Bot: bot})
 		return true
 	}); err != nil {

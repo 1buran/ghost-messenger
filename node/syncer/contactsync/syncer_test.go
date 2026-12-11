@@ -268,13 +268,67 @@ func TestGossipMergesNewerContactAndDeletion(t *testing.T) {
 
 }
 
+func TestSnapshotCarriesContactDeviceCertificates(t *testing.T) {
+	t.Parallel()
+
+	masterKey, masterID := newAccount(t)
+	contactKey, contactID := newAccount(t)
+	contactDeviceKey, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	contactDeviceID, err := identity.DevicePeerID(contactDeviceKey.GetPublic())
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	accountPub, err := crypto.MarshalPublicKey(contactKey.GetPublic())
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	record := contacts.Record{
+		ID: contactID, Alias: "Bob", Node: contactDeviceID, AccountPub: accountPub,
+	}
+	cert := newTestDeviceCert(t, contactKey, contactDeviceKey, "contact")
+	snapshot, err := IssueSnapshot(
+		masterKey, masterID, "Uriel",
+		[]contacts.State{{Record: record, Operation: contacts.OperationUpdate, UpdatedAt: 10}},
+		nil, []*protocol.GhostDeviceCert{cert},
+	)
+	if err != nil {
+		t.Fatalf("❌ IssueSnapshot() error = %v", err)
+	}
+	if err := VerifySnapshot(snapshot, masterKey.GetPublic()); err != nil {
+		t.Fatalf("❌ VerifySnapshot() error = %v", err)
+	}
+
+	secondaryKey, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	secondaryID, err := identity.DevicePeerID(secondaryKey.GetPublic())
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := newTestStore()
+	syncer := newTestSyncer(
+		t, newTestHost(t, secondaryKey), secondaryID, secondaryKey, nil,
+		store, newFakeRoster(), newFakeNotifier(), nil,
+	)
+	if err := syncer.applySnapshot(masterID, snapshot); err != nil {
+		t.Fatalf("❌ applySnapshot() error = %v", err)
+	}
+	if _, ok, err := store.LoadDevice(contactDeviceID); err != nil || !ok {
+		t.Fatalf("❌ contact device certificate = (ok=%v, err=%v), want stored", ok, err)
+	}
+}
+
 func TestSnapshotRejectsTampering(t *testing.T) {
 	t.Parallel()
 
 	accountKey, accountID := newAccount(t)
 	record := newContactRecord(t)
 	state := contacts.State{Record: record, Operation: contacts.OperationUpdate, UpdatedAt: 5}
-	snapshot, err := IssueSnapshot(accountKey, accountID, []contacts.State{state}, nil)
+	snapshot, err := IssueSnapshot(accountKey, accountID, "Uriel", []contacts.State{state}, nil, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -324,6 +378,21 @@ func (r *fakeRoster) States() ([]contacts.State, error) {
 		out = append(out, state)
 	}
 	return out, nil
+}
+
+func (r *fakeRoster) Alias(id types.GhostID) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.states[id].Record.Alias
+}
+
+func (r *fakeRoster) SetAlias(id types.GhostID, alias string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	state := r.states[id]
+	state.Record.ID = id
+	state.Record.Alias = alias
+	r.states[id] = state
 }
 
 func (r *fakeRoster) MergeState(in contacts.State) (contacts.State, bool, error) {

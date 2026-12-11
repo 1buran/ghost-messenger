@@ -36,6 +36,8 @@ var logger = logging.New("contactsync")
 type Roster interface {
 	States() ([]contacts.State, error)
 	MergeState(contacts.State) (contacts.State, bool, error)
+	Alias(id types.GhostID) string
+	SetAlias(id types.GhostID, alias string)
 }
 
 // Notifier reports contact sync state changes and account-device
@@ -44,6 +46,13 @@ type Notifier interface {
 	ContactsStatus(synced bool)
 	ContactsMerged()
 	Devices()
+}
+
+// SnapshotApplied reports the peer that supplied the bootstrap snapshot. It is
+// an optional hook for the composition root; contact sync does not know what
+// runs after the snapshot.
+type SnapshotApplied interface {
+	SnapshotApplied(accountID types.GhostID, peer types.PeerID)
 }
 
 // Connector resolves an account device through DHT before a sync attempt.

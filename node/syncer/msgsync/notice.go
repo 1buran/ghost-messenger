@@ -28,9 +28,17 @@ type NoticeStore interface {
 	ScanRuntime(prefix string, fn func(key, value []byte) bool) error
 }
 
+type syncResult struct {
+	events int
+	err    error
+}
+
 type syncRequest struct {
 	provider types.PeerID
 	chat     types.GhostID
+	all      bool
+	syncAll  func() (int, error)
+	done     chan syncResult
 }
 
 // HandleNotice accepts a history notification and pulls the changed chat from

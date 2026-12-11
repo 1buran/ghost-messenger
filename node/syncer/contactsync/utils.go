@@ -35,6 +35,8 @@ const (
 	maxTagLength = 64
 	// maxTags bounds the tags of one contact.
 	maxTags = 256
+	// maxContactDeviceCerts bounds cached contact device certificates.
+	maxContactDeviceCerts = 4096
 )
 
 func statesFromSnapshot(snapshot *protocol.GhostContactsSnapshot) ([]contacts.State, error) {

@@ -1,6 +1,7 @@
 syntax = "proto3";
 package protocol;
 
+import "device.proto";
 import "sync_contacts.proto";
 import "sync_nodes.proto";
 
@@ -10,9 +11,11 @@ option go_package = "github.com/1buran/ghost-messenger/protocol";
 message GhostContactsSnapshot {
   string id = 1;
   string account_id = 2;
+  string alias = 6;
   GhostNodes nodes = 3;
   repeated GhostContact contacts = 4;
   bytes sign = 5;
+  repeated GhostDeviceCert contact_device_certs = 7;
 }
 
 // GhostPairContacts is one frame of the short post-pairing contacts protocol.

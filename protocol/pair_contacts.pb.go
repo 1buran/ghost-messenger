@@ -72,14 +72,16 @@ func (GhostPairContacts_Type) EnumDescriptor() ([]byte, []int) {
 
 // GhostContactsSnapshot is the account-key-signed bootstrap payload sent after pairing.
 type GhostContactsSnapshot struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	AccountId     string                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	Nodes         *GhostNodes            `protobuf:"bytes,3,opt,name=nodes,proto3" json:"nodes,omitempty"`
-	Contacts      []*GhostContact        `protobuf:"bytes,4,rep,name=contacts,proto3" json:"contacts,omitempty"`
-	Sign          []byte                 `protobuf:"bytes,5,opt,name=sign,proto3" json:"sign,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Id                 string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	AccountId          string                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	Alias              string                 `protobuf:"bytes,6,opt,name=alias,proto3" json:"alias,omitempty"`
+	Nodes              *GhostNodes            `protobuf:"bytes,3,opt,name=nodes,proto3" json:"nodes,omitempty"`
+	Contacts           []*GhostContact        `protobuf:"bytes,4,rep,name=contacts,proto3" json:"contacts,omitempty"`
+	Sign               []byte                 `protobuf:"bytes,5,opt,name=sign,proto3" json:"sign,omitempty"`
+	ContactDeviceCerts []*GhostDeviceCert     `protobuf:"bytes,7,rep,name=contact_device_certs,json=contactDeviceCerts,proto3" json:"contact_device_certs,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GhostContactsSnapshot) Reset() {
@@ -126,6 +128,13 @@ func (x *GhostContactsSnapshot) GetAccountId() string {
 	return ""
 }
 
+func (x *GhostContactsSnapshot) GetAlias() string {
+	if x != nil {
+		return x.Alias
+	}
+	return ""
+}
+
 func (x *GhostContactsSnapshot) GetNodes() *GhostNodes {
 	if x != nil {
 		return x.Nodes
@@ -143,6 +152,13 @@ func (x *GhostContactsSnapshot) GetContacts() []*GhostContact {
 func (x *GhostContactsSnapshot) GetSign() []byte {
 	if x != nil {
 		return x.Sign
+	}
+	return nil
+}
+
+func (x *GhostContactsSnapshot) GetContactDeviceCerts() []*GhostDeviceCert {
+	if x != nil {
+		return x.ContactDeviceCerts
 	}
 	return nil
 }
@@ -229,14 +245,16 @@ var File_pair_contacts_proto protoreflect.FileDescriptor
 
 const file_pair_contacts_proto_rawDesc = "" +
 	"\n" +
-	"\x13pair_contacts.proto\x12\bprotocol\x1a\x13sync_contacts.proto\x1a\x10sync_nodes.proto\"\xba\x01\n" +
+	"\x13pair_contacts.proto\x12\bprotocol\x1a\fdevice.proto\x1a\x13sync_contacts.proto\x1a\x10sync_nodes.proto\"\x9d\x02\n" +
 	"\x15GhostContactsSnapshot\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
-	"account_id\x18\x02 \x01(\tR\taccountId\x12*\n" +
+	"account_id\x18\x02 \x01(\tR\taccountId\x12\x14\n" +
+	"\x05alias\x18\x06 \x01(\tR\x05alias\x12*\n" +
 	"\x05nodes\x18\x03 \x01(\v2\x14.protocol.GhostNodesR\x05nodes\x122\n" +
 	"\bcontacts\x18\x04 \x03(\v2\x16.protocol.GhostContactR\bcontacts\x12\x12\n" +
-	"\x04sign\x18\x05 \x01(\fR\x04sign\"\xee\x01\n" +
+	"\x04sign\x18\x05 \x01(\fR\x04sign\x12K\n" +
+	"\x14contact_device_certs\x18\a \x03(\v2\x19.protocol.GhostDeviceCertR\x12contactDeviceCerts\"\xee\x01\n" +
 	"\x11GhostPairContacts\x124\n" +
 	"\x04type\x18\x01 \x01(\x0e2 .protocol.GhostPairContacts.TypeR\x04type\x12;\n" +
 	"\bsnapshot\x18\x02 \x01(\v2\x1f.protocol.GhostContactsSnapshotR\bsnapshot\x12\x0e\n" +
@@ -268,17 +286,19 @@ var file_pair_contacts_proto_goTypes = []any{
 	(*GhostPairContacts)(nil),     // 2: protocol.GhostPairContacts
 	(*GhostNodes)(nil),            // 3: protocol.GhostNodes
 	(*GhostContact)(nil),          // 4: protocol.GhostContact
+	(*GhostDeviceCert)(nil),       // 5: protocol.GhostDeviceCert
 }
 var file_pair_contacts_proto_depIdxs = []int32{
 	3, // 0: protocol.GhostContactsSnapshot.nodes:type_name -> protocol.GhostNodes
 	4, // 1: protocol.GhostContactsSnapshot.contacts:type_name -> protocol.GhostContact
-	0, // 2: protocol.GhostPairContacts.type:type_name -> protocol.GhostPairContacts.Type
-	1, // 3: protocol.GhostPairContacts.snapshot:type_name -> protocol.GhostContactsSnapshot
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	5, // 2: protocol.GhostContactsSnapshot.contact_device_certs:type_name -> protocol.GhostDeviceCert
+	0, // 3: protocol.GhostPairContacts.type:type_name -> protocol.GhostPairContacts.Type
+	1, // 4: protocol.GhostPairContacts.snapshot:type_name -> protocol.GhostContactsSnapshot
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_pair_contacts_proto_init() }
@@ -286,6 +306,7 @@ func file_pair_contacts_proto_init() {
 	if File_pair_contacts_proto != nil {
 		return
 	}
+	file_device_proto_init()
 	file_sync_contacts_proto_init()
 	file_sync_nodes_proto_init()
 	type x struct{}

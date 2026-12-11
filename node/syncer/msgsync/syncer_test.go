@@ -127,7 +127,7 @@ func TestPullChatsRotatesChats(t *testing.T) {
 		limit: 2,
 	}
 
-	_ = syncer.pullChats(context.Background(), types.PeerID(provider.ID().String()),
+	_ = syncer.pullChats(context.Background(), "account-a", types.PeerID(provider.ID().String()),
 		[]types.GhostID{"account-b", "account-c"})
 
 	mu.Lock()
@@ -147,6 +147,67 @@ func TestPullChatsRotatesChats(t *testing.T) {
 	}
 	if len(imported) != 6 {
 		t.Fatalf("❌ imported = %d events, want 6", len(imported))
+	}
+}
+
+func TestSyncAllForPullsAccountChats(t *testing.T) {
+	t.Parallel()
+
+	provider := newTestHost(t)
+	consumer := newTestHost(t)
+	connectHosts(t, consumer, provider)
+
+	key, device := newDeviceKey(t)
+	event, _ := signedEvent(t, key, device, "account-a:account-b", "account-a", "hello", 1, 1)
+	var once sync.Once
+	provider.SetStreamHandler(protocol.SyncMessagesStreamID, func(stream network.Stream) {
+		defer func() { _ = stream.Close() }()
+		if _, err := protocol.ReadSyncMessagesRequest(stream); err != nil {
+			return
+		}
+		response := new(protocol.SyncMessagesResponse)
+		once.Do(func() {
+			response.Events = []*protocol.GhostMessagesLog{event}
+		})
+		_, _ = protocol.WriteSyncMessagesResponse(stream, response)
+	})
+
+	imported := 0
+	syncer := &Syncer{
+		host:     consumer,
+		account:  "account-a",
+		store:    &fakeSeenStore{},
+		contacts: fakeContacts{contacts: []contacts.Contact{{ID: "account-b"}}},
+		devices: &fakeDevices{entries: map[types.PeerID]identity.Entry{
+			types.PeerID(provider.ID().String()): {
+				AccountID: "account-a",
+				DeviceID:  device,
+				DevicePub: key.GetPublic(),
+			},
+			device: {
+				AccountID: "account-a",
+				DeviceID:  device,
+				DevicePub: key.GetPublic(),
+			},
+		}},
+		handler: handlerFunc(func(types.GhostID, *protocol.GhostMessage, []byte) error {
+			imported++
+			return nil
+		}),
+		limit: 50,
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	syncer.triggers = make(chan syncRequest, 1)
+	go syncer.run(ctx)
+
+	total, err := syncer.SyncAllFor(ctx, "account-a", types.PeerID(provider.ID().String()))
+	if err != nil {
+		t.Fatalf("❌ SyncAll() error = %v", err)
+	}
+	if total != 1 || imported != 1 {
+		t.Fatalf("❌ SyncAll() = %d events, imported %d, want 1", total, imported)
 	}
 }
 

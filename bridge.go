@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -33,6 +34,7 @@ import (
 	"github.com/1buran/ghost-messenger/node"
 	"github.com/1buran/ghost-messenger/node/device"
 	"github.com/1buran/ghost-messenger/node/pairing"
+	"github.com/1buran/ghost-messenger/node/syncer/bootstrap"
 	"github.com/1buran/ghost-messenger/node/syncer/contactsync"
 	"github.com/1buran/ghost-messenger/node/syncer/msgsync"
 	"github.com/1buran/ghost-messenger/node/syncer/state"
@@ -116,6 +118,7 @@ func init() {
 func startListening(ctx context.Context, storagePath string, listener AndroidMessageListener) {
 	dispatcher := core.NewDispatcher()
 	dispatcher.RegisterConsumer(&sse.SSEMessage{})
+	debug := os.Getenv("GHOST_DEBUG_LOG") != "" || os.Getenv("GHOST_DEBUG") != ""
 	bus := sse.NewBus(dispatcher)
 	// Incoming messages are announced to the Android app here: the app has no UI
 	// frames of its own, and a notification must not depend on the WebView being
@@ -192,6 +195,14 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	id := localEntry.AccountID
 	getPeerID = func() string { return string(id) }
+	if debug {
+		path := "debug-" + string(deviceID) + ".log"
+		if err := logging.SetFile(path); err != nil {
+			logger.Warn("failed to enable debug log", "path", path, "error", err)
+		} else {
+			logger.Success("debug log enabled", "path", path)
+		}
+	}
 	accountPub, err := crypto.MarshalPublicKey(localEntry.AccountPub)
 	if err != nil {
 		logger.Error("failed to marshal the account public key", "error", err)
@@ -226,6 +237,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	deviceRepo := identity.NewRepo()
 
 	roster := contacts.NewService(store)
+	roster.SetSelf(id)
 	roster.JoinRoom(node.GlobalRoom)
 	if err := roster.EnsureStates(); err != nil {
 		logger.Warn("failed to bootstrap contact sync states", "error", err)
@@ -282,7 +294,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 	h.SetStreamHandler(protocol.SyncMessagesStreamID, msgProvider.Handle)
 
-	msglogHandler, err := messages.NewMsglogHandler(store, id)
+	msglogHandler, err := messages.NewMsglogHandler(store, id, syncedStateNotifier{bus: bus, roster: roster})
 	if err != nil {
 		logger.Error("create msg handler failed", "error", err)
 		return
@@ -295,10 +307,11 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		return
 	}
 
+	contactNotifier := bootstrap.New(bus, msgSync, bus, onboardingActive)
 	syncContacts, err := contactsync.New(
 		h, deviceID, deviceKey, accountKey,
 		deviceState, nodeState, contactAcks, store,
-		roster, bus, dis,
+		roster, contactNotifier, dis,
 	)
 	if err != nil {
 		logger.Error("create contact sync service failed", "error", err)
@@ -548,7 +561,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences, onboarding, syncContacts))
-	mux.HandleFunc("POST /sync/contacts/status", handlers.SyncContactsStatus(syncContacts))
+	mux.HandleFunc("POST /sync/contacts/status", handlers.SyncContactsStatus(syncContacts, contactNotifier))
 	if onboardingActive {
 		mux.HandleFunc("POST /onboarding/create", handlers.CreateAccount(onboarding))
 		mux.HandleFunc("POST /onboarding/join", handlers.JoinAccount(onboarding))
@@ -567,7 +580,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("POST /settings/quick", handlers.QuickReaction(preferences))
 	mux.HandleFunc("POST /settings/pairing", handlers.PairDevice(pairingService))
 	mux.HandleFunc("GET /settings/devices", handlers.SettingsDevices(store, id, deviceID, masterID, desktop, dis))
-	mux.HandleFunc("/events", handlers.Events(bus))
+	mux.HandleFunc("/events", handlers.Events(bus, debug))
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))
 	mux.HandleFunc("/roster/pending", handlers.PendingMeets(pendingView))

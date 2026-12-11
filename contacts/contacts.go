@@ -78,11 +78,15 @@ type Service struct {
 	repo     Repository
 	files    fileStore
 	observer Observer
+	self     types.GhostID
 }
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
 }
+
+// SetSelf sets the local account id so it is never exposed as a contact.
+func (s *Service) SetSelf(id types.GhostID) { s.self = id }
 
 // SetObserver installs the replicated-state observer. It is a setter because
 // the syncer depends on the roster while the roster needs to publish changes.
@@ -402,6 +406,9 @@ func (s *Service) SetBot(id types.GhostID) {
 func (s *Service) All() iter.Seq[Contact] {
 	return func(yield func(Contact) bool) {
 		_ = s.repo.LoadPeers(func(id types.GhostID, alias string, bot bool) bool {
+			if id == s.self {
+				return true
+			}
 			contact := Contact{ID: id, Alias: alias, Bot: bot}
 			return yield(contact)
 		})

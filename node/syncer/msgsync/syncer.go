@@ -146,7 +146,14 @@ func (s *Syncer) run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case request := <-s.triggers:
-			if err := s.syncProvider(ctx, request.provider, request.chat); err != nil {
+			if request.all {
+				events, err := request.syncAll()
+				if request.done != nil {
+					request.done <- syncResult{events: events, err: err}
+				}
+				continue
+			}
+			if _, err := s.syncProvider(ctx, s.account, request.provider, request.chat); err != nil {
 				logger.Warn("msg sync pass failed", "peer", request.provider, "error", err)
 			}
 		}
@@ -155,42 +162,101 @@ func (s *Syncer) run(ctx context.Context) {
 
 func (s *Syncer) syncProvider(
 	ctx context.Context,
+	account types.GhostID,
 	provider types.PeerID,
 	chat types.GhostID,
-) error {
+) (syncStats, error) {
 	entry, ok, err := s.devices.Verified(provider)
 	if err != nil {
-		return fmt.Errorf("failed to verify provider: %w", err)
+		return syncStats{}, fmt.Errorf("failed to verify provider: %w", err)
 	}
 	if !ok {
-		return nil
+		return syncStats{}, nil
 	}
 
 	started := time.Now()
 	if chat != "" {
 		a, b, ok := domain.DirectChatAccounts(chat)
-		if !ok || (s.account != a && s.account != b) {
-			return errors.New("notice chat is invalid")
+		if !ok || (account != a && account != b) {
+			return syncStats{}, errors.New("notice chat is invalid")
 		}
 		if entry.AccountID != a && entry.AccountID != b {
-			return ErrUnauthorized
+			return syncStats{}, ErrUnauthorized
 		}
 		peer := a
-		if peer == s.account {
+		if peer == account {
 			peer = b
 		}
-		stats := s.pullChats(ctx, provider, []types.GhostID{peer})
+		stats := s.pullChats(ctx, account, provider, []types.GhostID{peer})
 		s.logStats(provider, stats, time.Since(started))
-		return nil
+		return stats, nil
 	}
 
 	chats := s.chatsFor(entry.AccountID)
 	if len(chats) == 0 {
-		return nil
+		return syncStats{}, nil
 	}
-	stats := s.pullChats(ctx, provider, chats)
+	stats := s.pullChats(ctx, account, provider, chats)
 	s.logStats(provider, stats, time.Since(started))
-	return nil
+	return stats, nil
+}
+
+// SyncAllFor drains a newly paired account before its services are restarted.
+// The account id comes from the verified contact snapshot, because Syncer still
+// holds the temporary pre-pairing account at this point.
+func (s *Syncer) SyncAllFor(
+	ctx context.Context,
+	account types.GhostID,
+	provider types.PeerID,
+) (int, error) {
+	if account == "" || provider == "" {
+		return 0, errors.New("account and provider are required")
+	}
+	return s.enqueueAll(ctx, func() (int, error) {
+		return s.syncAccount(ctx, account, provider)
+	})
+}
+
+func (s *Syncer) enqueueAll(ctx context.Context, syncAll func() (int, error)) (int, error) {
+	done := make(chan syncResult, 1)
+	request := syncRequest{all: true, syncAll: syncAll, done: done}
+	// Phase 1: enqueue the request for the single sync worker. The send may
+	// block while the worker queue is full, so cancellation is honored here.
+	select {
+	case s.triggers <- request:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	// Phase 2: the request is queued; wait for the worker to finish it. The
+	// result channel is buffered, so a cancellation after enqueueing cannot
+	// block the worker while it reports the result.
+	select {
+	case result := <-done:
+		return result.events, result.err
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+}
+
+func (s *Syncer) syncAccount(
+	ctx context.Context,
+	account types.GhostID,
+	provider types.PeerID,
+) (int, error) {
+	entry, ok, err := s.devices.Verified(provider)
+	if err != nil {
+		return 0, fmt.Errorf("failed to verify provider: %w", err)
+	}
+	if !ok || entry.AccountID != account {
+		return 0, nil
+	}
+	chats := s.ownChats(account)
+	if len(chats) == 0 {
+		return 0, nil
+	}
+	stats := s.pullChats(ctx, account, provider, chats)
+	s.logStats(provider, stats, 0)
+	return stats.events, nil
 }
 
 type syncStats struct {
@@ -211,13 +277,7 @@ func (s *Syncer) logStats(provider types.PeerID, stats syncStats, elapsed time.D
 
 func (s *Syncer) chatsFor(account types.GhostID) []types.GhostID {
 	if account == s.account {
-		chats := make([]types.GhostID, 0)
-		for contact := range s.contacts.All() {
-			if contact.ID != "" && contact.ID != s.account {
-				chats = append(chats, contact.ID)
-			}
-		}
-		return chats
+		return s.ownChats(account)
 	}
 	if s.contacts.Saved(account) {
 		return []types.GhostID{account}
@@ -225,11 +285,22 @@ func (s *Syncer) chatsFor(account types.GhostID) []types.GhostID {
 	return nil
 }
 
+func (s *Syncer) ownChats(account types.GhostID) []types.GhostID {
+	chats := make([]types.GhostID, 0)
+	for contact := range s.contacts.All() {
+		if contact.ID != "" && contact.ID != account {
+			chats = append(chats, contact.ID)
+		}
+	}
+	return chats
+}
+
 // pullChats gives every chat one page per round. A chat that returns a short
 // page is caught up for this provider pass and leaves the remaining rounds; the
 // next connection or startup pass includes it again.
 func (s *Syncer) pullChats(
 	ctx context.Context,
+	account types.GhostID,
 	provider types.PeerID,
 	chats []types.GhostID,
 ) syncStats {
@@ -247,7 +318,7 @@ func (s *Syncer) pullChats(
 	for len(pending) > 0 {
 		next := make([]types.GhostID, 0, len(pending))
 		for _, peer := range pending {
-			more, count, err := s.pullPage(ctx, provider, peer)
+			more, count, err := s.pullPage(ctx, account, provider, peer)
 			if err != nil {
 				// A certificate announce may still be in flight on a fresh
 				// connection. Retry the page once before dropping the chat.
@@ -256,7 +327,7 @@ func (s *Syncer) pullChats(
 					return stats
 				case <-time.After(500 * time.Millisecond):
 				}
-				more, count, err = s.pullPage(ctx, provider, peer)
+				more, count, err = s.pullPage(ctx, account, provider, peer)
 			}
 			if err != nil {
 				logger.Warn("msg sync chat failed", "peer", provider, "contact", peer, "error", err)
@@ -287,10 +358,11 @@ func (s *Syncer) pullChats(
 
 func (s *Syncer) pullPage(
 	ctx context.Context,
+	account types.GhostID,
 	provider types.PeerID,
 	peer types.GhostID,
 ) (bool, int, error) {
-	chat := domain.DirectChatID(s.account, peer)
+	chat := domain.DirectChatID(account, peer)
 	if chat == "" {
 		return false, 0, errors.New("chat is empty")
 	}
@@ -316,7 +388,7 @@ func (s *Syncer) pullPage(
 
 	events := response.GetEvents()
 	for _, event := range events {
-		if err := s.ingest(event); err != nil {
+		if err := s.ingest(event, account); err != nil {
 			return false, 0, fmt.Errorf("failed to import msglog event: %w", err)
 		}
 	}

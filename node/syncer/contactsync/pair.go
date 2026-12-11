@@ -164,6 +164,9 @@ func (s *Syncer) handlePairContacts(ctx context.Context, remote types.PeerID, fr
 			logger.Warn("failed to acknowledge pair contacts nodes", "peer", remote, "error", err)
 		}
 	}
+	if notifier, ok := s.notify.(SnapshotApplied); ok {
+		notifier.SnapshotApplied(local.AccountID, remote)
+	}
 	if s.notify != nil {
 		s.notify.ContactsStatus(true)
 	}
@@ -197,6 +200,12 @@ func (s *Syncer) applySnapshot(accountID types.GhostID, snapshot *protocol.Ghost
 			s.purgeRemote(out.Record.ID)
 		}
 	}
+	if alias := snapshot.GetAlias(); alias != "" {
+		s.roster.SetAlias(accountID, alias)
+	}
+	if err := s.saveContactDeviceCerts(states, snapshot.GetContactDeviceCerts()); err != nil {
+		return fmt.Errorf("failed to save snapshot contact devices: %w", err)
+	}
 	if nodes := snapshot.GetNodes(); nodes != nil && nodes.GetVersion() != 0 {
 		accepted, err := s.nodes.Apply(nodes.GetVersion(), nodes.GetNodes())
 		if err != nil {
@@ -226,7 +235,7 @@ func (s *Syncer) issueSnapshot(accountKey crypto.PrivKey, local identity.Entry) 
 	if err != nil {
 		return nil, err
 	}
-	return IssueSnapshot(accountKey, local.AccountID, states, nodes)
+	return IssueSnapshot(accountKey, local.AccountID, s.roster.Alias(local.AccountID), states, nodes, s.contactDeviceCerts(states))
 }
 
 func markerKey(accountID types.GhostID) string { return markerPrefix + string(accountID) }
