@@ -25,9 +25,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   directions without waiting for a first message from each device.
 - Open chats apply `/history/updates`: new rows append in place and visible rows
   are patched out of band for replicated ACK, EDIT, DELETE and REACTION changes.
+- A paired secondary drains the full message history before the first UI reload;
+  onboarding reports the number of imported events while it waits, and the final
+  restart screen reports `Message history synced`.
+- The pairing contact snapshot carries cached contact device certificates, so a
+  new device can verify history events from contact devices before they
+  reconnect.
+- `GHOST_DEBUG_LOG=1` writes an optional debug file named by device Peer ID;
+  it contains application logs and raw SSE frames.
+- Pairing onboarding shows a sequential timeline for pairing, contacts, device
+  certificates, message history and restart, with short pauses between stages.
 
 ### Changed
 
+- The onboarding restart screen keeps the completed pairing timeline and the
+  Ghost Messenger heading, and shows the manual restart instruction instead of
+  a separate message-history status.
+- Once pairing starts, the onboarding welcome block hides the QR code, link and
+  generate button so the stage timeline becomes the only visible progress UI.
+- Onboarding stages stay visible for one second each, the completed timeline
+  stays for 1.5 seconds, and the restart instruction has normal card spacing.
 - Message projection keys and history cursors now use UUIDv7 message ids;
   protocol, control and FILE ids are UUIDv7 too. `Message.Timestamp` was
   removed: display time and day grouping come from the signed payload.
@@ -36,6 +53,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Duplicate chat rows with the same message id are removed after history swaps,
+  keeping FILE events from appearing multiple times.
+- A file stream is accepted from any verified device of a contact account,
+  not only from its primary peer, so secondary devices can finish large file
+  transfers.
+- Synced edit ACKs resolve the target through a persisted edit-control map, so
+  other account devices re-light the delivery check after an edit instead of
+  leaving it cleared forever.
+- Synced EDIT, DELETE, REACTION and ACK events now update an already-open chat
+  on other account devices with the same OOB SSE frames as direct transport;
+  new messages still use the history-append path.
+- Editing a queued message rebuilds its local msglog event when the payload
+  changed, so the next delivery sends the latest text without allocating a new
+  origin sequence.
+- History and history-update fragments are returned with `Cache-Control:
+  no-store`, so a tab switch cannot render a stale edit or reaction.
+- Pairing bootstrap uses the peer and account from the verified contact
+  snapshot, so the first history pull runs before the restart with the joined
+  account rather than the temporary pre-pairing identity.
+- Synced edits and deletes of incoming messages no longer stop history import:
+  a local-only change that needs no control frame is treated as applied.
+- A newly paired secondary receives the account alias in the contact snapshot,
+  and the local account is no longer exposed as a contact.
+- An incremental history append that breaks UUIDv7 row order reloads the open
+  view, so files and older rows stay in chronological order.
 - A message delivered by both the offline queue and msglog sync is rendered
   once: duplicate live frames and already-visible history rows are ignored.
 - A projection failure no longer advances the sync `seen` cursor, so the event

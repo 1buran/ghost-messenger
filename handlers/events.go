@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/1buran/ghost-messenger/logging"
 	"github.com/1buran/ghost-messenger/sse"
 )
 
@@ -25,7 +26,16 @@ var eventsActive atomic.Bool
 // connection.
 const writeTimeout = 10 * time.Second
 
-func Events(notifier InfoNotifier) func(http.ResponseWriter, *http.Request) {
+type frameWriter func(http.ResponseWriter, []byte) error
+
+func Events(notifier InfoNotifier, debug bool) func(http.ResponseWriter, *http.Request) {
+	if debug {
+		return events(notifier, writeFrameDebug)
+	}
+	return events(notifier, writeFrame)
+}
+
+func events(notifier InfoNotifier, write frameWriter) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !eventsActive.CompareAndSwap(false, true) {
 			http.Error(w, "events stream is already open", http.StatusConflict)
@@ -56,7 +66,7 @@ func Events(notifier InfoNotifier) func(http.ResponseWriter, *http.Request) {
 				// Unsupported writers ignore the deadline; the scheduler still
 				// enforces it for the standard net/http writer.
 				_ = controller.SetWriteDeadline(time.Now().Add(writeTimeout))
-				if _, err := w.Write(msg.Bytes()); err != nil {
+				if err := write(w, msg.Bytes()); err != nil {
 					return // connection is closed or too slow to keep up
 				}
 				flusher.Flush()
@@ -65,4 +75,15 @@ func Events(notifier InfoNotifier) func(http.ResponseWriter, *http.Request) {
 			}
 		}
 	}
+}
+
+func writeFrame(w http.ResponseWriter, frame []byte) error {
+	_, err := w.Write(frame)
+	return err
+}
+
+func writeFrameDebug(w http.ResponseWriter, frame []byte) error {
+	logging.WriteDebugFile("SSE", frame)
+	_, err := w.Write(frame)
+	return err
 }

@@ -699,7 +699,7 @@ func TestEventsRejectsSecondClient(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/events", nil)
 	rr := httptest.NewRecorder()
-	Events(&fakeInfoNotifier{})(rr, req)
+	Events(&fakeInfoNotifier{}, false)(rr, req)
 
 	if rr.Code != http.StatusConflict {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusConflict)
@@ -786,7 +786,7 @@ func TestEventsSetsHeadersAndNotifies(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		Events(notifier)(rr, req)
+		Events(notifier, false)(rr, req)
 		close(done)
 	}()
 

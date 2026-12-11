@@ -224,6 +224,10 @@ repository does not carry it.
   Error → `Error`, Warn → `Warn`, the rest → `Tech`.
 - Send domain and UI events (messages, roster, alerts, …) through the injected
   notifier (`sse.Bus`), not through the logger.
+- Debug instrumentation is configured at the composition root. Production
+  packages must not check debug/logging flags or write debug files directly;
+  inject a narrow observer interface or wrap HTTP handlers/middleware. The
+  `logging` package owns all debug-file output.
 - Do not call `slog.SetDefault`: application loggers are built by
   `logging`, which fans records out to the console and the UI. Replacing
   the global default would hijack `log`/`slog` output from dependencies.

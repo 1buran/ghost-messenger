@@ -33,6 +33,10 @@ import (
 // level is the shared minimum level of every handler.
 var level slog.LevelVar
 
+// debug is decided once at startup: file logging is opt-in, so normal
+// processes do not pay for a no-op handler on every record.
+var debug = os.Getenv("GHOST_DEBUG_LOG") != "" || os.Getenv("GHOST_DEBUG") != ""
+
 // console is where the text handler writes; a variable for tests. Diagnostics go
 // to stderr, so stdout stays clean for data.
 //
@@ -42,6 +46,7 @@ var level slog.LevelVar
 var (
 	consoleMu sync.Mutex
 	console   io.Writer = os.Stderr
+	logWriter logFile
 )
 
 // sink receives records for the UI. The composition root installs it once the
@@ -56,6 +61,24 @@ func SetSink(fn func(level slog.Level, text string)) {
 		return
 	}
 	sink.Store(&fn)
+}
+
+// SetFile opens an append-only log file. A nil or empty path disables it.
+// The file receives formatted application logs and raw SSE frames.
+func SetFile(path string) error {
+	return logWriter.Set(path)
+}
+
+// WriteDebugFile appends one raw debug payload to the debug file. It is used
+// for SSE frames and other diagnostics that are not slog records. Keeping it
+// file-only avoids feeding a debug log back into the SSE stream.
+func WriteDebugFile(component string, payload []byte) {
+	logWriter.WritePayload(component, payload)
+}
+
+// emitFile writes one formatted log line to the log file.
+func emitFile(_ slog.Level, line []byte) {
+	logWriter.WriteLine(line)
 }
 
 // SetLevel sets the minimum level for both the console and the UI.

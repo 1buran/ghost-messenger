@@ -44,3 +44,6 @@ ghost-messenger.iml
 # dist static files (regenerated with tailwindcss cli):
 node_modules/
 static/dist
+
+# logs
+**/*.log
