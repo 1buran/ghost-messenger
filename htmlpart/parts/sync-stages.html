@@ -1,0 +1,9 @@
+<ol class="mt-2 space-y-1 text-[0.65rem]" aria-live="polite">
+  {{range .Stages}}
+  <li class="flex items-start gap-2 {{if .Done}}text-green-400{{else if .Current}}text-cyan-300{{else}}opacity-40{{end}}">
+    <span class="w-3 flex-none text-center">{{if .Done}}✓{{else if .Current}}◌{{else}}·{{end}}</span>
+    <span>{{.Label}}</span>
+    {{if .Detail}}<span class="ml-auto text-right opacity-70">{{.Detail}}</span>{{end}}
+  </li>
+  {{end}}
+</ol>

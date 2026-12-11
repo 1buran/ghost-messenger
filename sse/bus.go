@@ -95,8 +95,12 @@ const (
 	// SyncContactsMergedMsg asks the roster to reload after a contact state was
 	// merged outside the initial snapshot flow.
 	SyncContactsMergedMsg SSEMessageType = "Sync-Contacts-Merged"
-	// SyncMessagesMsg asks an open chat to reload after history replication.
+	// SyncMessagesMsg asks an open chat to append new history rows after
+	// replication. It is not for state mutations: EDIT, DELETE, REACTION and ACK
+	// already change rendered rows and are sent as direct OOB frames instead.
 	SyncMessagesMsg SSEMessageType = "Sync-Messages"
+	// SyncStageMsg replaces the onboarding stage timeline.
+	SyncStageMsg SSEMessageType = "Sync-Stage"
 
 	// PresenceMsg carries one rendered contact row; the row uses an htmx
 	// out-of-band swap to replace its existing #peer-<id> element.
@@ -108,6 +112,15 @@ const (
 	// MEET from an unknown peer. Prompt events ask the client to show a modal and
 	// wait for the user's decision; the payload is the prompt HTML.
 	PromptMeetMsg SSEMessageType = "PromptMeet"
+)
+
+// Sync stage completion counters used by the onboarding timeline.
+const (
+	SyncStagePaired       = 1
+	SyncStageContacts     = 2
+	SyncStageContactCerts = 3
+	SyncStageMessages     = 4
+	SyncStageDone         = 5
 )
 
 type SSEMessage struct {
@@ -242,6 +255,11 @@ func (b *Bus) NotifyAlert(text string) {
 
 func (b *Bus) NotifyInfo(text string) {
 	b.dispatcher.Dispatch(SSEMessage{Type: InfoMsg, Text: htmlpart.MessageInfo(text)})
+}
+
+// SyncStage replaces the onboarding timeline with one completed stage.
+func (b *Bus) SyncStage(completed int, detail string) {
+	b.dispatcher.Dispatch(SSEMessage{Type: SyncStageMsg, Text: htmlpart.SyncStages(completed, detail)})
 }
 
 // PairingSucceeded replaces the pairing status with the success line.

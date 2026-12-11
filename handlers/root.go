@@ -12,6 +12,8 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
+const onboardingRedirectDelay = 1200 * time.Millisecond
+
 // PendingMeetSource exposes the first pending incoming meet request.
 type PendingMeetSource interface {
 	NextIncoming() (id types.GhostID, alias string, ok bool)
@@ -72,7 +74,7 @@ func Root(
 				data.Syncing = true
 			}
 			if data.Onboarding && syncContacts.RestartRequired() {
-				data.Restart = template.HTML(htmlpart.ContactsSynced()) //nolint:gosec // escaped by htmlpart
+				data.Restart = template.HTML(htmlpart.RestartScreen()) //nolint:gosec // escaped by htmlpart
 			}
 		}
 
@@ -88,19 +90,36 @@ func Root(
 	}
 }
 
+// BootstrapGate reports whether the post-pairing message bootstrap is done.
+type BootstrapGate interface {
+	BootstrapDone() bool
+}
+
 // SyncContactsStatus reports the initial contact sync state to the startup
-// gate. When the snapshot is applied, HX-Redirect sends the client into the
-// application; otherwise the gate keeps polling.
-func SyncContactsStatus(syncer ContactsSyncer) http.HandlerFunc {
+// gate. A paired device waits for the message bootstrap before redirecting;
+// otherwise polling would bypass the final status screen.
+func SyncContactsStatus(syncer ContactsSyncer, gates ...BootstrapGate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if syncer != nil && !syncer.Synced() {
 			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 			_ = syncer.RequestContacts(ctx)
 			cancel()
 		}
+		gateReady := true
+		if len(gates) > 0 && gates[0] != nil {
+			gateReady = gates[0].BootstrapDone()
+		}
 		if syncer != nil && syncer.Synced() {
-			w.Header().Set("HX-Redirect", "/")
-			w.WriteHeader(http.StatusOK)
+			if gateReady {
+				// Keep the final status readable even when SSE and polling race.
+				time.Sleep(onboardingRedirectDelay)
+				w.Header().Set("HX-Redirect", "/")
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(htmlpart.Status("Step 3. Syncing messages...", "pending"))
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

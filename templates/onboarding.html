@@ -49,21 +49,31 @@
 {{end}}
 
 {{define "onboarding-join"}}
-<p class="text-[0.7rem] leading-relaxed opacity-70">Add this device from the master: Settings → Pair device. Scan the code or paste the link.</p>
+<div id="onboarding-intro">
+  <p class="text-[0.7rem] leading-relaxed opacity-70">Add this device from the master: Settings → Pair device. Scan the code or paste the link.</p>
 
-<img
-  src="/onboarding/qr"
-  alt="Pairing QR code"
-  class="mx-auto mt-3 block h-auto w-full max-w-[20rem] rounded bg-white p-2 [image-rendering:pixelated]"
-/>
+  <img
+    src="/onboarding/qr"
+    alt="Pairing QR code"
+    class="mx-auto mt-3 block h-auto w-full max-w-[20rem] rounded bg-white p-2 [image-rendering:pixelated]"
+  />
 
-<textarea
-  readonly
-  rows="4"
-  onclick="this.select()"
-  aria-label="Pairing link"
-  class="mt-3 w-full break-all rounded bg-black/40 px-2 py-1.5 font-mono text-[0.65rem] text-cyan-300 outline-none"
->{{.JoinLink}}</textarea>
+  <textarea
+    readonly
+    rows="4"
+    onclick="this.select()"
+    aria-label="Pairing link"
+    class="mt-3 w-full break-all rounded bg-black/40 px-2 py-1.5 font-mono text-[0.65rem] text-cyan-300 outline-none"
+  >{{.JoinLink}}</textarea>
+</div>
+
+<div
+  id="sync-stages"
+  sse-swap="Sync-Stage"
+  hx-swap="innerHTML"
+  aria-live="polite"
+  class="mt-2"
+></div>
 
 <div
   id="onboarding-status"
@@ -75,18 +85,20 @@
   Waiting for the master...
 </div>
 
-<button
-  type="button"
-  hx-post="/onboarding/join"
-  hx-target="#onboarding-panel"
-  hx-target-error="#onboarding-panel"
-  hx-swap="innerHTML"
-  hx-sync="this:replace"
-  hx-disabled-elt="this"
-  class="mt-3 w-full cursor-pointer rounded border border-purple-900/40 px-3 py-2 text-[0.6rem] uppercase tracking-[0.15em] opacity-60 transition-opacity hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-30"
->
-  Generate a new link
-</button>
+<div id="onboarding-generate">
+  <button
+    type="button"
+    hx-post="/onboarding/join"
+    hx-target="#onboarding-panel"
+    hx-target-error="#onboarding-panel"
+    hx-swap="innerHTML"
+    hx-sync="this:replace"
+    hx-disabled-elt="this"
+    class="mt-3 w-full cursor-pointer rounded border border-purple-900/40 px-3 py-2 text-[0.6rem] uppercase tracking-[0.15em] opacity-60 transition-opacity hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-30"
+  >
+    Generate a new link
+  </button>
+</div>
 {{end}}
 
 {{define "syncing"}}
@@ -122,6 +134,7 @@
   <div class="mx-auto flex min-h-full max-w-md flex-col justify-center">
     <div class="rounded border border-ghost-purple/40 bg-black/40 p-5 shadow-[0_0_24px_rgba(188,19,254,0.18)]">
       <i data-lucide="ghost" class="h-8 w-8 text-ghost-neon"></i>
+      <h1 class="mt-2 text-sm uppercase tracking-[0.25em] text-ghost-neon">Ghost Messenger</h1>
       <div class="mt-3">{{.Restart}}</div>
     </div>
   </div>

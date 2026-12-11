@@ -162,6 +162,12 @@ type fakeContactsSyncer struct {
 	requested bool
 }
 
+type fakeBootstrapGate struct {
+	done bool
+}
+
+func (f *fakeBootstrapGate) BootstrapDone() bool { return f.done }
+
 func (f *fakeContactsSyncer) Synced() bool { return f.synced }
 
 func (f *fakeContactsSyncer) RestartRequired() bool { return f.restart }
@@ -209,8 +215,8 @@ func TestRootRendersRestartAfterContactSync(t *testing.T) {
 
 	for _, want := range []string{
 		`id="onboarding-restart"`,
-		"Contacts synced",
-		"Restart Ghost Messenger",
+		"Pairing",
+		"Quit Ghost Messenger",
 	} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ body does not contain %q", want)
@@ -218,6 +224,28 @@ func TestRootRendersRestartAfterContactSync(t *testing.T) {
 	}
 	if strings.Contains(rr.Body.String(), "/onboarding/qr") {
 		t.Fatal("❌ restart screen still renders the pairing QR code")
+	}
+}
+
+func TestSyncContactsStatusWaitsForBootstrap(t *testing.T) {
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/sync/contacts/status", nil)
+	syncer := &fakeContactsSyncer{synced: true}
+	gate := &fakeBootstrapGate{}
+	rr := httptest.NewRecorder()
+
+	SyncContactsStatus(syncer, gate)(rr, req)
+	if rr.Header().Get("HX-Redirect") != "" {
+		t.Fatal("❌ redirected before the message bootstrap finished")
+	}
+	if !strings.Contains(rr.Body.String(), "Syncing messages") {
+		t.Fatalf("❌ body = %q, want a message-bootstrap status", rr.Body.String())
+	}
+
+	gate.done = true
+	rr = httptest.NewRecorder()
+	SyncContactsStatus(syncer, gate)(rr, req)
+	if rr.Header().Get("HX-Redirect") != "/" {
+		t.Fatalf("❌ redirect = %q, want /", rr.Header().Get("HX-Redirect"))
 	}
 }
 

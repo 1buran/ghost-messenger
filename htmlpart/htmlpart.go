@@ -103,6 +103,47 @@ func ContactsSynced() []byte {
 	return renderTemplate("contacts-synced.html", nil)
 }
 
+// RestartScreen renders the completed sync timeline with the restart action
+// on Android and manual restart instructions elsewhere.
+func RestartScreen() []byte {
+	stages := SyncStages(5, "")
+	return append(stages, renderTemplate("restart.html", nil)...)
+}
+
+// syncStageRow is one row of the onboarding stage timeline.
+type syncStageRow struct {
+	Label   string
+	Done    bool
+	Current bool
+	Detail  string
+}
+
+// SyncStages renders the sequential pairing, contacts, certificates, message
+// history and restart stages. completed is the number of finished stages.
+func SyncStages(completed int, detail string) []byte {
+	labels := []string{"Pairing", "Contacts", "Device certificates", "Messages", "Restart"}
+	if completed < 0 {
+		completed = 0
+	}
+	if completed > len(labels) {
+		completed = len(labels)
+	}
+	stages := make([]syncStageRow, 0, len(labels))
+	for i, label := range labels {
+		current := i == completed && completed < len(labels)
+		stages = append(stages, syncStageRow{
+			Label: label, Done: i < completed, Current: current,
+			Detail: func() string {
+				if current {
+					return detail
+				}
+				return ""
+			}(),
+		})
+	}
+	return renderTemplate("sync-stages.html", map[string]any{"Stages": stages})
+}
+
 // Status renders a short status line. State is "pending", "ok" or "error".
 func Status(text, state string) []byte {
 	return renderTemplate("status.html", map[string]any{"Text": text, "Class": statusClass(state)})

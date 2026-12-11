@@ -238,6 +238,8 @@ const chatScroll = {
 // wrapped in Alpine's reactive proxy.
 let historyAbort = null;
 let syncReloadTimer = null;
+let onboardingReloadTimer = null;
+const onboardingReloadDelay = 1200;
 let historyAppend = false;
 let historyAppendAtBottom = false;
 let historyUpdateBusy = false;
@@ -301,6 +303,17 @@ function markMessageFailed(id) {
   const el = document.getElementById("msg-" + id);
   if (el) markFailedRow(el);
   else failedMessages.add(id);
+}
+
+/** Keeps one DOM row per message id after a history update or live frame. */
+function dedupeChatRows() {
+  const seen = new Set();
+  for (const row of document.querySelectorAll("#chat-messages [data-msg-id]")) {
+    const id = row.dataset.msgId;
+    if (!id) continue;
+    if (seen.has(id)) row.remove();
+    else seen.add(id);
+  }
 }
 
 /** Applies failures that arrived before their message element did. */
@@ -1122,6 +1135,17 @@ document.addEventListener("alpine:init", () => {
     frameMessageID(data) {
       const match = /data-msg-id="([^"]+)"/.exec((data || "").slice(0, 512));
       return match ? match[1] : "";
+    },
+
+    /** Reports whether the rendered message rows follow UUIDv7 order. */
+    messagesOrdered() {
+      let previous = "";
+      for (const row of document.querySelectorAll("#chat-messages [data-msg-id]")) {
+        const id = row.dataset.msgId || "";
+        if (previous && id < previous) return false;
+        previous = id;
+      }
+      return true;
     },
 
     rejectFrame(type, peer) {
@@ -2278,12 +2302,13 @@ document.body.addEventListener("htmx:afterRequest", (e) => {
   const atBottom = historyAppendAtBottom;
   const failed = e.detail.failed;
   const peer = historyUpdatePeer;
+  const unordered = historyAppend && !ghost?.messagesOrdered?.();
   historyAppend = false;
   historyAppendAtBottom = false;
   historyUpdateBusy = false;
   historyUpdatePeer = "";
 
-  if (failed) {
+  if (failed || unordered) {
     historyUpdatePending = false;
     ghost?.reloadHistory?.();
     return;
@@ -2319,6 +2344,7 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
     ghost?.historyLoaded?.();
     return;
   }
+  if (e.detail?.target?.id === "chat-messages") dedupeChatRows();
   if (!["roster-lists", "peer-list", "nearby-list"].includes(e.detail?.target?.id)) return;
 
   // A roster section was re-rendered: a peer may have been flagged as a bot
@@ -2374,7 +2400,20 @@ document.body.addEventListener("htmx:sseBeforeMessage", (e) => {
   ghost?.rememberChatPosition?.();
 });
 
+// The welcome screen has no useful controls after pairing starts. Remove it
+// before rendering the stage timeline so the QR and link do not linger next to
+// the progress list. Both events are used: Paired may arrive before the first
+// explicit stage frame.
+function closeOnboardingIntro() {
+  document.getElementById("onboarding-intro")?.remove();
+  document.getElementById("onboarding-generate")?.remove();
+}
+
 document.body.addEventListener("htmx:sseMessage", (e) => {
+  if (e.detail.type === "Paired" || e.detail.type === "Sync-Stage") {
+    closeOnboardingIntro();
+  }
+
   if (e.detail.type === "Failed") {
     markMessageFailed(e.detail.data);
     resolveFileAck(e.detail.data, false);
@@ -2442,18 +2481,17 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
     document.body.dispatchEvent(new CustomEvent("contactsChanged", { bubbles: true }));
   }
   if (
-    e.detail.type === "Sync-Contacts" &&
-    document.getElementById("onboarding-status") &&
-    !document.getElementById("contacts-syncing")
-  ) {
-    window.location.reload();
-    return;
-  }
-  if (
     e.detail.type === "Sync-Contacts-Done" &&
     (document.getElementById("contacts-syncing") || document.getElementById("onboarding-status"))
   ) {
-    window.location.reload();
+    // Keep the final status readable instead of replacing the screen in the
+    // same task as the SSE event.
+    if (!onboardingReloadTimer) {
+      onboardingReloadTimer = setTimeout(() => {
+        onboardingReloadTimer = null;
+        window.location.reload();
+      }, onboardingReloadDelay);
+    }
     return;
   }
 
