@@ -21,8 +21,9 @@ import (
 )
 
 type fakeSeenStore struct {
-	seen map[types.GhostID]map[storemsglog.OriginKey]uint64
-	have map[types.GhostID]storemsglog.HaveSet
+	seen    map[types.GhostID]map[storemsglog.OriginKey]uint64
+	have    map[types.GhostID]storemsglog.HaveSet
+	skipped map[storemsglog.OriginKey]uint64
 }
 
 func (f *fakeSeenStore) SeenVector(chat types.GhostID) (map[storemsglog.OriginKey]uint64, error) {
@@ -37,6 +38,14 @@ func (f *fakeSeenStore) AppendWait(*protocol.GhostMessagesLog) error { return ni
 
 func (f *fakeSeenStore) MoveSeenUp(types.GhostID, storemsglog.OriginKey) (uint64, error) {
 	return 0, nil
+}
+
+func (f *fakeSeenStore) SkipSeen(_ types.GhostID, origin storemsglog.OriginKey, seq uint64) error {
+	if f.skipped == nil {
+		f.skipped = make(map[storemsglog.OriginKey]uint64)
+	}
+	f.skipped[origin] = seq
+	return nil
 }
 
 type fakeContacts struct {
@@ -147,6 +156,69 @@ func TestPullChatsRotatesChats(t *testing.T) {
 	}
 	if len(imported) != 6 {
 		t.Fatalf("❌ imported = %d events, want 6", len(imported))
+	}
+}
+
+func TestPullPageSkipsRevokedEvent(t *testing.T) {
+	t.Parallel()
+
+	provider := newTestHost(t)
+	consumer := newTestHost(t)
+	connectHosts(t, consumer, provider)
+
+	chat := types.GhostID("account-a:account-b")
+	validKey, validDevice := newDeviceKey(t)
+	revokedKey, revokedDevice := newDeviceKey(t)
+	revokedEvent, _ := signedEvent(t, revokedKey, revokedDevice, string(chat), "account-b", "revoked", 2, 1)
+	validEvent, _ := signedEvent(t, validKey, validDevice, string(chat), "account-b", "visible", 1, 1)
+
+	var once sync.Once
+	provider.SetStreamHandler(protocol.SyncMessagesStreamID, func(stream network.Stream) {
+		defer func() { _ = stream.Close() }()
+		if _, err := protocol.ReadSyncMessagesRequest(stream); err != nil {
+			return
+		}
+		response := new(protocol.SyncMessagesResponse)
+		once.Do(func() {
+			response.Events = []*protocol.GhostMessagesLog{revokedEvent, validEvent}
+		})
+		_, _ = protocol.WriteSyncMessagesResponse(stream, response)
+	})
+
+	store := &fakeSeenStore{}
+	var imported []string
+	syncer := &Syncer{
+		host:    consumer,
+		account: "account-a",
+		store:   store,
+		devices: &fakeDevices{
+			entries: map[types.PeerID]identity.Entry{
+				validDevice: {
+					AccountID: "account-b",
+					DeviceID:  validDevice,
+					DevicePub: validKey.GetPublic(),
+				},
+			},
+			blocked: map[types.PeerID]bool{revokedDevice: true},
+		},
+		handler: handlerFunc(func(_ types.GhostID, message *protocol.GhostMessage, _ []byte) error {
+			imported = append(imported, message.GetText())
+			return nil
+		}),
+		limit: 50,
+	}
+
+	stats := syncer.pullChats(context.Background(), "account-a", types.PeerID(provider.ID().String()),
+		[]types.GhostID{"account-b"})
+	if len(imported) != 1 || imported[0] != "visible" {
+		t.Fatalf("❌ imported = %v, want visible event", imported)
+	}
+	origin := storemsglog.OriginKey{Account: "account-b", Device: revokedDevice, Gen: 2}
+	if store.skipped[origin] != 1 {
+		t.Fatalf("❌ skipped seen = %d, want 1", store.skipped[origin])
+	}
+	if stats.events != 1 {
+		t.Fatalf("❌ applied events = %d, want 1", stats.events)
 	}
 }
 

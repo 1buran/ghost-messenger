@@ -31,6 +31,7 @@ type Loader func(
 // Devices verifies device certificates by transport peer ID.
 type Devices interface {
 	Verified(id types.PeerID) (identity.Entry, bool, error)
+	Blocked(id types.PeerID) (bool, error)
 }
 
 // CertRequester fetches and verifies a missing device certificate.

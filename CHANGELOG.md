@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A file stream is accepted from any verified device of a contact account,
   not only from its primary peer, so secondary devices can finish large file
   transfers.
+- Msg sync skips events from revoked devices instead of aborting the whole
+  page. Blocked origins advance their seen cursor without being applied, so
+  later valid messages import and unusable history is not fetched forever.
 - Synced edit ACKs resolve the target through a persisted edit-control map, so
   other account devices re-light the delivery check after an edit instead of
   leaving it cleared forever.

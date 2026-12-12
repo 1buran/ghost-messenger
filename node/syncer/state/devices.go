@@ -33,6 +33,11 @@ func (d *Devices) Load(id types.PeerID) (*protocol.GhostDeviceCert, bool, error)
 	return d.store.LoadDevice(id)
 }
 
+// Blocked reports whether the device was permanently revoked.
+func (d *Devices) Blocked(id types.PeerID) (bool, error) {
+	return d.store.DeviceBlocked(id)
+}
+
 // Verified loads a certificate, verifies it and checks that it belongs to id.
 func (d *Devices) Verified(id types.PeerID) (identity.Entry, bool, error) {
 	blocked, err := d.store.DeviceBlocked(id)

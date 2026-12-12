@@ -208,6 +208,12 @@ func (l *Log) MoveSeenUp(chat types.GhostID, origin OriginKey) (uint64, error) {
 	return l.seen.moveUp(chat, origin)
 }
 
+// SkipSeen marks a revoked origin sequence as seen without appending its
+// event, so the provider stops sending history that can no longer be verified.
+func (l *Log) SkipSeen(chat types.GhostID, origin OriginKey, seq uint64) error {
+	return l.seen.set(chat, origin, seq)
+}
+
 // Have returns the origin sequences stored above seen.
 func (l *Log) Have(chat types.GhostID, seen map[OriginKey]uint64) (HaveSet, error) {
 	return l.repo.Have(chat, seen)

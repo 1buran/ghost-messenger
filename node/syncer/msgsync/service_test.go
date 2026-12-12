@@ -35,6 +35,7 @@ func (f *fakeLoader) Load(
 
 type fakeDevices struct {
 	entries map[types.PeerID]identity.Entry
+	blocked map[types.PeerID]bool
 	err     error
 }
 
@@ -44,6 +45,13 @@ func (f *fakeDevices) Verified(id types.PeerID) (identity.Entry, bool, error) {
 	}
 	entry, ok := f.entries[id]
 	return entry, ok, nil
+}
+
+func (f *fakeDevices) Blocked(id types.PeerID) (bool, error) {
+	if f.err != nil {
+		return false, f.err
+	}
+	return f.blocked[id], nil
 }
 
 type fakeCerts struct {

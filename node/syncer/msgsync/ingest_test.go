@@ -52,6 +52,12 @@ func (f *fakeReplicaStore) MoveSeenUp(chat types.GhostID, origin storemsglog.Ori
 	return 1, nil
 }
 
+func (f *fakeReplicaStore) SkipSeen(chat types.GhostID, origin storemsglog.OriginKey, _ uint64) error {
+	f.chat = chat
+	f.origin = origin
+	return f.err
+}
+
 func (f *fakeReplicaStore) SeenVector(types.GhostID) (map[storemsglog.OriginKey]uint64, error) {
 	return nil, nil
 }

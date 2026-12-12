@@ -7,6 +7,8 @@ import (
 	"iter"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 
@@ -30,6 +32,7 @@ type Store interface {
 	Have(chat types.GhostID, seen map[storemsglog.OriginKey]uint64) (storemsglog.HaveSet, error)
 	AppendWait(event *protocol.GhostMessagesLog) error
 	MoveSeenUp(chat types.GhostID, origin storemsglog.OriginKey) (uint64, error)
+	SkipSeen(chat types.GhostID, origin storemsglog.OriginKey, seq uint64) error
 }
 
 // Contacts lists saved direct chats and checks whether an account is a chat peer.
@@ -387,12 +390,59 @@ func (s *Syncer) pullPage(
 	}
 
 	events := response.GetEvents()
+	applied := 0
+	skipped := 0
 	for _, event := range events {
 		if err := s.ingest(event, account); err != nil {
-			return false, 0, fmt.Errorf("failed to import msglog event: %w", err)
+			if !errors.Is(err, ErrUnauthorized) {
+				return false, 0, fmt.Errorf("failed to import msglog event: %w", err)
+			}
+			if s.skipRevoked(chat, event) {
+				skipped++
+				continue
+			}
+			// A missing certificate may still arrive on a later connection.
+			// Skip this event for the current page, but leave seen unchanged so
+			// it can be retried once the device becomes verifiable.
+			logger.Debug("skipped unauthorized msglog event",
+				"chat", chat, "device", event.GetDeviceId())
+			continue
 		}
+		applied++
 	}
-	return len(events) >= int(s.limit), len(events), nil
+	progress := applied + skipped
+	return progress == len(events) && len(events) >= int(s.limit), applied, nil
+}
+
+// skipRevoked advances the seen cursor over an event from a permanently
+// revoked device. The event cannot be projected without its deleted
+// certificate, and keeping the cursor behind it would make every sync pass
+// fetch the same unusable page again.
+func (s *Syncer) skipRevoked(chat types.GhostID, event *protocol.GhostMessagesLog) bool {
+	blocked, err := s.devices.Blocked(types.PeerID(event.GetDeviceId()))
+	if err != nil || !blocked {
+		return false
+	}
+	message := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(event.GetPayload(), message); err != nil {
+		return false
+	}
+	if message.GetOriginGen() == 0 || message.GetOriginSeq() == 0 {
+		return false
+	}
+	origin := storemsglog.OriginKey{
+		Account: types.GhostID(message.GetSenderId()),
+		Device:  types.PeerID(event.GetDeviceId()),
+		Gen:     message.GetOriginGen(),
+	}
+	if err := s.store.SkipSeen(chat, origin, message.GetOriginSeq()); err != nil {
+		logger.Warn("failed to skip revoked msglog event",
+			"chat", chat, "device", event.GetDeviceId(), "error", err)
+		return false
+	}
+	logger.Debug("skipped revoked msglog event",
+		"chat", chat, "device", event.GetDeviceId(), "seq", message.GetOriginSeq())
+	return true
 }
 
 // Fetch requests one msglog page from a provider over the libp2p host.
