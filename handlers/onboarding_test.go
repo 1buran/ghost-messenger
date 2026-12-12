@@ -108,7 +108,7 @@ func TestRootRendersOnboardingChoice(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
 
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), onboarding, nil)(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), onboarding, nil, nil)(rr, req)
 
 	for _, want := range []string{
 		`id="onboarding"`,
@@ -131,7 +131,7 @@ func TestRootRendersOnboardingJoin(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
 
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), onboarding, nil)(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), onboarding, nil, nil)(rr, req)
 
 	for _, want := range []string{
 		onboarding.link,
@@ -181,7 +181,7 @@ func TestRootRendersSyncContactsGate(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
 
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, &fakeContactsSyncer{synced: false})(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, &fakeContactsSyncer{synced: false}, nil)(rr, req)
 
 	for _, want := range []string{
 		`id="contacts-syncing"`,
@@ -194,7 +194,7 @@ func TestRootRendersSyncContactsGate(t *testing.T) {
 	}
 
 	rr = httptest.NewRecorder()
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, &fakeContactsSyncer{synced: true})(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, &fakeContactsSyncer{synced: true}, nil)(rr, req)
 	if strings.Contains(rr.Body.String(), `id="contacts-syncing"`) {
 		t.Fatal("❌ synced device still renders the sync contacts gate")
 	}
@@ -211,6 +211,7 @@ func TestRootRendersRestartAfterContactSync(t *testing.T) {
 		newFakeQuickReactions(),
 		&fakeOnboarding{active: true},
 		&fakeContactsSyncer{synced: true, restart: true},
+		nil,
 	)(rr, req)
 
 	for _, want := range []string{

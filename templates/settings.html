@@ -123,7 +123,7 @@
   <div
     id="settings-devices"
     hx-get="/settings/devices"
-    hx-trigger="load, sse:Paired, sse:Devices"
+    hx-trigger="load, sse:Paired, sse:Devices, Devices from:body"
     hx-target-error="#settings-devices"
     hx-swap="innerHTML"
     hx-sync="this:replace"
@@ -132,7 +132,7 @@
     <p class="text-[0.6rem] opacity-40">Loading devices...</p>
   </div>
 
-  <p class="mt-2 text-[0.55rem] leading-relaxed opacity-40">Revoke is not available yet.</p>
+  <p class="mt-2 text-[0.55rem] leading-relaxed opacity-40">Only the account owner can revoke another device.</p>
 </section>
 
 <section class="mb-6">
@@ -141,4 +141,5 @@
     <p class="mt-2 text-[0.55rem] leading-relaxed opacity-40">Tap an emoji to replace it in the quick row.</p>
   </div>
 </section>
+{{template "device-revoke-dialog" .}}
 {{end}}

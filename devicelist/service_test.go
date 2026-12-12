@@ -20,15 +20,76 @@ import (
 )
 
 type fakeStore struct {
-	certs []*protocol.GhostDeviceCert
+	certs    []*protocol.GhostDeviceCert
+	deleted  map[types.PeerID]bool
+	blocked  map[types.PeerID]bool
+	versions map[types.GhostID]uint64
+	runtime  map[string][]byte
 }
 
-func (f fakeStore) LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error {
+func (f *fakeStore) SaveDevice(_ types.PeerID, cert *protocol.GhostDeviceCert) error {
+	f.certs = append(f.certs, cert)
+	return nil
+}
+
+func (f *fakeStore) LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error {
 	for _, cert := range f.certs {
-		if !fn(types.PeerID(cert.GetBody().GetDevicePub()), cert) {
+		entry, err := identity.VerifyCert(cert)
+		if err != nil {
+			continue
+		}
+		if !fn(entry.DeviceID, cert) {
 			break
 		}
 	}
+	return nil
+}
+
+func (f *fakeStore) LoadDevice(id types.PeerID) (*protocol.GhostDeviceCert, bool, error) {
+	for _, cert := range f.certs {
+		entry, err := identity.VerifyCert(cert)
+		if err == nil && entry.DeviceID == id {
+			return cert, true, nil
+		}
+	}
+	return nil, false, nil
+}
+
+func (f *fakeStore) DeleteDevice(id types.PeerID) error {
+	if f.deleted == nil {
+		f.deleted = make(map[types.PeerID]bool)
+	}
+	f.deleted[id] = true
+	return nil
+}
+
+func (f *fakeStore) BlockDevice(id types.PeerID) error {
+	if f.blocked == nil {
+		f.blocked = make(map[types.PeerID]bool)
+	}
+	f.blocked[id] = true
+	return nil
+}
+
+func (f *fakeStore) DeviceBlocked(id types.PeerID) (bool, error) { return f.blocked[id], nil }
+
+func (f *fakeStore) DeviceListVersion(account types.GhostID) (uint64, error) {
+	return f.versions[account], nil
+}
+
+func (f *fakeStore) SaveDeviceListVersion(account types.GhostID, version uint64) error {
+	if f.versions == nil {
+		f.versions = make(map[types.GhostID]uint64)
+	}
+	f.versions[account] = version
+	return nil
+}
+
+func (f *fakeStore) SaveRuntime(key string, value []byte) error {
+	if f.runtime == nil {
+		f.runtime = make(map[string][]byte)
+	}
+	f.runtime[key] = append([]byte(nil), value...)
 	return nil
 }
 
@@ -44,6 +105,12 @@ func (f fakeContacts) All() iter.Seq[contacts.Contact] {
 			}
 		}
 	}
+}
+
+func (fakeContacts) Saved(types.GhostID) bool { return false }
+
+func (fakeContacts) AccountPub(types.GhostID) ([]byte, bool, error) {
+	return nil, false, nil
 }
 
 type queuedList struct {
@@ -68,6 +135,17 @@ func (f *fakeDispatcher) Dispatch(msg core.Msg) {
 	f.msgs = append(f.msgs, msg)
 }
 
+type fakeRevoker struct {
+	target     types.PeerID
+	recipients []types.PeerID
+}
+
+func (f *fakeRevoker) QueueRevoke(target types.PeerID, recipients []types.PeerID) error {
+	f.target = target
+	f.recipients = append([]types.PeerID(nil), recipients...)
+	return nil
+}
+
 func TestBroadcastQueuesSignedListForEveryContact(t *testing.T) {
 	t.Parallel()
 
@@ -79,10 +157,11 @@ func TestBroadcastQueuesSignedListForEveryContact(t *testing.T) {
 	service, err := devicelist.NewService(
 		account,
 		mustAccountID(t, account),
-		fakeStore{certs: []*protocol.GhostDeviceCert{masterCert, secondaryCert}},
+		&fakeStore{certs: []*protocol.GhostDeviceCert{masterCert, secondaryCert}},
 		fakeContacts{rows: []contacts.Contact{{ID: "contact-a"}, {ID: "contact-b"}}},
 		queue,
 		dispatcher,
+		nil,
 	)
 	if err != nil {
 		t.Fatal("❌", err)
@@ -135,10 +214,11 @@ func TestSendQueuesOnlyOneContact(t *testing.T) {
 	service, err := devicelist.NewService(
 		account,
 		mustAccountID(t, account),
-		fakeStore{certs: []*protocol.GhostDeviceCert{certFor(t, account, account)}},
+		&fakeStore{certs: []*protocol.GhostDeviceCert{certFor(t, account, account)}},
 		fakeContacts{},
 		queue,
 		dispatcher,
+		nil,
 	)
 	if err != nil {
 		t.Fatal("❌", err)
@@ -159,10 +239,52 @@ func TestSendQueuesOnlyOneContact(t *testing.T) {
 	}
 }
 
+func TestRevokeRemovesBlocksAndQueuesDestroy(t *testing.T) {
+	t.Parallel()
+
+	account := newKey(t)
+	master := certFor(t, account, account)
+	secondaryKey := newKey(t)
+	secondary := certFor(t, account, secondaryKey)
+	secondaryEntry, err := identity.VerifyCert(secondary)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &fakeStore{certs: []*protocol.GhostDeviceCert{master, secondary}}
+	revoker := new(fakeRevoker)
+	service, err := devicelist.NewService(
+		account,
+		mustAccountID(t, account),
+		store,
+		fakeContacts{rows: []contacts.Contact{{ID: "contact-a"}}},
+		new(fakeQueue),
+		new(fakeDispatcher),
+		revoker,
+	)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := service.Revoke(secondaryEntry.DeviceID); err != nil {
+		t.Fatal("❌", err)
+	}
+	if !store.blocked[secondaryEntry.DeviceID] || !store.deleted[secondaryEntry.DeviceID] {
+		t.Fatalf("❌ target block/delete = %v/%v", store.blocked[secondaryEntry.DeviceID], store.deleted[secondaryEntry.DeviceID])
+	}
+	if revoker.target != secondaryEntry.DeviceID {
+		t.Fatalf("❌ destroy target = %q, want %q", revoker.target, secondaryEntry.DeviceID)
+	}
+	if len(revoker.recipients) != 2 {
+		t.Fatalf("❌ destroy recipients = %v, want two account devices", revoker.recipients)
+	}
+	if string(store.runtime[devicelist.AnnouncePendingKey]) != "done" {
+		t.Fatalf("❌ announce marker = %q, want done", store.runtime[devicelist.AnnouncePendingKey])
+	}
+}
+
 func TestNewServiceRequiresAccountKey(t *testing.T) {
 	t.Parallel()
 
-	if _, err := devicelist.NewService(nil, "account", fakeStore{}, fakeContacts{}, new(fakeQueue), new(fakeDispatcher)); err == nil {
+	if _, err := devicelist.NewService(nil, "account", &fakeStore{}, fakeContacts{}, new(fakeQueue), new(fakeDispatcher), nil); err == nil {
 		t.Fatal("❌ NewService accepted a secondary without the account key")
 	}
 }

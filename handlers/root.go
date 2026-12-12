@@ -44,8 +44,18 @@ func Root(
 	quick QuickReactionSource,
 	onboarding OnboardingSource,
 	syncContacts ContactsSyncer,
+	revoked func() bool,
 ) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if revoked != nil && revoked() {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusGone)
+			if err := templates.UI.ExecuteTemplate(w, "revoked", nil); err != nil {
+				_, _ = w.Write([]byte("This device has been revoked."))
+			}
+			return
+		}
 		data := struct {
 			PeerID         types.GhostID
 			Meet           string

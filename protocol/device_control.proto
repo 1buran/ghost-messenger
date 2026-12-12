@@ -12,8 +12,10 @@ message GhostDeviceControl {
   enum Type {
     CERT_REQUIRED = 0;
     DEVICE_CERT = 1;
-    // Reserved for the next identity operations:
-    // REVOKE = 2;
+    // REVOKE tells the target device to destroy its local account data. The
+    // frame carries an account-key signature over the GhostDeviceRevoke body.
+    REVOKE = 2;
+    // Reserved for key rotation:
     // ROTATE = 3;
   }
 
@@ -23,4 +25,8 @@ message GhostDeviceControl {
   string account_id = 2;
   // cert is set on DEVICE_CERT responses.
   GhostDeviceCert cert = 3;
+  // revoke is set on REVOKE frames.
+  GhostDeviceRevoke revoke = 4;
+  // sign authenticates the revoke body with the account key.
+  bytes sign = 5;
 }

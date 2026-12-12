@@ -14,6 +14,7 @@ type DeviceStore interface {
 	LoadDevice(id types.PeerID) (*protocol.GhostDeviceCert, bool, error)
 	SaveDevice(id types.PeerID, cert *protocol.GhostDeviceCert) error
 	DeleteDevice(id types.PeerID) error
+	DeviceBlocked(id types.PeerID) (bool, error)
 	LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error
 }
 
@@ -34,6 +35,13 @@ func (d *Devices) Load(id types.PeerID) (*protocol.GhostDeviceCert, bool, error)
 
 // Verified loads a certificate, verifies it and checks that it belongs to id.
 func (d *Devices) Verified(id types.PeerID) (identity.Entry, bool, error) {
+	blocked, err := d.store.DeviceBlocked(id)
+	if err != nil {
+		return identity.Entry{}, false, fmt.Errorf("failed to check device block %s: %w", id, err)
+	}
+	if blocked {
+		return identity.Entry{}, false, nil
+	}
 	cert, ok, err := d.store.LoadDevice(id)
 	if err != nil {
 		return identity.Entry{}, false, fmt.Errorf("failed to load device certificate %s: %w", id, err)

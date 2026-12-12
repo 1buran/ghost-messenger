@@ -26,16 +26,18 @@
       <div class="text-[0.55rem] opacity-40">Issued {{.Issued}}</div>
       {{end}}
     </div>
+    {{if .CanRevoke}}
     <button
       type="button"
-      disabled
+      @click="openDeviceRevoke('{{.ID}}')"
       data-device-id="{{.ID}}"
       aria-label="Revoke {{.ID}}"
-      title="Revoke is not implemented yet"
-      class="flex flex-none items-center justify-center rounded p-0.5 text-red-400/70 disabled:cursor-not-allowed disabled:opacity-30"
+      title="Revoke device"
+      class="flex flex-none cursor-pointer items-center justify-center rounded p-0.5 text-red-400/70 transition-colors hover:text-red-400"
     >
       <i data-lucide="x" stroke-width="1.5" class="h-3.5 w-3.5"></i>
     </button>
+    {{end}}
   </div>
   {{end}}
 </div>

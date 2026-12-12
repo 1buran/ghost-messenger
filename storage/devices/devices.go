@@ -14,7 +14,7 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
-const keyPrefix = "device:"
+const keyPrefix = "device:certs:"
 
 // Repo stores device certificates in BadgerDB.
 type Repo struct {

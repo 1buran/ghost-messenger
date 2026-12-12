@@ -101,6 +101,8 @@ const (
 	SyncMessagesMsg SSEMessageType = "Sync-Messages"
 	// SyncStageMsg replaces the onboarding stage timeline.
 	SyncStageMsg SSEMessageType = "Sync-Stage"
+	// RevokedMsg tells the UI that this device was cancelled and must stop.
+	RevokedMsg SSEMessageType = "Revoked"
 
 	// PresenceMsg carries one rendered contact row; the row uses an htmx
 	// out-of-band swap to replace its existing #peer-<id> element.
@@ -255,6 +257,13 @@ func (b *Bus) NotifyAlert(text string) {
 
 func (b *Bus) NotifyInfo(text string) {
 	b.dispatcher.Dispatch(SSEMessage{Type: InfoMsg, Text: htmlpart.MessageInfo(text)})
+}
+
+// NotifyRevoked tells the UI that this device was cancelled. The node closes
+// immediately after this frame, so the client must reload into the terminal
+// screen instead of making another request.
+func (b *Bus) NotifyRevoked() {
+	b.dispatcher.Dispatch(SSEMessage{Type: RevokedMsg, Text: []byte("revoked")})
 }
 
 // SyncStage replaces the onboarding timeline with one completed stage.

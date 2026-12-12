@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
@@ -23,7 +25,13 @@ import (
 type Store interface {
 	SaveDevice(id types.PeerID, cert *protocol.GhostDeviceCert) error
 	LoadDevice(id types.PeerID) (*protocol.GhostDeviceCert, bool, error)
+	DeleteDevice(id types.PeerID) error
+	BlockDevice(id types.PeerID) error
+	DeviceBlocked(id types.PeerID) (bool, error)
 }
+
+// ErrDeviceRevoked reports a certificate for a device blocked by revoke.
+var ErrDeviceRevoked = errors.New("device is revoked")
 
 // Session owns the cert-on-demand receive state: verified device entries,
 // pending messages and certificate requests.
@@ -33,6 +41,9 @@ type Session struct {
 	repo       *identity.Repo
 	roster     *contacts.Service
 	dispatcher *core.Dispatcher
+	wipe       func()
+	revoked    atomic.Bool
+	revokeOnce sync.Once
 	pending    *pendingMessages
 }
 
@@ -43,6 +54,7 @@ func NewSession(
 	repo *identity.Repo,
 	roster *contacts.Service,
 	dispatcher *core.Dispatcher,
+	wipe func(),
 ) (*Session, error) {
 	switch {
 	case control == nil:
@@ -62,6 +74,7 @@ func NewSession(
 		repo:       repo,
 		roster:     roster,
 		dispatcher: dispatcher,
+		wipe:       wipe,
 		pending:    newPendingMessages(),
 	}, nil
 }
@@ -84,9 +97,70 @@ func (s *Session) HandleControl(stream network.Stream) {
 		s.control.handleCertRequired(stream, ctl)
 	case protocol.GhostDeviceControl_DEVICE_CERT:
 		s.acceptIncomingCert(stream.Conn().RemotePeer(), ctl)
+	case protocol.GhostDeviceControl_REVOKE:
+		s.handleRevoke(stream.Conn().RemotePeer(), ctl)
 	default:
 		logger.Warn("unsupported device control", "type", ctl.GetType().String())
 	}
+}
+
+func (s *Session) handleRevoke(remote peer.ID, ctl *protocol.GhostDeviceControl) {
+	revoke := ctl.GetRevoke()
+	if revoke == nil {
+		logger.Warn("device revoke frame has no body")
+		return
+	}
+	if revoke.GetAccountId() != string(s.control.accountID) || ctl.GetAccountId() != string(s.control.accountID) {
+		logger.Warn("device revoke targets another account", "account", revoke.GetAccountId())
+		return
+	}
+	pub, err := crypto.UnmarshalPublicKey(s.control.cert.GetBody().GetAccountPub())
+	if err != nil {
+		logger.Warn("failed to decode local account key", "error", err)
+		return
+	}
+	if err := identity.VerifyRevoke(pub, revoke, ctl.GetSign()); err != nil {
+		logger.Warn("rejected device revoke", "error", err)
+		return
+	}
+	masterID, err := identity.DevicePeerID(pub)
+	if err != nil || types.PeerID(remote.String()) != masterID {
+		logger.Warn("device revoke is not from the account owner", "peer", remote)
+		return
+	}
+	if revoke.GetDeviceId() != s.control.host.ID().String() {
+		// Other account devices receive the same signed frame so they can
+		// remove the revoked certificate and block its automatic re-import.
+		if err := s.store.BlockDevice(types.PeerID(revoke.GetDeviceId())); err != nil {
+			logger.Warn("failed to block revoked device", "device", revoke.GetDeviceId(), "error", err)
+			return
+		}
+		if err := s.store.DeleteDevice(types.PeerID(revoke.GetDeviceId())); err != nil {
+			logger.Warn("failed to delete revoked device", "device", revoke.GetDeviceId(), "error", err)
+			return
+		}
+		logger.Debug("removed revoked account device", "device", revoke.GetDeviceId())
+		return
+	}
+	logger.Warn("device revoked by the account owner; destroying local data")
+	s.markRevoked()
+}
+
+// Revoked reports whether this device was cancelled by the account owner.
+func (s *Session) Revoked() bool {
+	return s != nil && s.revoked.Load()
+}
+
+// markRevoked starts the injected wipe once. A master passes no wipe callback,
+// so it never destroys itself even if a REVOKE frame names it.
+func (s *Session) markRevoked() {
+	if s == nil || s.wipe == nil {
+		return
+	}
+	s.revokeOnce.Do(func() {
+		s.revoked.Store(true)
+		go s.wipe()
+	})
 }
 
 func (s *Session) acceptIncomingCert(remote peer.ID, ctl *protocol.GhostDeviceControl) {
@@ -151,6 +225,13 @@ func (s *Session) AcceptCert(
 	if err != nil {
 		return identity.Entry{}, err
 	}
+	blocked, err := s.store.DeviceBlocked(entry.DeviceID)
+	if err != nil {
+		return identity.Entry{}, fmt.Errorf("failed to check device block: %w", err)
+	}
+	if blocked {
+		return identity.Entry{}, ErrDeviceRevoked
+	}
 	if err := s.checkPinned(entry, accountID); err != nil {
 		return identity.Entry{}, err
 	}
@@ -162,6 +243,13 @@ func (s *Session) AcceptCert(
 
 // Entry returns the verified device entry for a transport PeerID and account.
 func (s *Session) Entry(peerID types.PeerID, accountID types.GhostID) (identity.Entry, bool, error) {
+	blocked, err := s.store.DeviceBlocked(peerID)
+	if err != nil {
+		return identity.Entry{}, false, fmt.Errorf("failed to check device block: %w", err)
+	}
+	if blocked {
+		return identity.Entry{}, false, ErrDeviceRevoked
+	}
 	if entry, ok := s.repo.Get(accountID, peerID); ok {
 		if entry.DeviceID != peerID {
 			return identity.Entry{}, false, identity.ErrTransportMismatch

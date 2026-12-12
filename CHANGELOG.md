@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it contains application logs and raw SSE frames.
 - Pairing onboarding shows a sequential timeline for pairing, contacts, device
   certificates, message history and restart, with short pauses between stages.
+- The account master can revoke another account device from Settings. Revocation
+  deletes and permanently blocks the certificate, broadcasts the new signed
+  device list to contacts, and durably asks every account device to block it;
+  the revoked device erases its local data and renders a terminal screen.
 
 ### Changed
 
@@ -50,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   removed: display time and day grouping come from the signed payload.
 - Reaction and edit state resolve changes by the UUIDv7 event id. Queue TTL is
   derived from the message id, and DELETE keeps a permanent tombstone.
+- Device certificates now live under `device:certs:`; a startup migration moves
+  existing `device:<peer>` certificates without requiring account regeneration.
 
 ### Fixed
 
@@ -101,6 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Synced msglog events are verified against the origin device certificate and
   signed payload. A direct-chat provider serves only chats where the local
   account participates and only to a device of one of the two chat accounts.
+- A revoke frame is accepted only when signed with the account key and delivered
+  by the master peer; revoked peer IDs remain blocked against TOFU re-import.
 
 ## [v0.31.0] - 2026-12-05
 

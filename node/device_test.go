@@ -130,7 +130,7 @@ func TestGhostMessageStreamHandlerRequestsCertificate(t *testing.T) {
 	defer stop()
 	go dispatcher.Run(runCtx)
 
-	session, err := device.NewSession(localService, store, identity.NewRepo(), roster, dispatcher)
+	session, err := device.NewSession(localService, store, identity.NewRepo(), roster, dispatcher, nil)
 	if err != nil {
 		t.Fatal("❌", err)
 	}

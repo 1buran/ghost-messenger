@@ -52,6 +52,8 @@ func (s *fakeStore) DeleteDevice(id types.PeerID) error {
 	return nil
 }
 
+func (s *fakeStore) DeviceBlocked(types.PeerID) (bool, error) { return false, nil }
+
 func (s *fakeStore) LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

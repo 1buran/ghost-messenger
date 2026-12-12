@@ -564,6 +564,9 @@ document.addEventListener("alpine:init", () => {
     // The quick reaction slot the settings palette is replacing.
     quickSlot: 0,
 
+    // The paired device whose revoke confirmation is open.
+    deviceRevoke: { id: "" },
+
     // Identity sharing: /share returns the invite link and /share/qr its PNG.
     // The title names what is being shared; an empty id is this node.
     share: { title: "", link: "", qr: "" },
@@ -794,17 +797,21 @@ document.addEventListener("alpine:init", () => {
      * the page on a message cursor; `target` is the row to bring into view.
      */
     /**
-     * Appends only messages the sync pass already stored. The last row in the
-     * whole message container is the cursor: live frames and the history page
-     * share it, so a message that arrived live is not appended twice.
+     * Appends messages the sync pass stored. A direct chat can use the last
+     * rendered row as its cursor. The global feed mixes chats, so a newly
+     * synced row may be older than the last global row and an append-after
+     * request would silently miss it; reload its latest page instead.
      */
     appendSyncedHistory(peer) {
-      if (this.searchActive) return;
+      if (this.searchActive || this.historyKey === null) return;
       if (this.historyKey !== "" && this.historyKey !== peer) return;
-      if (this.historyKey === null) return;
       if (historyUpdateBusy) {
         historyUpdatePending = true;
         historyUpdatePeer = peer;
+        return;
+      }
+      if (this.historyKey === "") {
+        this.reloadHistory();
         return;
       }
 
@@ -1465,6 +1472,21 @@ document.addEventListener("alpine:init", () => {
     /** Closes the delete confirmation dialog. */
     closeDeleteDialog() {
       this.$refs.deleteDialog?.close();
+    },
+
+    /** Opens the revoke confirmation for one paired device. */
+    openDeviceRevoke(id) {
+      if (!id) return;
+      this.deviceRevoke.id = id;
+      const dialog = this.$refs.deviceRevokeDialog;
+      if (!dialog || dialog.open) return;
+      dialog.showModal();
+      history.pushState({ ghostDeviceRevoke: true }, "");
+    },
+
+    /** Closes the revoke confirmation dialog. */
+    closeDeviceRevokeDialog() {
+      this.$refs.deviceRevokeDialog?.close();
     },
 
     /**
@@ -2152,6 +2174,11 @@ document.addEventListener("alpine:init", () => {
         if (history.state?.ghostDelete) history.back();
       });
 
+      const deviceRevokeDialog = this.$refs.deviceRevokeDialog;
+      deviceRevokeDialog.addEventListener("close", () => {
+        if (history.state?.ghostDeviceRevoke) history.back();
+      });
+
       // The in-place editor keeps the same contract: Back closes it, and the
       // popstate handler drops the draft without popping the entry again.
       window.addEventListener("popstate", () => {
@@ -2161,6 +2188,7 @@ document.addEventListener("alpine:init", () => {
         if (emojiPicker.open) emojiPicker.close();
         if (quickPicker.open) quickPicker.close();
         if (deleteDialog.open) deleteDialog.close();
+        if (deviceRevokeDialog.open) deviceRevokeDialog.close();
         if (this.edit.id) this.closeEdit(false);
       });
 
@@ -2410,6 +2438,11 @@ function closeOnboardingIntro() {
 }
 
 document.body.addEventListener("htmx:sseMessage", (e) => {
+  if (e.detail.type === "Revoked") {
+    window.location.replace("/");
+    return;
+  }
+
   if (e.detail.type === "Paired" || e.detail.type === "Sync-Stage") {
     closeOnboardingIntro();
   }

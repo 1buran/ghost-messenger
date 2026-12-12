@@ -1,0 +1,52 @@
+{{define "device-revoke-dialog"}}
+<dialog
+  id="device-revoke-confirm"
+  x-ref="deviceRevokeDialog"
+  @click.self="closeDeviceRevokeDialog()"
+  class="m-auto w-[92vw] max-w-[22rem] rounded-lg border border-ghost-purple/50 bg-[#1a0a2e] p-4 text-ghost-neon shadow-[0_0_30px_rgba(188,19,254,0.35)] backdrop:bg-black/80"
+>
+  <div class="flex items-center justify-between gap-2">
+    <div class="min-w-0 truncate text-[0.85rem] font-bold text-cyan-300">Revoke device</div>
+    <button
+      type="button"
+      @click="closeDeviceRevokeDialog()"
+      class="flex-none cursor-pointer p-1 text-purple-300/70 transition-colors hover:text-rose-400"
+      aria-label="Close revoke dialog"
+      title="Close"
+    >
+      <i data-lucide="x" class="h-4 w-4"></i>
+    </button>
+  </div>
+
+  <p class="mt-3 text-[0.65rem] leading-relaxed text-rose-300">Revoke this device?</p>
+  <p class="mt-2 text-[0.6rem] leading-relaxed text-ghost-neon">
+    It will lose access to this account. If it is online, its local Ghost Messenger data may be
+    destroyed.
+  </p>
+  <p id="device-revoke-status" class="mt-2 text-[0.6rem] text-rose-400"></p>
+
+  <form
+    hx-post="/settings/devices/revoke"
+    hx-swap="none"
+    hx-disabled-elt="find button"
+    hx-target-error="#device-revoke-status"
+    hx-on::after-request="if (event.detail.successful) window.Alpine?.$data(document.body)?.closeDeviceRevokeDialog?.()"
+    class="mt-4 flex gap-2"
+  >
+    <input type="hidden" name="deviceID" :value="deviceRevoke.id" />
+    <button
+      type="button"
+      @click="closeDeviceRevokeDialog()"
+      class="flex flex-1 cursor-pointer items-center justify-center rounded border border-ghost-purple/40 px-2 py-2 text-[0.65rem] uppercase tracking-[0.15em] text-ghost-neon transition-colors hover:bg-ghost-purple/30 disabled:opacity-30"
+    >
+      cancel
+    </button>
+    <button
+      type="submit"
+      class="flex flex-1 cursor-pointer items-center justify-center rounded border border-rose-500/60 px-2 py-2 text-[0.65rem] uppercase tracking-[0.15em] text-rose-300 transition-colors hover:bg-rose-500/20 disabled:opacity-30"
+    >
+      revoke
+    </button>
+  </form>
+</dialog>
+{{end}}

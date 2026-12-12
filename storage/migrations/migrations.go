@@ -26,6 +26,7 @@ func Run(store *storage.Storage) {
 		{id: "migrate_bot_spec_use_internal_ids", fn: MigrateBotSpecUseInternalIDs},
 		{id: "migrate_announce_device_list", fn: MigrateAnnounceDeviceList},
 		{id: "migrate_apply_msglog_acks", fn: MigrateApplyMsglogAcks},
+		{id: "migrate_device_cert_keys", fn: MigrateDeviceCertKeys},
 	}
 
 	for _, m := range all {

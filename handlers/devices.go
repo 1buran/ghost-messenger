@@ -22,6 +22,11 @@ type PeerConnections interface {
 	Connected(id types.PeerID) bool
 }
 
+// DeviceRevoker removes a paired device from the account.
+type DeviceRevoker interface {
+	Revoke(target types.PeerID) error
+}
+
 // DeviceView is one device row rendered in Settings. ID is the primary
 // identifier; Name is shown on the master and is empty on a secondary.
 type DeviceView struct {
@@ -32,6 +37,8 @@ type DeviceView struct {
 	Master  bool
 	Current bool
 	Online  bool
+	// CanRevoke is true only on the account master for another device.
+	CanRevoke bool
 }
 
 // SettingsDevices renders the account devices known by this node. The master
@@ -80,13 +87,14 @@ func SettingsDevices(
 					desktop = localDesktop
 				}
 				devices = append(devices, DeviceView{
-					ID:      id,
-					Name:    name,
-					Desktop: desktop,
-					Issued:  issued,
-					Master:  id == masterID,
-					Current: id == local,
-					Online:  isOnline(id),
+					ID:        id,
+					Name:      name,
+					Desktop:   desktop,
+					Issued:    issued,
+					Master:    id == masterID,
+					Current:   id == local,
+					Online:    isOnline(id),
+					CanRevoke: local == masterID && id != masterID && id != local,
 				})
 				return true
 			})
@@ -117,5 +125,30 @@ func SettingsDevices(
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(buf.Bytes())
+	}
+}
+
+// RevokeDevice handles a master-only device revocation request.
+func RevokeDevice(revoker DeviceRevoker, local, masterID types.PeerID) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if local != masterID || revoker == nil {
+			http.Error(w, "only the master can revoke devices", http.StatusForbidden)
+			return
+		}
+		target := types.PeerID(strings.TrimSpace(r.FormValue("deviceID")))
+		if target == "" || target == local || target == masterID {
+			http.Error(w, "invalid revoke target", http.StatusBadRequest)
+			return
+		}
+		if err := revoker.Revoke(target); err != nil {
+			writeStatus(w, http.StatusBadRequest, "Failed to revoke device: "+err.Error(), "error")
+			return
+		}
+		w.Header().Set("HX-Trigger", "Devices")
+		w.WriteHeader(http.StatusNoContent)
 	}
 }

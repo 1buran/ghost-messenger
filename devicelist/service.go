@@ -5,7 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"iter"
+	"slices"
 	"sort"
 	"time"
 
@@ -13,8 +13,6 @@ import (
 
 	"github.com/libp2p/go-libp2p/core/crypto"
 
-	"github.com/1buran/ghost-messenger/contacts"
-	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
@@ -28,27 +26,9 @@ var (
 	ErrNoAccountKey = errors.New("account key is unavailable")
 	// ErrNoDevices reports an account with no stored device certificate.
 	ErrNoDevices = errors.New("account has no stored devices")
+	// ErrUnknownDevice reports a revoke target that is not part of this account.
+	ErrUnknownDevice = errors.New("device is not part of the account")
 )
-
-// Store lists the stored device certificates.
-type Store interface {
-	LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error
-}
-
-// Contacts enumerates saved contacts.
-type Contacts interface {
-	All() iter.Seq[contacts.Contact]
-}
-
-// Chat stores a control message in the durable outgoing queue.
-type Chat interface {
-	QueueDeviceList(to types.GhostID, payload []byte) (string, error)
-}
-
-// Dispatcher wakes the outbox worker after a control message is stored.
-type Dispatcher interface {
-	Dispatch(msg core.Msg)
-}
 
 // Service issues the account device list, queues it for saved contacts and
 // wakes the durable outbox.
@@ -59,6 +39,7 @@ type Service struct {
 	contacts   Contacts
 	chat       Chat
 	dispatcher Dispatcher
+	revoker    Revoker
 }
 
 // NewService returns a device-list broadcaster. Only the account master has an
@@ -70,6 +51,7 @@ func NewService(
 	contacts Contacts,
 	sender Chat,
 	dispatcher Dispatcher,
+	revoker Revoker,
 ) (*Service, error) {
 	switch {
 	case accountKey == nil:
@@ -92,12 +74,17 @@ func NewService(
 		contacts:   contacts,
 		chat:       sender,
 		dispatcher: dispatcher,
+		revoker:    revoker,
 	}, nil
 }
 
 // Broadcast queues the current signed device list for every saved contact.
 func (s *Service) Broadcast() error {
-	payload, err := s.payload()
+	return s.broadcast()
+}
+
+func (s *Service) broadcast() error {
+	payload, version, err := s.payload()
 	if err != nil {
 		return err
 	}
@@ -108,7 +95,10 @@ func (s *Service) Broadcast() error {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	return s.store.SaveDeviceListVersion(s.accountID, version)
 }
 
 // Send queues the current signed device list for one contact.
@@ -116,14 +106,79 @@ func (s *Service) Send(to types.GhostID) error {
 	if to == "" {
 		return errors.New("contact id is empty")
 	}
-	payload, err := s.payload()
+	payload, version, err := s.payload()
 	if err != nil {
 		return err
 	}
-	return s.queue(to, payload)
+	if err := s.queue(to, payload); err != nil {
+		return err
+	}
+	return s.store.SaveDeviceListVersion(s.accountID, version)
 }
 
-// queue stores the list in the durable outbox and wakes its worker.
+// Revoke removes a device from the account, broadcasts the authoritative
+// device list and queues a durable destroy frame for the target.
+func (s *Service) Revoke(target types.PeerID) error {
+	if target == "" {
+		return ErrUnknownDevice
+	}
+	cert, ok, err := s.store.LoadDevice(target)
+	if err != nil {
+		return fmt.Errorf("failed to load revoke target: %w", err)
+	}
+	if ok {
+		body := cert.GetBody()
+		if body == nil || body.GetAccountId() != string(s.accountID) {
+			return ErrUnknownDevice
+		}
+	}
+	blocked, err := s.store.DeviceBlocked(target)
+	if err != nil {
+		return fmt.Errorf("failed to load device block: %w", err)
+	}
+	if !ok && !blocked {
+		return ErrUnknownDevice
+	}
+	var recipients []types.PeerID
+	if err := s.store.LoadDevices(func(id types.PeerID, cert *protocol.GhostDeviceCert) bool {
+		body := cert.GetBody()
+		if body != nil && body.GetAccountId() == string(s.accountID) {
+			recipients = append(recipients, id)
+		}
+		return true
+	}); err != nil {
+		return fmt.Errorf("failed to load account device peers: %w", err)
+	}
+	found := slices.Contains(recipients, target)
+	if !found {
+		recipients = append(recipients, target)
+	}
+	if err := s.store.BlockDevice(target); err != nil {
+		return fmt.Errorf("failed to block device: %w", err)
+	}
+	if err := s.store.SaveRuntime(AnnouncePendingKey, []byte("pending")); err != nil {
+		return fmt.Errorf("failed to mark device list pending: %w", err)
+	}
+	// Queue destroy while the target is still in the loaded recipient set. A
+	// failure here leaves the certificate blocked but present, so the request can
+	// be retried without losing the destroy instruction.
+	if s.revoker != nil {
+		if err := s.revoker.QueueRevoke(target, recipients); err != nil {
+			return fmt.Errorf("failed to queue device destroy: %w", err)
+		}
+	}
+	if err := s.store.DeleteDevice(target); err != nil {
+		return fmt.Errorf("failed to delete device cert: %w", err)
+	}
+	if err := s.broadcast(); err != nil {
+		return fmt.Errorf("failed to broadcast revoked device list: %w", err)
+	}
+	if err := s.store.SaveRuntime(AnnouncePendingKey, []byte("done")); err != nil {
+		return fmt.Errorf("failed to mark device list done: %w", err)
+	}
+	return nil
+}
+
 func (s *Service) queue(to types.GhostID, payload []byte) error {
 	id, err := s.chat.QueueDeviceList(to, payload)
 	if err != nil {
@@ -133,21 +188,33 @@ func (s *Service) queue(to types.GhostID, payload []byte) error {
 	return nil
 }
 
-func (s *Service) payload() ([]byte, error) {
+func (s *Service) payload() ([]byte, uint64, error) {
 	devices := make([]*protocol.GhostDeviceCert, 0)
-	err := s.store.LoadDevices(func(_ types.PeerID, cert *protocol.GhostDeviceCert) bool {
+	var blockedErr error
+	err := s.store.LoadDevices(func(id types.PeerID, cert *protocol.GhostDeviceCert) bool {
 		body := cert.GetBody()
 		if body == nil || body.GetAccountId() != string(s.accountID) {
+			return true
+		}
+		blocked, err := s.store.DeviceBlocked(id)
+		if err != nil {
+			blockedErr = err
+			return false
+		}
+		if blocked {
 			return true
 		}
 		devices = append(devices, cert)
 		return true
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to load account devices: %w", err)
+		return nil, 0, fmt.Errorf("failed to load account devices: %w", err)
+	}
+	if blockedErr != nil {
+		return nil, 0, fmt.Errorf("failed to check account devices: %w", blockedErr)
 	}
 	if len(devices) == 0 {
-		return nil, ErrNoDevices
+		return nil, 0, ErrNoDevices
 	}
 
 	sort.Slice(devices, func(i, j int) bool {
@@ -156,14 +223,23 @@ func (s *Service) payload() ([]byte, error) {
 			devices[j].GetBody().GetDevicePub(),
 		) < 0
 	})
-	version := uint64(time.Now().UnixNano())
+	version, err := s.store.DeviceListVersion(s.accountID)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to load device list version: %w", err)
+	}
+	now := uint64(time.Now().UnixNano())
+	if version < now {
+		version = now
+	} else {
+		version++
+	}
 	list, err := IssueDeviceList(s.accountKey, devices, version)
 	if err != nil {
-		return nil, fmt.Errorf("failed to issue device list: %w", err)
+		return nil, 0, fmt.Errorf("failed to issue device list: %w", err)
 	}
 	payload, err := proto.Marshal(list)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal device list: %w", err)
+		return nil, 0, fmt.Errorf("failed to marshal device list: %w", err)
 	}
-	return payload, nil
+	return payload, version, nil
 }

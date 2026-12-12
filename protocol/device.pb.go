@@ -163,6 +163,69 @@ func (x *GhostDeviceCert) GetSign() []byte {
 	return nil
 }
 
+// GhostDeviceRevoke is a signed instruction that a device no longer belongs to
+// an account. The target device uses it to destroy its local data; other
+// devices use the authoritative device list to remove the certificate.
+type GhostDeviceRevoke struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AccountId     string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Version       uint64                 `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GhostDeviceRevoke) Reset() {
+	*x = GhostDeviceRevoke{}
+	mi := &file_device_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GhostDeviceRevoke) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GhostDeviceRevoke) ProtoMessage() {}
+
+func (x *GhostDeviceRevoke) ProtoReflect() protoreflect.Message {
+	mi := &file_device_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GhostDeviceRevoke.ProtoReflect.Descriptor instead.
+func (*GhostDeviceRevoke) Descriptor() ([]byte, []int) {
+	return file_device_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GhostDeviceRevoke) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *GhostDeviceRevoke) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *GhostDeviceRevoke) GetVersion() uint64 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
 // GhostDeviceList is the account-key-signed set of devices that may act for the
 // account. version orders broadcasts and is reserved for add/remove updates.
 type GhostDeviceList struct {
@@ -176,7 +239,7 @@ type GhostDeviceList struct {
 
 func (x *GhostDeviceList) Reset() {
 	*x = GhostDeviceList{}
-	mi := &file_device_proto_msgTypes[2]
+	mi := &file_device_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -188,7 +251,7 @@ func (x *GhostDeviceList) String() string {
 func (*GhostDeviceList) ProtoMessage() {}
 
 func (x *GhostDeviceList) ProtoReflect() protoreflect.Message {
-	mi := &file_device_proto_msgTypes[2]
+	mi := &file_device_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -201,7 +264,7 @@ func (x *GhostDeviceList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GhostDeviceList.ProtoReflect.Descriptor instead.
 func (*GhostDeviceList) Descriptor() ([]byte, []int) {
-	return file_device_proto_rawDescGZIP(), []int{2}
+	return file_device_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GhostDeviceList) GetVersion() uint64 {
@@ -243,7 +306,12 @@ const file_device_proto_rawDesc = "" +
 	"\adesktop\x18\x06 \x01(\bR\adesktop\"P\n" +
 	"\x0fGhostDeviceCert\x12)\n" +
 	"\x04body\x18\x01 \x01(\v2\x15.protocol.GhostDeviceR\x04body\x12\x12\n" +
-	"\x04sign\x18\x02 \x01(\fR\x04sign\"t\n" +
+	"\x04sign\x18\x02 \x01(\fR\x04sign\"i\n" +
+	"\x11GhostDeviceRevoke\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\x04R\aversion\"t\n" +
 	"\x0fGhostDeviceList\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\x123\n" +
 	"\adevices\x18\x02 \x03(\v2\x19.protocol.GhostDeviceCertR\adevices\x12\x12\n" +
@@ -261,11 +329,12 @@ func file_device_proto_rawDescGZIP() []byte {
 	return file_device_proto_rawDescData
 }
 
-var file_device_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_device_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_device_proto_goTypes = []any{
-	(*GhostDevice)(nil),     // 0: protocol.GhostDevice
-	(*GhostDeviceCert)(nil), // 1: protocol.GhostDeviceCert
-	(*GhostDeviceList)(nil), // 2: protocol.GhostDeviceList
+	(*GhostDevice)(nil),       // 0: protocol.GhostDevice
+	(*GhostDeviceCert)(nil),   // 1: protocol.GhostDeviceCert
+	(*GhostDeviceRevoke)(nil), // 2: protocol.GhostDeviceRevoke
+	(*GhostDeviceList)(nil),   // 3: protocol.GhostDeviceList
 }
 var file_device_proto_depIdxs = []int32{
 	0, // 0: protocol.GhostDeviceCert.body:type_name -> protocol.GhostDevice
@@ -288,7 +357,7 @@ func file_device_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_device_proto_rawDesc), len(file_device_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

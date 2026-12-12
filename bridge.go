@@ -269,7 +269,25 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		logger.Error("create device service failed", "error", err)
 		return
 	}
-	devices, err := device.NewSession(deviceService, store, deviceRepo, roster, dispatcher)
+	// Only a secondary can be revoked. The master passes no wipe callback, so
+	// even a REVOKE frame naming the master is a no-op locally.
+	var wipeRevokedDevice func()
+	if accountKey == nil {
+		wipeRevokedDevice = func() {
+			bus.NotifyRevoked()
+			time.Sleep(300 * time.Millisecond)
+			StopNode()
+			if err := os.RemoveAll(storagePath); err != nil {
+				logger.Fail("failed to remove revoked device data", "path", storagePath, "error", err)
+				return
+			}
+			if debug {
+				_ = os.Remove("debug-" + string(deviceID) + ".log")
+			}
+			logger.Warn("revoked device data destroyed", "path", storagePath)
+		}
+	}
+	devices, err := device.NewSession(deviceService, store, deviceRepo, roster, dispatcher, wipeRevokedDevice)
 	if err != nil {
 		logger.Error("create device session failed", "error", err)
 		return
@@ -343,9 +361,16 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	var deviceAnnouncer pairing.DeviceAnnouncer
 	var deviceLists *devicelist.Service
+	var deviceRevoker *device.Revoker
 	if accountKey != nil {
+		deviceRevoker, err = device.NewRevoker(h, store, accountKey, id, deviceID)
+		if err != nil {
+			logger.Error("create device revoker failed", "error", err)
+			return
+		}
+		deviceRevoker.Start(ctx)
 		deviceLists, err = devicelist.NewService(
-			accountKey, id, store, roster, messenger, dispatcher,
+			accountKey, id, store, roster, messenger, dispatcher, deviceRevoker,
 		)
 		if err != nil {
 			logger.Error("create device list service failed", "error", err)
@@ -560,7 +585,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences, onboarding, syncContacts))
+	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences, onboarding, syncContacts, devices.Revoked))
 	mux.HandleFunc("POST /sync/contacts/status", handlers.SyncContactsStatus(syncContacts, contactNotifier))
 	if onboardingActive {
 		mux.HandleFunc("POST /onboarding/create", handlers.CreateAccount(onboarding))
@@ -580,6 +605,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("POST /settings/quick", handlers.QuickReaction(preferences))
 	mux.HandleFunc("POST /settings/pairing", handlers.PairDevice(pairingService))
 	mux.HandleFunc("GET /settings/devices", handlers.SettingsDevices(store, id, deviceID, masterID, desktop, dis))
+	mux.HandleFunc("POST /settings/devices/revoke", handlers.RevokeDevice(deviceLists, deviceID, masterID))
 	mux.HandleFunc("/events", handlers.Events(bus, debug))
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))

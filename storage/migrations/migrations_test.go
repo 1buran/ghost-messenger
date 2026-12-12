@@ -180,3 +180,40 @@ func TestMigrateApplyMsglogAcks(t *testing.T) {
 		t.Fatalf("❌ status = %v, want Delivered", message.Status)
 	}
 }
+
+func TestMigrateDeviceCertKeys(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	keys := map[string][]byte{
+		"device:peer-1":         []byte("old-cert"),
+		"device:certs:peer-2":   []byte("new-cert"),
+		"device:blocked:peer-3": []byte("1"),
+	}
+	for key, value := range keys {
+		if err := dbutil.Save(store.Database(), key, value); err != nil {
+			t.Fatalf("❌ save %s: %v", key, err)
+		}
+	}
+
+	if err := MigrateDeviceCertKeys(store); err != nil {
+		t.Fatalf("❌ migration: %v", err)
+	}
+
+	for key, want := range map[string]string{
+		"device:certs:peer-1":   "old-cert",
+		"device:certs:peer-2":   "new-cert",
+		"device:blocked:peer-3": "1",
+	} {
+		got, err := dbutil.Load(store.Database(), key)
+		if err != nil {
+			t.Fatalf("❌ load %s: %v", key, err)
+		}
+		if string(got) != want {
+			t.Fatalf("❌ %s = %q, want %q", key, got, want)
+		}
+	}
+	if _, err := dbutil.Load(store.Database(), "device:peer-1"); err == nil {
+		t.Fatal("❌ old certificate key still exists")
+	}
+}

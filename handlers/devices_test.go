@@ -90,7 +90,7 @@ func TestSettingsDevicesForMaster(t *testing.T) {
 		"Desktop",
 		">Master</span>",
 		"This device",
-		`title="Revoke is not implemented yet"`,
+		`title="Revoke device"`,
 		`data-lucide="monitor"`,
 		`data-lucide="tablet-smartphone"`,
 	} {
@@ -111,6 +111,9 @@ func TestSettingsDevicesForMaster(t *testing.T) {
 	}
 	if got := strings.Count(rr.Body.String(), `title="Offline"`); got != 1 {
 		t.Fatalf("❌ offline device icons = %d, want 1: %s", got, rr.Body.String())
+	}
+	if got := strings.Count(rr.Body.String(), `openDeviceRevoke(`); got != 2 {
+		t.Fatalf("❌ revoke buttons = %d, want 2", got)
 	}
 }
 
@@ -172,5 +175,78 @@ func TestSettingsDevicesRejectsPost(t *testing.T) {
 
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusMethodNotAllowed)
+	}
+}
+
+type fakeDeviceRevoker struct {
+	target types.PeerID
+	err    error
+}
+
+func (f *fakeDeviceRevoker) Revoke(target types.PeerID) error {
+	f.target = target
+	return f.err
+}
+
+func TestRevokeDeviceMasterOnly(t *testing.T) {
+	t.Parallel()
+
+	revoker := new(fakeDeviceRevoker)
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/settings/devices/revoke", strings.NewReader("deviceID=secondary-peer"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	RevokeDevice(revoker, "master-peer", "master-peer")(rr, req)
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("❌ status = %d, want 204: %s", rr.Code, rr.Body.String())
+	}
+	if revoker.target != "secondary-peer" {
+		t.Fatalf("❌ revoked target = %q, want secondary-peer", revoker.target)
+	}
+	if got := rr.Header().Get("HX-Trigger"); got != "Devices" {
+		t.Fatalf("❌ HX-Trigger = %q, want Devices", got)
+	}
+}
+
+func TestRevokeDeviceRejectsSecondaryAndSelf(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name   string
+		local  types.PeerID
+		master types.PeerID
+		target string
+		want   int
+	}{
+		{name: "secondary", local: "secondary-peer", master: "master-peer", target: "other-peer", want: http.StatusForbidden},
+		{name: "self", local: "master-peer", master: "master-peer", target: "master-peer", want: http.StatusBadRequest},
+		{name: "empty", local: "master-peer", master: "master-peer", target: "", want: http.StatusBadRequest},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			revoker := new(fakeDeviceRevoker)
+			body := "deviceID=" + test.target
+			rr := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/settings/devices/revoke", strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			RevokeDevice(revoker, test.local, test.master)(rr, req)
+			if rr.Code != test.want {
+				t.Fatalf("❌ status = %d, want %d", rr.Code, test.want)
+			}
+			if revoker.target != "" {
+				t.Fatalf("❌ revoker called with %q", revoker.target)
+			}
+		})
+	}
+}
+
+func TestSettingsDevicesHidesRevokeEverywhereButMaster(t *testing.T) {
+	t.Parallel()
+
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/settings/devices", nil)
+	SettingsDevices(deviceStoreFixture(), "account-1", "secondary-peer", "master-peer", false, nil)(rr, req)
+	if strings.Contains(rr.Body.String(), "openDeviceRevoke(") {
+		t.Fatal("❌ secondary rendered a revoke button")
 	}
 }

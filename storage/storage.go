@@ -243,6 +243,35 @@ func (s Storage) DeleteDevice(id types.PeerID) error {
 	return nil
 }
 
+// BlockDevice permanently forbids automatic certificate import for id.
+func (s Storage) BlockDevice(id types.PeerID) error { return s.devices.Block(id) }
+
+// DeviceBlocked reports whether the device was revoked.
+func (s Storage) DeviceBlocked(id types.PeerID) (bool, error) { return s.devices.Blocked(id) }
+
+// SaveDeviceListVersion stores the newest applied account device-list version.
+func (s Storage) SaveDeviceListVersion(account types.GhostID, version uint64) error {
+	return s.devices.SaveListVersion(account, version)
+}
+
+// DeviceListVersion returns the newest applied account device-list version.
+func (s Storage) DeviceListVersion(account types.GhostID) (uint64, error) {
+	return s.devices.ListVersion(account)
+}
+
+// QueueDeviceRevoke stores a signed destroy frame until delivery.
+func (s Storage) QueueDeviceRevoke(id types.PeerID, frame []byte) error {
+	return s.devices.QueueRevoke(id, frame)
+}
+
+// LoadDeviceRevokes iterates over pending signed destroy frames.
+func (s Storage) LoadDeviceRevokes(fn func(id types.PeerID, frame []byte) bool) error {
+	return s.devices.LoadRevokes(fn)
+}
+
+// DeleteDeviceRevoke removes a delivered destroy frame.
+func (s Storage) DeleteDeviceRevoke(id types.PeerID) error { return s.devices.DeleteRevoke(id) }
+
 // LoadNodes returns the current master-owned account node list.
 func (s Storage) LoadNodes() (uint64, []*protocol.GhostNode, error) {
 	return s.nodes.LoadNodes()

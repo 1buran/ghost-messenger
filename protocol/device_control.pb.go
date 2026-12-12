@@ -26,6 +26,9 @@ type GhostDeviceControl_Type int32
 const (
 	GhostDeviceControl_CERT_REQUIRED GhostDeviceControl_Type = 0
 	GhostDeviceControl_DEVICE_CERT   GhostDeviceControl_Type = 1
+	// REVOKE tells the target device to destroy its local account data. The
+	// frame carries an account-key signature over the GhostDeviceRevoke body.
+	GhostDeviceControl_REVOKE GhostDeviceControl_Type = 2
 )
 
 // Enum value maps for GhostDeviceControl_Type.
@@ -33,10 +36,12 @@ var (
 	GhostDeviceControl_Type_name = map[int32]string{
 		0: "CERT_REQUIRED",
 		1: "DEVICE_CERT",
+		2: "REVOKE",
 	}
 	GhostDeviceControl_Type_value = map[string]int32{
 		"CERT_REQUIRED": 0,
 		"DEVICE_CERT":   1,
+		"REVOKE":        2,
 	}
 )
 
@@ -77,7 +82,11 @@ type GhostDeviceControl struct {
 	// certificate for. It also prevents answering a request for another account.
 	AccountId string `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	// cert is set on DEVICE_CERT responses.
-	Cert          *GhostDeviceCert `protobuf:"bytes,3,opt,name=cert,proto3" json:"cert,omitempty"`
+	Cert *GhostDeviceCert `protobuf:"bytes,3,opt,name=cert,proto3" json:"cert,omitempty"`
+	// revoke is set on REVOKE frames.
+	Revoke *GhostDeviceRevoke `protobuf:"bytes,4,opt,name=revoke,proto3" json:"revoke,omitempty"`
+	// sign authenticates the revoke body with the account key.
+	Sign          []byte `protobuf:"bytes,5,opt,name=sign,proto3" json:"sign,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -133,19 +142,37 @@ func (x *GhostDeviceControl) GetCert() *GhostDeviceCert {
 	return nil
 }
 
+func (x *GhostDeviceControl) GetRevoke() *GhostDeviceRevoke {
+	if x != nil {
+		return x.Revoke
+	}
+	return nil
+}
+
+func (x *GhostDeviceControl) GetSign() []byte {
+	if x != nil {
+		return x.Sign
+	}
+	return nil
+}
+
 var File_device_control_proto protoreflect.FileDescriptor
 
 const file_device_control_proto_rawDesc = "" +
 	"\n" +
-	"\x14device_control.proto\x12\bprotocol\x1a\fdevice.proto\"\xc5\x01\n" +
+	"\x14device_control.proto\x12\bprotocol\x1a\fdevice.proto\"\x9a\x02\n" +
 	"\x12GhostDeviceControl\x125\n" +
 	"\x04type\x18\x01 \x01(\x0e2!.protocol.GhostDeviceControl.TypeR\x04type\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\tR\taccountId\x12-\n" +
-	"\x04cert\x18\x03 \x01(\v2\x19.protocol.GhostDeviceCertR\x04cert\"*\n" +
+	"\x04cert\x18\x03 \x01(\v2\x19.protocol.GhostDeviceCertR\x04cert\x123\n" +
+	"\x06revoke\x18\x04 \x01(\v2\x1b.protocol.GhostDeviceRevokeR\x06revoke\x12\x12\n" +
+	"\x04sign\x18\x05 \x01(\fR\x04sign\"6\n" +
 	"\x04Type\x12\x11\n" +
 	"\rCERT_REQUIRED\x10\x00\x12\x0f\n" +
-	"\vDEVICE_CERT\x10\x01B,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"
+	"\vDEVICE_CERT\x10\x01\x12\n" +
+	"\n" +
+	"\x06REVOKE\x10\x02B,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"
 
 var (
 	file_device_control_proto_rawDescOnce sync.Once
@@ -165,15 +192,17 @@ var file_device_control_proto_goTypes = []any{
 	(GhostDeviceControl_Type)(0), // 0: protocol.GhostDeviceControl.Type
 	(*GhostDeviceControl)(nil),   // 1: protocol.GhostDeviceControl
 	(*GhostDeviceCert)(nil),      // 2: protocol.GhostDeviceCert
+	(*GhostDeviceRevoke)(nil),    // 3: protocol.GhostDeviceRevoke
 }
 var file_device_control_proto_depIdxs = []int32{
 	0, // 0: protocol.GhostDeviceControl.type:type_name -> protocol.GhostDeviceControl.Type
 	2, // 1: protocol.GhostDeviceControl.cert:type_name -> protocol.GhostDeviceCert
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	3, // 2: protocol.GhostDeviceControl.revoke:type_name -> protocol.GhostDeviceRevoke
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_device_control_proto_init() }

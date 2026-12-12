@@ -23,6 +23,15 @@ message GhostDeviceCert {
   bytes sign = 2;
 }
 
+// GhostDeviceRevoke is a signed instruction that a device no longer belongs to
+// an account. The target device uses it to destroy its local data; other
+// devices use the authoritative device list to remove the certificate.
+message GhostDeviceRevoke {
+  string account_id = 1;
+  string device_id = 2;
+  uint64 version = 3;
+}
+
 // GhostDeviceList is the account-key-signed set of devices that may act for the
 // account. version orders broadcasts and is reserved for add/remove updates.
 message GhostDeviceList {

@@ -1,0 +1,23 @@
+{{define "revoked"}}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="color-scheme" content="dark" />
+    <link href="/static/dist/ghost.css" rel="stylesheet" />
+    <title>Device revoked</title>
+  </head>
+  <body class="flex min-h-screen items-center justify-center bg-[#0d0221] p-6 text-rose-300">
+    <main class="max-w-md rounded border border-rose-500/50 bg-black/40 p-6 text-center shadow-[0_0_30px_rgba(244,63,94,0.25)]">
+      <h1 class="text-lg font-bold uppercase tracking-[0.2em]">Device revoked</h1>
+      <p class="mt-4 text-sm leading-relaxed">
+        This device has been revoked and its local Ghost Messenger data has been erased.
+      </p>
+      <p class="mt-2 text-sm leading-relaxed opacity-70">
+        Restart Ghost Messenger and continue with another account.
+      </p>
+    </main>
+  </body>
+</html>
+{{end}}

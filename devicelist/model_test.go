@@ -2,6 +2,7 @@ package devicelist_test
 
 import (
 	"crypto/rand"
+	"iter"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/1buran/ghost-messenger/contacts"
 	"github.com/1buran/ghost-messenger/devicelist"
 	"github.com/1buran/ghost-messenger/identity"
 	"github.com/1buran/ghost-messenger/protocol"
@@ -28,12 +30,63 @@ func (f fakeDeviceListRoster) AccountPub(id types.GhostID) ([]byte, bool, error)
 	return pub, ok, nil
 }
 
+func (fakeDeviceListRoster) All() iter.Seq[contacts.Contact] {
+	return func(func(contacts.Contact) bool) {}
+}
+
 type fakeDeviceListStore struct {
-	certs map[types.PeerID]*protocol.GhostDeviceCert
+	certs    map[types.PeerID]*protocol.GhostDeviceCert
+	blocked  map[types.PeerID]bool
+	versions map[types.GhostID]uint64
 }
 
 func (f *fakeDeviceListStore) SaveDevice(id types.PeerID, cert *protocol.GhostDeviceCert) error {
 	f.certs[id] = cert
+	return nil
+}
+
+func (f *fakeDeviceListStore) LoadDevice(id types.PeerID) (*protocol.GhostDeviceCert, bool, error) {
+	cert, ok := f.certs[id]
+	return cert, ok, nil
+}
+
+func (f *fakeDeviceListStore) SaveRuntime(string, []byte) error { return nil }
+
+func (f *fakeDeviceListStore) LoadDevices(fn func(types.PeerID, *protocol.GhostDeviceCert) bool) error {
+	for id, cert := range f.certs {
+		if !fn(id, cert) {
+			break
+		}
+	}
+	return nil
+}
+
+func (f *fakeDeviceListStore) DeleteDevice(id types.PeerID) error {
+	delete(f.certs, id)
+	return nil
+}
+
+func (f *fakeDeviceListStore) BlockDevice(id types.PeerID) error {
+	if f.blocked == nil {
+		f.blocked = make(map[types.PeerID]bool)
+	}
+	f.blocked[id] = true
+	return nil
+}
+
+func (f *fakeDeviceListStore) DeviceBlocked(id types.PeerID) (bool, error) {
+	return f.blocked[id], nil
+}
+
+func (f *fakeDeviceListStore) DeviceListVersion(account types.GhostID) (uint64, error) {
+	return f.versions[account], nil
+}
+
+func (f *fakeDeviceListStore) SaveDeviceListVersion(account types.GhostID, version uint64) error {
+	if f.versions == nil {
+		f.versions = make(map[types.GhostID]uint64)
+	}
+	f.versions[account] = version
 	return nil
 }
 
@@ -223,4 +276,62 @@ func mustDeviceListPub(t *testing.T, key crypto.PrivKey) []byte {
 		t.Fatal("❌", err)
 	}
 	return pub
+}
+
+func TestModelRemovesAndBlocksDeviceMissingFromList(t *testing.T) {
+	t.Parallel()
+
+	account, accountID, accountPub := deviceListAccount(t)
+	keep := deviceListCert(t, account, newDeviceListKey(t))
+	drop := deviceListCert(t, account, newDeviceListKey(t))
+	keepEntry, err := identity.VerifyCert(keep)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	dropEntry, err := identity.VerifyCert(drop)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	list, err := devicelist.IssueDeviceList(account, []*protocol.GhostDeviceCert{keep}, 2)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	payload, err := proto.Marshal(list)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &fakeDeviceListStore{
+		certs: map[types.PeerID]*protocol.GhostDeviceCert{
+			keepEntry.DeviceID: keep,
+			dropEntry.DeviceID: drop,
+		},
+	}
+	ack := new(fakeDeviceListAck)
+	model, err := devicelist.NewModel(
+		fakeDeviceListRoster{
+			saved: map[types.GhostID]bool{accountID: true},
+			pubs:  map[types.GhostID][]byte{accountID: accountPub},
+		},
+		store,
+		ack,
+	)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	model.Update(deviceListIncoming(accountID, payload))()
+
+	if _, ok := store.certs[dropEntry.DeviceID]; ok {
+		t.Fatal("❌ revoked device certificate was not removed")
+	}
+	if !store.blocked[dropEntry.DeviceID] {
+		t.Fatal("❌ revoked device was not blocked")
+	}
+	if store.versions[accountID] != 2 {
+		t.Fatalf("❌ stored version = %d, want 2", store.versions[accountID])
+	}
+	if !ack.called {
+		t.Fatal("❌ applied list was not acknowledged")
+	}
 }

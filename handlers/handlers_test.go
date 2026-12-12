@@ -617,17 +617,38 @@ func TestPing(t *testing.T) {
 	}
 }
 
+func TestRootRendersRevokedScreen(t *testing.T) {
+	t.Parallel()
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	rr := httptest.NewRecorder()
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, nil, func() bool { return true })(rr, req)
+
+	if rr.Code != http.StatusGone {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusGone)
+	}
+	if !strings.Contains(rr.Body.String(), "Device revoked") {
+		t.Fatalf("❌ revoked body = %q", rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), `href="/static/dist/ghost.css"`) {
+		t.Fatal("❌ revoked screen does not load the client stylesheet")
+	}
+	if strings.Contains(rr.Body.String(), `id="tab-contacts"`) {
+		t.Fatal("❌ revoked device rendered the normal client")
+	}
+}
+
 func TestRootRendersLayout(t *testing.T) {
 	t.Parallel()
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, nil)(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, nil, nil)(rr, req)
 
 	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("❌ Content-Type = %q, want text/html", ct)
 	}
-	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets", `id="msg-menu"`, `id="msg-edit-park"`, `id="msg-edit-form"`, `id="emoji-picker"`, `id="quick-picker"`, `id="settings-quick"`, `id="pairing-form"`, `hx-post="/settings/pairing"`, `x-ref="pairingLink"`, `x-model="pairLink"`, `data-lucide="monitor-smartphone"`, `sse-swap="Paired,PairFailed"`, `id="settings-devices"`, `hx-get="/settings/devices"`, `hx-trigger="load, sse:Paired, sse:Devices"`, `Sync-Messages`, `hx-post="/react"`, `hx-post="/settings/quick"`, `openQuickPicker(0)`, `name="code"`, "👍", "❤️", `hx-get="/search"`, `hx-indicator=".search-spinner, #chat-history"`, "search-spinner", `data-lucide="chevrons-right"`, "main-nav", "search-open"} {
+	for _, want := range []string{"Alice", `id="tab-contacts"`, `id="tab-nearby"`, `id="tab-pending"`, "Pending Meets", `id="msg-menu"`, `id="msg-edit-park"`, `id="msg-edit-form"`, `id="emoji-picker"`, `id="quick-picker"`, `id="settings-quick"`, `id="pairing-form"`, `hx-post="/settings/pairing"`, `x-ref="pairingLink"`, `x-model="pairLink"`, `data-lucide="monitor-smartphone"`, `sse-swap="Paired,PairFailed"`, `id="settings-devices"`, `hx-get="/settings/devices"`, `hx-trigger="load, sse:Paired, sse:Devices, Devices from:body"`, `Sync-Messages`, `hx-post="/react"`, `hx-post="/settings/quick"`, `openQuickPicker(0)`, `name="code"`, "👍", "❤️", `hx-get="/search"`, `hx-indicator=".search-spinner, #chat-history"`, "search-spinner", `data-lucide="chevrons-right"`, "main-nav", "search-open"} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ Root body does not contain %q: %s", want, rr.Body.String())
 		}
@@ -668,7 +689,7 @@ func TestRootReplaysAPendingMeetRequest(t *testing.T) {
 		alias: "Alice",
 		ok:    true,
 	}
-	Root("me", fakeAliaser{"me": "Me"}, meets, newFakeQuickReactions(), nil, nil)(rr, req)
+	Root("me", fakeAliaser{"me": "Me"}, meets, newFakeQuickReactions(), nil, nil, nil)(rr, req)
 
 	for _, want := range []string{
 		"ghost-AbCdEf12345",
