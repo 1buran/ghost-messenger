@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.33.0] - 2026-12-13
+
+### Added
+
+- Startup logs list every stream protocol with a human-readable name and its
+  version.
+
+### Changed
+
+- A new account lands on Connections after onboarding instead of the boot
+  console, so the name can be set right away.
+- The Connections name field is now one row with an `I AM` prefix on a
+  contact-like background; the hint is shorter, and Settings and Connections
+  share the same top spacing under the navigation bar.
+- Hints, empty states and inactive tabs use a shared readable `violet-400`
+  color; device names and certificate dates use the same muted monospace style.
+
+### Fixed
+
+- The log screen's top fade no longer hides the first lines on mobile.
+
 ## [v0.32.2] - 2026-12-13
 
 ### Fixed
