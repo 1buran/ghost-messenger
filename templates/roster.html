@@ -14,7 +14,7 @@
     hx-get="/roster/contacts"
     hx-trigger="contactsChanged from:body"
     hx-swap="innerHTML"
-  >{{range .Contacts}}{{template "contact" .}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic opacity-40">No contacts yet. Add one in Settings.</div>{{end}}</div>
+  >{{range .Contacts}}{{template "contact" .}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic ghost-hint-color">No contacts yet. Add one in Settings.</div>{{end}}</div>
 </section>
 <section
   id="panel-nearby"
@@ -24,7 +24,7 @@
   x-cloak
   class="roster-panel h-full overflow-y-auto overscroll-contain"
 >
-  <div id="nearby-list" sse-swap="Nearby" hx-swap="innerHTML" class="space-y-2">{{if .NearbyScanned}}{{range .Nearby}}{{template "nearby-item" .}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic opacity-40">No nearbys right now.</div>{{end}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic opacity-40">Scanning for nearbys…</div>{{end}}</div>
+  <div id="nearby-list" sse-swap="Nearby" hx-swap="innerHTML" class="space-y-2">{{if .NearbyScanned}}{{range .Nearby}}{{template "nearby-item" .}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic ghost-hint-color">No nearbys right now.</div>{{end}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic ghost-hint-color">Scanning for nearbys…</div>{{end}}</div>
 </section>
 <section
   id="panel-pending"
@@ -41,11 +41,11 @@
     hx-trigger="load, pendingMeetsChanged from:body"
     hx-swap="innerHTML"
   >
-    <div class="px-2 py-1 text-[0.6rem] italic opacity-40">Loading pending meets…</div>
+    <div class="px-2 py-1 text-[0.6rem] italic ghost-hint-color">Loading pending meets…</div>
   </div>
 </section>
 {{end}}
 
-{{define "contacts-list"}}{{range .}}{{template "contact" .}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic opacity-40">No contacts yet. Add one in Settings.</div>{{end}}{{end}}
+{{define "contacts-list"}}{{range .}}{{template "contact" .}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic ghost-hint-color">No contacts yet. Add one in Settings.</div>{{end}}{{end}}
 
-{{define "nearby-list"}}{{range .}}{{template "nearby-item" .}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic opacity-40">No nearbys right now.</div>{{end}}{{end}}
+{{define "nearby-list"}}{{range .}}{{template "nearby-item" .}}{{else}}<div class="px-2 py-1 text-[0.6rem] italic ghost-hint-color">No nearbys right now.</div>{{end}}{{end}}

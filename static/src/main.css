@@ -8,6 +8,10 @@
 }
 
 @layer utilities {
+  /* Shared color for hints and secondary labels on the dark background. */
+  .ghost-hint-color {
+    @apply text-violet-400;
+  }
   /* Safelist for bot html messages: */
   .bot-slate-200 {
     @apply text-slate-200;
@@ -647,8 +651,8 @@
   word-break: break-word; /* Breaks long strings like PeerIDs */
   overflow-x: hidden; /* Guaranteed no horizontal scroll */
 
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.5) 15%, black 40%, black 100%);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.5) 15%, black 40%, black 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, black 16%, black 100%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, black 16%, black 100%);
   mask-repeat: no-repeat;
   mask-size: 100% 100%;
 }

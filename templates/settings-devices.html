@@ -20,10 +20,10 @@
         {{end}}
       </div>
       {{if .Name}}
-      <div class="mt-0.5 truncate text-[0.65rem] opacity-60">{{.Name}}</div>
+      <div class="mt-0.5 truncate text-[0.6rem] font-mono text-cyan-500/60">{{.Name}}</div>
       {{end}}
       {{if .Issued}}
-      <div class="text-[0.55rem] opacity-40">Issued {{.Issued}}</div>
+      <div class="mt-0.5 truncate text-[0.6rem] font-mono text-cyan-500/60">Issued {{.Issued}}</div>
       {{end}}
     </div>
     {{if .CanRevoke}}
@@ -42,6 +42,6 @@
   {{end}}
 </div>
 {{else}}
-<p class="text-[0.6rem] opacity-40">No devices.</p>
+<p class="text-[0.6rem] ghost-hint-color">No devices.</p>
 {{end}}
 {{end}}

@@ -43,8 +43,8 @@ func TestCreateAccountCompletesOnboarding(t *testing.T) {
 	if !onboarding.created {
 		t.Fatal("❌ CreateAccount was not called")
 	}
-	if got := rr.Header().Get("HX-Redirect"); got != "/" {
-		t.Fatalf("❌ HX-Redirect = %q, want /", got)
+	if got := rr.Header().Get("HX-Redirect"); got != "/#roster" {
+		t.Fatalf("❌ HX-Redirect = %q, want /#roster", got)
 	}
 }
 

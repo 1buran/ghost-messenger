@@ -13,10 +13,6 @@
     }
 }"
 >
-  <h2 class="text-xs uppercase tracking-[0.3em] mb-2 opacity-80">
-    Your name
-  </h2>
-
   <form
     class="flex items-center gap-2"
     hx-post="/set-alias"
@@ -26,16 +22,26 @@
     @htmx:before-request="clear()"
     @htmx:after-request="timeout()"
   >
-    <input
-      type="text"
-      id="myAlias"
-      name="myAlias"
-      value="{{.Meet}}"
-      class="min-w-0 flex-grow rounded border border-purple-900/40 bg-black px-2 py-1.5 text-[0.7rem] text-cyan-300 outline-none"
-      autocomplete="off"
-      spellcheck="false"
-      aria-label="Nickname"
-    />
+    <div
+      class="flex min-w-0 flex-grow items-stretch overflow-hidden rounded border border-purple-900/40 bg-black focus-within:border-violet-700/70"
+    >
+      <label
+        for="myAlias"
+        class="flex flex-none select-none items-center border-r border-purple-900/40 bg-[#16062d] px-2 text-[0.55rem] font-light uppercase tracking-[0.12em] text-ghost-neon"
+      >
+        I am
+      </label>
+      <input
+        type="text"
+        id="myAlias"
+        name="myAlias"
+        value="{{.Meet}}"
+        class="min-w-0 flex-grow bg-transparent px-2 py-1.5 text-[0.7rem] text-cyan-300 outline-none"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Nickname"
+      />
+    </div>
     <button
       type="submit"
       class="flex flex-none cursor-pointer items-center gap-1 whitespace-nowrap rounded border border-ghost-purple/40 px-2 py-1.5 text-[0.55rem] uppercase tracking-[0.1em] text-ghost-neon transition-colors hover:bg-ghost-purple/30"
@@ -47,8 +53,8 @@
     </button>
   </form>
 
-  <p class="mt-1 text-[0.55rem] leading-relaxed opacity-70">
-    There is no limit to changing your name. Have fun, be more ghostly =)
+  <p class="mt-1 text-[0.55rem] leading-relaxed ghost-hint-color">
+    Your name is a mood. Change it whenever.
   </p>
 
   <!-- Status container with fixed height to prevent layout shift -->

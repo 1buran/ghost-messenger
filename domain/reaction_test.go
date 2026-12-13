@@ -110,6 +110,22 @@ func TestDefaultQuickReactionCodes(t *testing.T) {
 	}
 }
 
+func TestQuickPaletteContainsDefaults(t *testing.T) {
+	t.Parallel()
+
+	palette := make(map[string]bool)
+	for _, group := range QuickPaletteGroups() {
+		for _, reaction := range group.Items {
+			palette[reaction.Code] = true
+		}
+	}
+	for _, code := range DefaultQuickReactionCodes() {
+		if !palette[code] {
+			t.Fatalf("❌ default quick reaction %q is missing from the picker palette", code)
+		}
+	}
+}
+
 func TestQuickReactionsByCode(t *testing.T) {
 	t.Parallel()
 

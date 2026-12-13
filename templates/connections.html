@@ -10,7 +10,7 @@
       aria-controls="panel-contacts"
       @click="tab = 'contacts'"
       :aria-selected="tab === 'contacts'"
-      :class="tab === 'contacts' ? 'border-cyan-400 text-cyan-300' : 'border-transparent opacity-45 hover:opacity-75'"
+      :class="tab === 'contacts' ? 'border-cyan-400 text-cyan-300' : 'border-transparent ghost-hint-color hover:text-violet-300'"
       class="flex cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1 py-2 text-[0.5rem] uppercase tracking-[0.12em] transition-colors"
     >
       <i data-lucide="users" stroke-width="1.5" class="h-3 w-3 flex-none"></i>
@@ -23,7 +23,7 @@
       aria-controls="panel-nearby"
       @click="tab = 'nearby'"
       :aria-selected="tab === 'nearby'"
-      :class="tab === 'nearby' ? 'border-cyan-400 text-cyan-300' : 'border-transparent opacity-45 hover:opacity-75'"
+      :class="tab === 'nearby' ? 'border-cyan-400 text-cyan-300' : 'border-transparent ghost-hint-color hover:text-violet-300'"
       class="flex cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1 py-2 text-[0.5rem] uppercase tracking-[0.12em] transition-colors"
     >
       <i data-lucide="scan-search" stroke-width="1.5" class="h-3 w-3 flex-none"></i>
@@ -36,7 +36,7 @@
       aria-controls="panel-pending"
       @click="tab = 'pending'; $dispatch('pendingMeetsChanged')"
       :aria-selected="tab === 'pending'"
-      :class="tab === 'pending' ? 'border-cyan-400 text-cyan-300' : 'border-transparent opacity-45 hover:opacity-75'"
+      :class="tab === 'pending' ? 'border-cyan-400 text-cyan-300' : 'border-transparent ghost-hint-color hover:text-violet-300'"
       class="flex cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1 py-2 text-[0.5rem] uppercase tracking-[0.12em] transition-colors"
     >
       <i data-lucide="hourglass" stroke-width="1.5" class="h-3 w-3 flex-none"></i>

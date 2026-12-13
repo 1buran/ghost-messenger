@@ -36,7 +36,8 @@ func CreateAccount(creator OnboardingCreator) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		w.Header().Set("HX-Redirect", "/")
+		// Land on the roster: the first thing the new account needs is a name.
+		w.Header().Set("HX-Redirect", "/#roster")
 		w.WriteHeader(http.StatusOK)
 	}
 }

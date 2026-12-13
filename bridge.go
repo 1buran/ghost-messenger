@@ -132,7 +132,19 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	logging.SetSink(sse.NotifyLog)
 
 	logger.WithPrefix("⡫").Info("⟨SYSTEM⟩ Boot...")
-	logger.WithPrefix("⢷").Info("Protocol " + protocol.ChatStreamID)
+	for _, p := range []struct{ name, id string }{
+		{"chat", protocol.ChatStreamID},
+		{"file transfer", protocol.FileStreamID},
+		{"device control", protocol.DeviceControlStreamID},
+		{"device pairing", protocol.PairDevicesStreamID},
+		{"contacts pairing", protocol.PairContactsStreamID},
+		{"contacts sync", protocol.SyncContactsStreamID},
+		{"nodes sync", protocol.SyncNodesStreamID},
+		{"messages sync", protocol.SyncMessagesStreamID},
+		{"notices sync", protocol.SyncNoticeStreamID},
+	} {
+		logger.WithPrefix("⢷").Info("Protocol " + p.name + ": " + p.id)
+	}
 	logger.WithPrefix("⡻").Info("Version " + Version)
 
 	tz, _ := time.Now().Zone()
