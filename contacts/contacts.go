@@ -147,28 +147,47 @@ func (s *Service) MergeState(in State) (State, bool, error) {
 }
 
 // EnsureStates creates initial replicated states for contacts written before
-// the CRDT state existed. It is safe to call on every start.
+// the CRDT state existed and folds an already stored bot spec into an existing
+// state. It is safe to call on every start.
 func (s *Service) EnsureStates() error {
-	type missing struct {
+	type item struct {
 		id  types.GhostID
 		bot bool
 	}
-	items := make([]missing, 0)
+	items := make([]item, 0)
 	if err := s.repo.LoadPeers(func(id types.GhostID, _ string, bot bool) bool {
-		if _, ok, err := s.repo.LoadContactState(id); err == nil && !ok {
-			items = append(items, missing{id: id, bot: bot})
-		}
+		items = append(items, item{id: id, bot: bot})
 		return true
 	}); err != nil {
 		return fmt.Errorf("failed to list contacts for state bootstrap: %w", err)
 	}
 
 	for _, item := range items {
-		record, ok, err := s.record(item.id)
+		state, ok, err := s.repo.LoadContactState(item.id)
 		if err != nil {
 			return err
 		}
-		if !ok {
+		if ok && !state.Deleted() {
+			spec := s.loadSpec(item.id)
+			if len(state.Record.Spec) > 0 || len(spec) == 0 {
+				continue
+			}
+			state.Record.Spec = slices.Clone(spec)
+			state.Record.Bot = true
+			state.UpdatedAt = time.Now().UnixNano()
+			if _, _, err := s.repo.MergeContactState(state); err != nil {
+				return err
+			}
+			continue
+		}
+		if ok && state.Deleted() {
+			continue
+		}
+		record, saved, err := s.record(item.id)
+		if err != nil {
+			return err
+		}
+		if !saved {
 			continue
 		}
 		record.Bot = item.bot
@@ -430,6 +449,16 @@ func (s *Service) ExitRoom(room string) {
 func (s *Service) UpdateBotSpec(bot types.GhostID, bs64 []byte) {
 	if err := s.repo.UpdateSpec(bot, bs64); err != nil {
 		fmt.Printf("GHOST: update spec error: %s", err)
+		return
+	}
+	record, ok, err := s.record(bot)
+	if err != nil || !ok {
+		return
+	}
+	record.Bot = true
+	record.Spec = slices.Clone(bs64)
+	if err := s.saveRecord(record); err != nil {
+		fmt.Printf("GHOST: update spec state error: %s", err)
 	}
 }
 
@@ -445,6 +474,15 @@ func (s *Service) LoadBotSpec(bot types.GhostID) (data []byte) {
 		return nil
 	}
 	return
+}
+
+// loadSpec returns a stored bot manifest, treating a missing key as no spec.
+func (s *Service) loadSpec(id types.GhostID) []byte {
+	spec, err := s.repo.LoadSpec(id)
+	if err != nil {
+		return nil
+	}
+	return slices.Clone(spec)
 }
 
 func (s *Service) saveRecord(record Record) error {
@@ -488,7 +526,11 @@ func (s *Service) record(id types.GhostID) (Record, bool, error) {
 		if state.Deleted() {
 			return Record{}, false, nil
 		}
-		return state.Record, true, nil
+		record := state.Record
+		if len(record.Spec) == 0 {
+			record.Spec = s.loadSpec(id)
+		}
+		return record, true, nil
 	}
 	if !s.repo.PeerSaved(id) {
 		return Record{}, false, nil
@@ -508,6 +550,7 @@ func (s *Service) record(id types.GhostID) (Record, bool, error) {
 	if err != nil {
 		return Record{}, false, fmt.Errorf("failed to load contact tags: %w", err)
 	}
+	spec := s.loadSpec(id)
 	return Record{
 		ID:         id,
 		Alias:      s.repo.Alias(id),
@@ -515,6 +558,7 @@ func (s *Service) record(id types.GhostID) (Record, bool, error) {
 		AccountPub: pub,
 		Bot:        s.repo.BotFlag(id),
 		Tags:       tags,
+		Spec:       slices.Clone(spec),
 	}, true, nil
 }
 

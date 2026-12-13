@@ -415,3 +415,18 @@ func TestServiceAccountPubFallsBackToNode(t *testing.T) {
 		t.Fatalf("❌ AccountPub() = %x, want %x", got, want)
 	}
 }
+
+func TestUpdateBotSpecUpdatesContactState(t *testing.T) {
+	t.Parallel()
+
+	svc, repo := newTestService()
+	spec := []byte("W0NPTU1BTkRTXQovc3RhcnQ6IHN0YXJ0Cg==")
+	svc.UpdateBotSpec("ghost-1", spec)
+	state, ok, err := repo.LoadContactState("ghost-1")
+	if err != nil || !ok {
+		t.Fatalf("❌ LoadContactState = (_, %v, %v)", ok, err)
+	}
+	if !bytes.Equal(state.Record.Spec, spec) {
+		t.Fatalf("❌ state spec = %q, want %q", state.Record.Spec, spec)
+	}
+}

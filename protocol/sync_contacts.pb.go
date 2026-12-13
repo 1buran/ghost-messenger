@@ -121,15 +121,17 @@ func (GhostContactSync_Type) EnumDescriptor() ([]byte, []int) {
 // operation and updated_at. updated_at is the local UnixNano timestamp of the
 // last change.
 type GhostContact struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Alias         string                 `protobuf:"bytes,2,opt,name=alias,proto3" json:"alias,omitempty"`
-	Node          string                 `protobuf:"bytes,3,opt,name=node,proto3" json:"node,omitempty"`
-	AccountPub    []byte                 `protobuf:"bytes,4,opt,name=account_pub,json=accountPub,proto3" json:"account_pub,omitempty"`
-	Bot           bool                   `protobuf:"varint,5,opt,name=bot,proto3" json:"bot,omitempty"`
-	Tags          []string               `protobuf:"bytes,6,rep,name=tags,proto3" json:"tags,omitempty"`
-	Operation     GhostContact_Operation `protobuf:"varint,7,opt,name=operation,proto3,enum=protocol.GhostContact_Operation" json:"operation,omitempty"`
-	UpdatedAt     int64                  `protobuf:"varint,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Alias      string                 `protobuf:"bytes,2,opt,name=alias,proto3" json:"alias,omitempty"`
+	Node       string                 `protobuf:"bytes,3,opt,name=node,proto3" json:"node,omitempty"`
+	AccountPub []byte                 `protobuf:"bytes,4,opt,name=account_pub,json=accountPub,proto3" json:"account_pub,omitempty"`
+	Bot        bool                   `protobuf:"varint,5,opt,name=bot,proto3" json:"bot,omitempty"`
+	Tags       []string               `protobuf:"bytes,6,rep,name=tags,proto3" json:"tags,omitempty"`
+	Operation  GhostContact_Operation `protobuf:"varint,7,opt,name=operation,proto3,enum=protocol.GhostContact_Operation" json:"operation,omitempty"`
+	UpdatedAt  int64                  `protobuf:"varint,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// Base64-encoded bot command manifest, empty for a non-bot or an old client.
+	Spec          []byte `protobuf:"bytes,9,opt,name=spec,proto3" json:"spec,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -218,6 +220,13 @@ func (x *GhostContact) GetUpdatedAt() int64 {
 		return x.UpdatedAt
 	}
 	return 0
+}
+
+func (x *GhostContact) GetSpec() []byte {
+	if x != nil {
+		return x.Spec
+	}
+	return nil
 }
 
 // GhostContactAck reports the receiver's current state for one contact. The
@@ -366,7 +375,7 @@ var File_sync_contacts_proto protoreflect.FileDescriptor
 
 const file_sync_contacts_proto_rawDesc = "" +
 	"\n" +
-	"\x13sync_contacts.proto\x12\bprotocol\"\x93\x02\n" +
+	"\x13sync_contacts.proto\x12\bprotocol\"\xa7\x02\n" +
 	"\fGhostContact\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05alias\x18\x02 \x01(\tR\x05alias\x12\x12\n" +
@@ -377,7 +386,8 @@ const file_sync_contacts_proto_rawDesc = "" +
 	"\x04tags\x18\x06 \x03(\tR\x04tags\x12>\n" +
 	"\toperation\x18\a \x01(\x0e2 .protocol.GhostContact.OperationR\toperation\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\b \x01(\x03R\tupdatedAt\"#\n" +
+	"updated_at\x18\b \x01(\x03R\tupdatedAt\x12\x12\n" +
+	"\x04spec\x18\t \x01(\fR\x04spec\"#\n" +
 	"\tOperation\x12\n" +
 	"\n" +
 	"\x06UPDATE\x10\x00\x12\n" +

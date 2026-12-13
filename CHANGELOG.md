@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Bot command manifests now replicate as part of the contact state, so a bot
+  contact synced to another account device keeps its command menu instead of
+  showing only `/start`.
+
 ## [v0.32.1] - 2026-12-13
 
 ### Added

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -684,4 +685,29 @@ func newContactRecord(t *testing.T) contacts.Record {
 		t.Fatal("❌", err)
 	}
 	return contacts.Record{ID: id, Alias: "Bob", Node: node, AccountPub: pub, Tags: []string{"work"}}
+}
+
+func TestContactSpecRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	record := newContactRecord(t)
+	record.Bot = true
+	record.Spec = []byte("W0NPTU1BTkRTXQovc3RhcnQ6IHN0YXJ0Cg==")
+	state := contacts.State{
+		Record: record, Operation: contacts.OperationUpdate, UpdatedAt: 10,
+	}
+	if err := ValidateState(state); err != nil {
+		t.Fatalf("❌ ValidateState() error = %v", err)
+	}
+	got, err := contactStateFromProto(contactToProto(state))
+	if err != nil {
+		t.Fatalf("❌ contactStateFromProto() error = %v", err)
+	}
+	if !slices.Equal(got.Record.Spec, record.Spec) {
+		t.Fatalf("❌ spec = %q, want %q", got.Record.Spec, record.Spec)
+	}
+	got.Record.Spec = []byte("bm90IGEgc3BlYw==")
+	if err := ValidateState(got); err == nil {
+		t.Fatal("❌ ValidateState accepted an invalid bot spec")
+	}
 }

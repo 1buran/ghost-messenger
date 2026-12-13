@@ -63,6 +63,7 @@ func contactToProto(state contacts.State) *protocol.GhostContact {
 		AccountPub: slices.Clone(state.Record.AccountPub),
 		Bot:        state.Record.Bot,
 		Tags:       sortedTags(state.Record.Tags),
+		Spec:       slices.Clone(state.Record.Spec),
 		Operation:  operation,
 		UpdatedAt:  state.UpdatedAt,
 	}
@@ -89,6 +90,7 @@ func contactStateFromProto(contact *protocol.GhostContact) (contacts.State, erro
 			AccountPub: slices.Clone(contact.GetAccountPub()),
 			Bot:        contact.GetBot(),
 			Tags:       sortedTags(contact.GetTags()),
+			Spec:       slices.Clone(contact.GetSpec()),
 		},
 		Operation: operation,
 		UpdatedAt: contact.GetUpdatedAt(),

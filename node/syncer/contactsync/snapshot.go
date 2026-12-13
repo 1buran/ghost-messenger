@@ -2,6 +2,7 @@ package contactsync
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -328,6 +329,15 @@ func ValidateRecord(record contacts.Record) error {
 			return fmt.Errorf("contact %s tag %q is duplicated", record.ID, tag)
 		}
 		seen[tag] = struct{}{}
+	}
+	if len(record.Spec) > 0 {
+		if !domain.IsBase64(string(record.Spec)) {
+			return fmt.Errorf("contact %s bot spec is invalid", record.ID)
+		}
+		decoded, err := base64.StdEncoding.DecodeString(string(record.Spec))
+		if err != nil || !domain.IsSpec(decoded) {
+			return fmt.Errorf("contact %s bot spec is invalid", record.ID)
+		}
 	}
 	return nil
 }

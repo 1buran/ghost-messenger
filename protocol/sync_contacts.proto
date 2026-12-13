@@ -21,6 +21,8 @@ message GhostContact {
   repeated string tags = 6;
   Operation operation = 7;
   int64 updated_at = 8;
+  // Base64-encoded bot command manifest, empty for a non-bot or an old client.
+  bytes spec = 9;
 }
 
 // GhostContactAck reports the receiver's current state for one contact. The

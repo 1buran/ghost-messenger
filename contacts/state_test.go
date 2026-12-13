@@ -16,6 +16,7 @@ func (f *fakeRepo) LoadContactState(id types.GhostID) (State, bool, error) {
 			AccountPub: f.accountPubs[id],
 			Bot:        f.bot[id],
 			Tags:       f.tags[id],
+			Spec:       f.spec[id],
 		},
 		Operation: OperationUpdate,
 		UpdatedAt: 1,
@@ -74,6 +75,12 @@ func (f *fakeRepo) MergeContactState(in State) (State, bool, error) {
 		f.botMarked = in.Record.ID
 	}
 	f.tags[in.Record.ID] = in.Record.Tags
+	if len(in.Record.Spec) > 0 {
+		if f.spec == nil {
+			f.spec = make(map[types.GhostID][]byte)
+		}
+		f.spec[in.Record.ID] = in.Record.Spec
+	}
 	if len(in.Record.Tags) > 0 {
 		f.savedTag, f.savedTagVal = in.Record.ID, in.Record.Tags[len(in.Record.Tags)-1]
 	}

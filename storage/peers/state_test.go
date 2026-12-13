@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/1buran/ghost-messenger/contacts"
+	"github.com/1buran/ghost-messenger/storage/specs"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -182,5 +183,53 @@ func TestDeleteRemovesContactState(t *testing.T) {
 	}
 	if _, ok, err := repo.LoadContactState(record.ID); err != nil || ok {
 		t.Fatalf("❌ LoadContactState after Delete = (%v, %v), want missing", ok, err)
+	}
+}
+
+func TestMergeContactStateCarriesSpec(t *testing.T) {
+	t.Parallel()
+
+	repo := New(newTestDB(t))
+	record := contacts.Record{
+		ID:         "contact-spec",
+		Alias:      "Bot",
+		Node:       "peer-spec",
+		AccountPub: []byte("pub-spec"),
+		Bot:        true,
+		Spec:       []byte("U1BFQw=="),
+	}
+	if _, _, err := repo.MergeContactState(contacts.State{
+		Record: record, Operation: contacts.OperationUpdate, UpdatedAt: 1,
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+	state, ok, err := repo.LoadContactState(record.ID)
+	if err != nil || !ok {
+		t.Fatalf("❌ LoadContactState = (_, %v, %v)", ok, err)
+	}
+	if !slices.Equal(state.Record.Spec, record.Spec) {
+		t.Fatalf("❌ spec = %q, want %q", state.Record.Spec, record.Spec)
+	}
+	if got, err := specs.New(repo.db).Load(record.ID); err != nil || !slices.Equal(got, record.Spec) {
+		t.Fatalf("❌ stored spec = (%q, %v), want %q", got, err, record.Spec)
+	}
+
+	updated := record
+	updated.Alias = "Renamed"
+	updated.Spec = nil
+	if _, _, err := repo.MergeContactState(contacts.State{
+		Record: updated, Operation: contacts.OperationUpdate, UpdatedAt: 2,
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+	state, ok, err = repo.LoadContactState(record.ID)
+	if err != nil || !ok {
+		t.Fatalf("❌ LoadContactState after update = (_, %v, %v)", ok, err)
+	}
+	if !slices.Equal(state.Record.Spec, record.Spec) {
+		t.Fatalf("❌ spec after update = %q, want preserved %q", state.Record.Spec, record.Spec)
+	}
+	if got, err := specs.New(repo.db).Load(record.ID); err != nil || !slices.Equal(got, record.Spec) {
+		t.Fatalf("❌ stored spec after update = (%q, %v), want %q", got, err, record.Spec)
 	}
 }

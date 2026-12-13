@@ -14,7 +14,10 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
-const stateSuffix = ":state"
+const (
+	stateSuffix   = ":state"
+	specKeyPrefix = "spec:"
+)
 
 // stateMeta is stored under peer:<id>:state. The contact data itself stays in
 // the existing peer:<id>:alias/node/account_pub/tag:* keys.
@@ -22,6 +25,7 @@ type stateMeta struct {
 	UpdatedAt int64              `json:"updated_at"`
 	Operation contacts.Operation `json:"operation"`
 	Bot       bool               `json:"bot"`
+	Spec      []byte             `json:"spec,omitempty"`
 }
 
 func contactStateKey(id types.GhostID) string {
@@ -112,6 +116,9 @@ func (r Repo) MergeContactState(in contacts.State) (contacts.State, bool, error)
 		if err != nil {
 			return err
 		}
+		if ok && len(in.Record.Spec) == 0 {
+			in.Record.Spec = append([]byte(nil), current.Record.Spec...)
+		}
 		if ok && !in.After(current) {
 			out = current
 			return nil
@@ -164,7 +171,7 @@ func loadContactStateTxn(txn *badger.Txn, id types.GhostID) (contacts.State, boo
 	}
 
 	state := contacts.State{
-		Record:    contacts.Record{ID: id, Bot: meta.Bot},
+		Record:    contacts.Record{ID: id, Bot: meta.Bot, Spec: append([]byte(nil), meta.Spec...)},
 		Operation: meta.Operation,
 		UpdatedAt: meta.UpdatedAt,
 	}
@@ -175,6 +182,7 @@ func loadContactStateTxn(txn *badger.Txn, id types.GhostID) (contacts.State, boo
 	if err != nil {
 		return contacts.State{}, false, err
 	}
+	record.Spec = append([]byte(nil), meta.Spec...)
 	state.Record = record
 	return state, true, nil
 }
@@ -276,6 +284,11 @@ func replaceContactDataTxn(txn *badger.Txn, record contacts.Record) error {
 			return err
 		}
 	}
+	if len(record.Spec) > 0 {
+		if err := txn.Set([]byte(specKeyPrefix+string(id)), record.Spec); err != nil {
+			return err
+		}
+	}
 	for _, tag := range record.Tags {
 		if tag == "" {
 			continue
@@ -301,6 +314,7 @@ func saveStateMetaTxn(txn *badger.Txn, state contacts.State) error {
 		UpdatedAt: state.UpdatedAt,
 		Operation: state.Operation,
 		Bot:       state.Record.Bot,
+		Spec:      state.Record.Spec,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to marshal contact state: %w", err)

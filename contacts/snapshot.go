@@ -19,6 +19,9 @@ type Record struct {
 	AccountPub []byte
 	Bot        bool
 	Tags       []string
+	// Spec is the base64-encoded bot command manifest. It is empty for a
+	// non-bot and for an old client that did not replicate specs yet.
+	Spec []byte
 }
 
 // Snapshot returns all contacts with their node, account key and tags. The
@@ -52,6 +55,7 @@ func (s *Service) Snapshot() ([]Record, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to load contact %s tags: %w", contact.ID, err)
 		}
+		spec, _ := s.repo.LoadSpec(contact.ID)
 
 		records = append(records, Record{
 			ID:         contact.ID,
@@ -60,6 +64,7 @@ func (s *Service) Snapshot() ([]Record, error) {
 			AccountPub: accountPub,
 			Bot:        contact.Bot,
 			Tags:       tags,
+			Spec:       slices.Clone(spec),
 		})
 	}
 
@@ -107,6 +112,11 @@ func (s *Service) ApplySnapshot(records []Record) error {
 		for _, tag := range record.Tags {
 			if err := s.repo.SaveTag(record.ID, tag); err != nil {
 				return fmt.Errorf("failed to save contact %s tag %q: %w", record.ID, tag, err)
+			}
+		}
+		if len(record.Spec) > 0 {
+			if err := s.repo.UpdateSpec(record.ID, record.Spec); err != nil {
+				return fmt.Errorf("failed to save contact %s spec: %w", record.ID, err)
 			}
 		}
 	}
