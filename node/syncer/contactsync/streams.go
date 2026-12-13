@@ -56,6 +56,7 @@ func (s *Syncer) handlePush(ctx context.Context, remote types.PeerID, frame *pro
 
 	acks := make([]*protocol.GhostContactAck, 0, len(frame.GetContacts()))
 	newer := make([]*protocol.GhostContact, 0)
+	applied := 0
 	for _, incoming := range frame.GetContacts() {
 		state, err := contactStateFromProto(incoming)
 		if err != nil {
@@ -70,6 +71,9 @@ func (s *Syncer) handlePush(ctx context.Context, remote types.PeerID, frame *pro
 		if err != nil {
 			logger.Warn("failed to merge contact state", "peer", remote, "contact", state.Record.ID, "error", err)
 			continue
+		}
+		if changed {
+			applied++
 		}
 		if cur.Deleted() {
 			s.purgeRemote(cur.Record.ID)
@@ -86,6 +90,10 @@ func (s *Syncer) handlePush(ctx context.Context, remote types.PeerID, frame *pro
 			ContactId: string(cur.Record.ID),
 			UpdatedAt: cur.UpdatedAt,
 		})
+	}
+	if len(acks) > 0 {
+		logger.Info("contacts sync received",
+			"peer", remote, "contacts", len(acks), "applied", applied)
 	}
 	if len(newer) > 0 {
 		if err := s.sendPush(ctx, remote, newer); err != nil {

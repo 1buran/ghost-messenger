@@ -83,6 +83,11 @@ func (s *Syncer) handleNodesPush(ctx context.Context, remote types.PeerID, frame
 	}
 	if err := s.sendNodesAck(ctx, remote, nodes.GetVersion()); err != nil {
 		logger.Warn("failed to acknowledge nodes", "peer", remote, "error", err)
+		return
+	}
+	if accepted {
+		logger.Success("nodes sync applied", "peer", remote,
+			"version", nodes.GetVersion(), "nodes", len(nodes.GetNodes()))
 	}
 }
 

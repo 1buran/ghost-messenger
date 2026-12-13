@@ -179,5 +179,5 @@ func (m *Model) apply(in *protocol.Incoming) {
 		return
 	}
 	m.acknowledge(in)
-	logger.Debug("applied the account device list", "peer", from, "devices", len(entries))
+	logger.Success("device list applied", "peer", from, "devices", len(entries), "version", list.GetVersion())
 }

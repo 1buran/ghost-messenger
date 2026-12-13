@@ -90,15 +90,22 @@ func (s *Service) broadcast() error {
 	}
 
 	var errs []error
+	queued := 0
 	for contact := range s.contacts.All() {
 		if err := s.queue(contact.ID, payload); err != nil {
 			errs = append(errs, err)
+			continue
 		}
+		queued++
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	return s.store.SaveDeviceListVersion(s.accountID, version)
+	if err := s.store.SaveDeviceListVersion(s.accountID, version); err != nil {
+		return err
+	}
+	logger.Success("device list broadcast", "contacts", queued, "version", version)
+	return nil
 }
 
 // Send queues the current signed device list for one contact.
@@ -113,7 +120,11 @@ func (s *Service) Send(to types.GhostID) error {
 	if err := s.queue(to, payload); err != nil {
 		return err
 	}
-	return s.store.SaveDeviceListVersion(s.accountID, version)
+	if err := s.store.SaveDeviceListVersion(s.accountID, version); err != nil {
+		return err
+	}
+	logger.Success("device list sent", "contact", to, "version", version)
+	return nil
 }
 
 // Revoke removes a device from the account, broadcasts the authoritative
@@ -176,6 +187,7 @@ func (s *Service) Revoke(target types.PeerID) error {
 	if err := s.store.SaveRuntime(AnnouncePendingKey, []byte("done")); err != nil {
 		return fmt.Errorf("failed to mark device list done: %w", err)
 	}
+	logger.Success("device revoked", "device", target)
 	return nil
 }
 

@@ -100,7 +100,10 @@ func (s *Syncer) handlePairContactsRequest(ctx context.Context, remote types.Pee
 	}
 	if err := s.sendPairContacts(ctx, remote, snapshot); err != nil {
 		logger.Warn("failed to send contact snapshot", "peer", remote, "error", err)
+		return
 	}
+	logger.Success("contact snapshot sent", "peer", remote,
+		"contacts", len(snapshot.GetContacts()), "devices", len(snapshot.GetContactDeviceCerts()))
 }
 
 func (s *Syncer) handlePairContacts(ctx context.Context, remote types.PeerID, frame *protocol.GhostPairContacts) {
@@ -135,6 +138,8 @@ func (s *Syncer) handlePairContacts(ctx context.Context, remote types.PeerID, fr
 		logger.Warn("failed to apply contact snapshot", "peer", remote, "error", err)
 		return
 	}
+	logger.Success("contact snapshot applied", "peer", remote,
+		"contacts", len(snapshot.GetContacts()), "devices", len(snapshot.GetContactDeviceCerts()))
 	for _, contact := range snapshot.GetContacts() {
 		if err := s.acks.Register(
 			local.AccountID, remote, types.GhostID(contact.GetId()), contact.GetUpdatedAt(),

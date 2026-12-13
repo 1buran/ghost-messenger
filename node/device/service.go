@@ -60,6 +60,7 @@ func (d *Service) Handle(s network.Stream) {
 		logger.Fail("failed to read device control", "error", err)
 		return
 	}
+	logger.Info("device control received", "peer", s.Conn().RemotePeer(), "type", ctl.GetType().String())
 
 	switch ctl.GetType() {
 	case protocol.GhostDeviceControl_CERT_REQUIRED:
@@ -82,7 +83,9 @@ func (d *Service) handleCertRequired(s network.Stream, ctl *protocol.GhostDevice
 		Cert:      d.cert,
 	}); err != nil {
 		logger.Warn("failed to write device cert", "error", err)
+		return
 	}
+	logger.Success("device cert sent", "peer", s.Conn().RemotePeer(), "account", d.accountID)
 }
 
 // Request asks the peer for its device certificate for accountID.
@@ -112,6 +115,7 @@ func (d *Service) Request(
 	}); err != nil {
 		return nil, fmt.Errorf("failed to write device control: %w", err)
 	}
+	logger.Info("device cert requested", "peer", peerID, "account", accountID)
 
 	ctl, err := protocol.ReadDeviceControl(s)
 	if err != nil {
@@ -120,5 +124,6 @@ func (d *Service) Request(
 	if ctl.GetType() != protocol.GhostDeviceControl_DEVICE_CERT || ctl.GetCert() == nil {
 		return nil, errors.New("unexpected device control response")
 	}
+	logger.Success("device cert received", "peer", peerID, "account", accountID)
 	return ctl.GetCert(), nil
 }

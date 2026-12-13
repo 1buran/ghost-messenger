@@ -97,7 +97,11 @@ func (s *Syncer) sendNodesIfNeeded(ctx context.Context, accountID types.GhostID,
 		Nodes: &protocol.GhostNodes{Version: version, Nodes: nodes},
 		Id:    protocol.NewMessageID(),
 	}
-	return s.sendNodesFrame(ctx, peer, frame, true)
+	if err := s.sendNodesFrame(ctx, peer, frame, true); err != nil {
+		return err
+	}
+	logger.Success("nodes sync sent", "peer", peer, "version", version, "nodes", len(nodes))
+	return nil
 }
 
 func (s *Syncer) sendNodesAck(ctx context.Context, peer types.PeerID, version uint64) error {
@@ -106,7 +110,11 @@ func (s *Syncer) sendNodesAck(ctx context.Context, peer types.PeerID, version ui
 		AckedVersion: version,
 		Id:           protocol.NewMessageID(),
 	}
-	return s.sendNodesFrame(ctx, peer, frame, false)
+	if err := s.sendNodesFrame(ctx, peer, frame, false); err != nil {
+		return err
+	}
+	logger.Info("nodes sync acknowledged", "peer", peer, "version", version)
+	return nil
 }
 
 func (s *Syncer) sendContactFrame(ctx context.Context, peer types.PeerID, frame *protocol.GhostContactSync) error {

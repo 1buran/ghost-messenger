@@ -97,6 +97,7 @@ func (s *Service) Response(
 	if err != nil {
 		return nil, fmt.Errorf("failed to load msglog events: %w", err)
 	}
+	logger.Success("msglog served", "peer", remote, "chat", chat, "events", len(events))
 	return &protocol.SyncMessagesResponse{Events: events}, nil
 }
 

@@ -91,6 +91,8 @@ func (s *Session) HandleControl(stream network.Stream) {
 		logger.Fail("failed to read device control", "error", err)
 		return
 	}
+	logger.Info("device control received",
+		"peer", stream.Conn().RemotePeer(), "type", ctl.GetType().String())
 
 	switch ctl.GetType() {
 	case protocol.GhostDeviceControl_CERT_REQUIRED:
@@ -139,7 +141,7 @@ func (s *Session) handleRevoke(remote peer.ID, ctl *protocol.GhostDeviceControl)
 			logger.Warn("failed to delete revoked device", "device", revoke.GetDeviceId(), "error", err)
 			return
 		}
-		logger.Debug("removed revoked account device", "device", revoke.GetDeviceId())
+		logger.Success("revoked account device removed", "device", revoke.GetDeviceId())
 		return
 	}
 	logger.Warn("device revoked by the account owner; destroying local data")
@@ -189,7 +191,7 @@ func (s *Session) acceptIncomingCert(remote peer.ID, ctl *protocol.GhostDeviceCo
 		return
 	}
 
-	logger.Debug("accepted device cert", "peer", peerID, "account", accountID)
+	logger.Success("device cert accepted", "peer", peerID, "account", accountID)
 	s.Drain(peerID, entry)
 }
 

@@ -89,13 +89,17 @@ func (s *Syncer) gossipContactChangesTo(ctx context.Context, accountID types.Gho
 	}
 
 	pending := make([]*protocol.GhostContact, 0)
+	pushed := 0
 
 	flush := func() {
 		if len(pending) == 0 {
 			return
 		}
+		count := len(pending)
 		if err := s.sendPush(ctx, peer, pending); err != nil {
 			logger.Warn("failed to push contacts", "peer", peer, "error", err)
+		} else {
+			pushed += count
 		}
 		pending = pending[:0]
 	}
@@ -111,6 +115,9 @@ func (s *Syncer) gossipContactChangesTo(ctx context.Context, accountID types.Gho
 	}
 
 	flush()
+	if pushed > 0 {
+		logger.Success("contacts sync complete", "peer", peer, "contacts", pushed)
+	}
 
 	if s.masterKey(accountID) != nil {
 		_ = s.sendNodesIfNeeded(ctx, accountID, peer)
