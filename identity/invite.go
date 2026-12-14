@@ -14,42 +14,23 @@ import (
 )
 
 const (
-	inviteScheme         = "ghost"
-	inviteHost           = "add"
-	inviteVersion        = "1"
-	inviteVersionAccount = "2"
+	inviteScheme  = "ghost"
+	inviteHost    = "add"
+	inviteVersion = "2"
 
 	// maxInviteAlias bounds the name carried by an invite. ValidateAlias has no
 	// upper bound, and an invite is arbitrary input from another client.
 	maxInviteAlias = 64
 )
 
-// InviteLink is a parsed ghost://add invite. Version 1 carries a transport peer
-// ID; version 2 carries the account identity and a reachable node.
+// InviteLink is a parsed ghost://add invite: the account identity, its public
+// key and a reachable node.
 type InviteLink struct {
 	Version    int
 	AccountID  types.GhostID
 	AccountPub []byte
 	Node       types.PeerID
 	Alias      string
-}
-
-// Invite returns a shareable ghost://add/<peerID>?v=1&name=<alias> link. The
-// alias is included only when it is a real user alias: an internal placeholder
-// such as ghost-... carries no information for the recipient.
-func Invite(peer types.PeerID, alias string) string {
-	if peer == "" {
-		return ""
-	}
-
-	u := url.URL{Scheme: inviteScheme, Host: inviteHost, Path: "/" + string(peer)}
-	q := url.Values{"v": {inviteVersion}}
-	if validInviteAlias(alias) {
-		q.Set("name", alias)
-	}
-	u.RawQuery = q.Encode()
-
-	return u.String()
 }
 
 // AccountInvite returns a ghost://add/<accountID>?v=2&key=...&node=... link.
@@ -70,7 +51,7 @@ func AccountInvite(accountID types.GhostID, accountPub []byte, node types.PeerID
 
 	u := url.URL{Scheme: inviteScheme, Host: inviteHost, Path: "/" + string(accountID)}
 	q := url.Values{
-		"v":    {inviteVersionAccount},
+		"v":    {inviteVersion},
 		"key":  {base64.RawURLEncoding.EncodeToString(accountPub)},
 		"node": {string(node)},
 	}
@@ -82,30 +63,13 @@ func AccountInvite(accountID types.GhostID, accountPub []byte, node types.PeerID
 	return u.String()
 }
 
-// ParseInvite parses a version 1 ghost:// invite link or a bare peer ID. The
-// returned alias is empty when the link carries no usable name; the peer is
-// still valid in that case.
-func ParseInvite(raw string) (types.PeerID, string, error) {
-	invite, err := ParseInviteLink(raw)
-	if err != nil {
-		return "", "", err
-	}
-	if invite.Version != 1 {
-		return "", "", errors.New("invalid invite link: expected a version 1 add link")
-	}
-	return invite.Node, invite.Alias, nil
-}
-
-// ParseInviteLink parses a version 1 or version 2 ghost://add link, or a bare
-// peer ID. The returned alias is empty when the link carries no usable name.
+// ParseInviteLink parses a version 2 ghost://add invite and checks that the
+// account key derives the account ID. The returned alias is empty when the
+// link carries no usable name.
 func ParseInviteLink(raw string) (InviteLink, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return InviteLink{}, errors.New("invalid invite link: empty value")
-	}
-
-	if validPeer(types.PeerID(raw)) {
-		return InviteLink{Version: 1, Node: types.PeerID(raw)}, nil
 	}
 
 	u, err := url.Parse(raw)
@@ -113,26 +77,12 @@ func ParseInviteLink(raw string) (InviteLink, error) {
 		return InviteLink{}, fmt.Errorf("failed to parse invite link: %w", err)
 	}
 	if u.Scheme != inviteScheme || u.Host != inviteHost {
-		return InviteLink{}, errors.New("invalid invite link: expected a ghost://add link or a peer id")
+		return InviteLink{}, errors.New("invalid invite link: expected a ghost://add link")
 	}
-
-	switch v := u.Query().Get("v"); v {
-	case "", inviteVersion:
-		peer := types.PeerID(strings.TrimPrefix(u.Path, "/"))
-		if !validPeer(peer) {
-			return InviteLink{}, errors.New("invalid invite link: bad peer id")
-		}
-		return InviteLink{Version: 1, Node: peer, Alias: inviteAlias(u)}, nil
-	case inviteVersionAccount:
-		return parseAccountInvite(u)
-	default:
+	if v := u.Query().Get("v"); v != inviteVersion {
 		return InviteLink{}, fmt.Errorf("invalid invite link: unsupported version %q", v)
 	}
-}
 
-// parseAccountInvite parses a version 2 invite and checks that the account key
-// derives the account ID.
-func parseAccountInvite(u *url.URL) (InviteLink, error) {
 	accountID := types.GhostID(strings.TrimPrefix(u.Path, "/"))
 	if accountID == "" {
 		return InviteLink{}, errors.New("invalid invite link: missing account id")

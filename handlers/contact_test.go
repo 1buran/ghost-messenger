@@ -17,7 +17,6 @@ import (
 )
 
 type fakeContactRoster struct {
-	id      types.GhostID
 	saved   map[types.GhostID]bool
 	aliases map[types.GhostID]string
 	added   []types.PeerID
@@ -32,8 +31,6 @@ func (f *fakeContactRoster) Add(id types.GhostID, peer types.PeerID, _ bool) err
 }
 
 func (f *fakeContactRoster) Alias(id types.GhostID) string { return f.aliases[id] }
-
-func (f *fakeContactRoster) ID(types.PeerID) types.GhostID { return f.id }
 
 func (f *fakeContactRoster) Saved(id types.GhostID) bool { return f.saved[id] }
 
@@ -70,48 +67,12 @@ func newContactRequest(t *testing.T, link string) *http.Request {
 	return req
 }
 
-func TestAddContact(t *testing.T) {
-	t.Parallel()
-
-	peer := newPeerID(t)
-	roster := &fakeContactRoster{
-		id:      "AbCdEf12345",
-		saved:   map[types.GhostID]bool{},
-		aliases: map[types.GhostID]string{},
-		set:     map[types.GhostID]string{},
-	}
-
-	meet := &fakeMeetRequester{}
-	rr := httptest.NewRecorder()
-	AddContact(roster, meet, "own")(rr, newContactRequest(t, identity.Invite(peer, "Alice")))
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusOK, rr.Body.String())
-	}
-	if !strings.Contains(rr.Body.String(), "Contact added") {
-		t.Fatalf("❌ body = %q, want the contact-added notice", rr.Body.String())
-	}
-	if got := rr.Header().Get("HX-Trigger"); got != "contactsChanged" {
-		t.Fatalf("❌ HX-Trigger = %q, want contactsChanged", got)
-	}
-	if len(roster.added) != 1 || roster.added[0] != peer {
-		t.Fatalf("❌ added = %v, want [%s]", roster.added, peer)
-	}
-	if got := roster.set[roster.id]; got != "Alice" {
-		t.Fatalf("❌ alias = %q, want Alice", got)
-	}
-	if len(meet.sent) != 1 || meet.sent[0] != peer {
-		t.Fatalf("❌ meet requests = %v, want [%s]", meet.sent, peer)
-	}
-}
-
 func TestAddAccountContact(t *testing.T) {
 	t.Parallel()
 
 	accountPub, accountID := newAccount(t)
 	peer := newPeerID(t)
 	roster := &fakeContactRoster{
-		id:      "AbCdEf12345",
 		saved:   map[types.GhostID]bool{},
 		aliases: map[types.GhostID]string{},
 		set:     map[types.GhostID]string{},
@@ -124,6 +85,12 @@ func TestAddAccountContact(t *testing.T) {
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusOK, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), "Contact added") {
+		t.Fatalf("❌ body = %q, want the contact-added notice", rr.Body.String())
+	}
+	if got := rr.Header().Get("HX-Trigger"); got != "contactsChanged" {
+		t.Fatalf("❌ HX-Trigger = %q, want contactsChanged", got)
 	}
 	if len(roster.added) != 1 || roster.added[0] != peer {
 		t.Fatalf("❌ added = %v, want [%s]", roster.added, peer)
@@ -139,44 +106,51 @@ func TestAddAccountContact(t *testing.T) {
 	}
 }
 
-func TestAddContactBarePeer(t *testing.T) {
+func TestAddContactRejectsLegacyInvites(t *testing.T) {
 	t.Parallel()
 
 	peer := newPeerID(t)
-	roster := &fakeContactRoster{
-		id:      "AbCdEf12345",
-		saved:   map[types.GhostID]bool{},
-		aliases: map[types.GhostID]string{},
-		set:     map[types.GhostID]string{},
+	tests := map[string]string{
+		"bare peer": string(peer),
+		"v1 link":   "ghost://add/" + string(peer) + "?v=1&name=Alice",
 	}
 
-	rr := httptest.NewRecorder()
-	AddContact(roster, &fakeMeetRequester{}, "own")(rr, newContactRequest(t, string(peer)))
+	for name, link := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	if rr.Code != http.StatusOK {
-		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusOK, rr.Body.String())
-	}
-	if len(roster.added) != 1 || roster.added[0] != peer {
-		t.Fatalf("❌ added = %v, want [%s]", roster.added, peer)
-	}
-	if len(roster.set) != 0 {
-		t.Fatalf("❌ SetAlias calls = %v, want none", roster.set)
+			roster := &fakeContactRoster{
+				saved:   map[types.GhostID]bool{},
+				aliases: map[types.GhostID]string{},
+				set:     map[types.GhostID]string{},
+			}
+			rr := httptest.NewRecorder()
+			AddContact(roster, &fakeMeetRequester{}, "own")(rr, newContactRequest(t, link))
+
+			if rr.Code != http.StatusBadRequest {
+				t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusBadRequest, rr.Body.String())
+			}
+			if len(roster.added) != 0 {
+				t.Fatalf("❌ added = %v, want no calls", roster.added)
+			}
+		})
 	}
 }
 
 func TestAddContactRejectsSelf(t *testing.T) {
 	t.Parallel()
 
+	accountPub, accountID := newAccount(t)
 	peer := newPeerID(t)
 	roster := &fakeContactRoster{
-		id:      "AbCdEf12345",
 		saved:   map[types.GhostID]bool{},
 		aliases: map[types.GhostID]string{},
 		set:     map[types.GhostID]string{},
 	}
 
 	rr := httptest.NewRecorder()
-	AddContact(roster, &fakeMeetRequester{}, roster.id)(rr, newContactRequest(t, string(peer)))
+	AddContact(roster, &fakeMeetRequester{}, accountID)(
+		rr, newContactRequest(t, identity.AccountInvite(accountID, accountPub, peer, "Alice")))
 
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
@@ -190,7 +164,6 @@ func TestAddContactRejectsInvalidLink(t *testing.T) {
 	t.Parallel()
 
 	roster := &fakeContactRoster{
-		id:      "AbCdEf12345",
 		saved:   map[types.GhostID]bool{},
 		aliases: map[types.GhostID]string{},
 		set:     map[types.GhostID]string{},
@@ -203,7 +176,7 @@ func TestAddContactRejectsInvalidLink(t *testing.T) {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusBadRequest)
 	}
 	for _, want := range []string{
-		"invalid invite link: expected a ghost://add link or a peer id",
+		"invalid invite link: expected a ghost://add link",
 		`class="input-error"`,
 	} {
 		if !strings.Contains(rr.Body.String(), want) {
@@ -218,17 +191,18 @@ func TestAddContactRejectsInvalidLink(t *testing.T) {
 func TestAddContactKeepsExistingName(t *testing.T) {
 	t.Parallel()
 
+	accountPub, accountID := newAccount(t)
 	peer := newPeerID(t)
 	roster := &fakeContactRoster{
-		id:      "AbCdEf12345",
-		saved:   map[types.GhostID]bool{"AbCdEf12345": true},
-		aliases: map[types.GhostID]string{"AbCdEf12345": "Bob"},
+		saved:   map[types.GhostID]bool{accountID: true},
+		aliases: map[types.GhostID]string{accountID: "Bob"},
 		set:     map[types.GhostID]string{},
 	}
 
 	meet := &fakeMeetRequester{}
 	rr := httptest.NewRecorder()
-	AddContact(roster, meet, "own")(rr, newContactRequest(t, identity.Invite(peer, "Alice")))
+	AddContact(roster, meet, "own")(
+		rr, newContactRequest(t, identity.AccountInvite(accountID, accountPub, peer, "Alice")))
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusOK)
@@ -247,17 +221,17 @@ func TestAddContactKeepsExistingName(t *testing.T) {
 func TestAddContactNamesPlaceholder(t *testing.T) {
 	t.Parallel()
 
+	accountPub, id := newAccount(t)
 	peer := newPeerID(t)
-	id := types.GhostID("AbCdEf12345")
 	roster := &fakeContactRoster{
-		id:      id,
 		saved:   map[types.GhostID]bool{id: true},
 		aliases: map[types.GhostID]string{id: "ghost-" + string(id)},
 		set:     map[types.GhostID]string{},
 	}
 
 	rr := httptest.NewRecorder()
-	AddContact(roster, &fakeMeetRequester{}, "own")(rr, newContactRequest(t, identity.Invite(peer, "Alice")))
+	AddContact(roster, &fakeMeetRequester{}, "own")(
+		rr, newContactRequest(t, identity.AccountInvite(id, accountPub, peer, "Alice")))
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusOK)

@@ -583,8 +583,8 @@ document.addEventListener("alpine:init", () => {
     // The narrow-screen overflow of the top navigation.
     navMenu: false,
 
-    // Adding a contact: an invite link or a bare Peer ID pasted into Settings,
-    // or the #add/<link> fragment the Android app hands over.
+    // Adding a contact: an invite link pasted into Settings, or the
+    // #add/<link> fragment the Android app hands over.
     invite: "",
     pendingInvite: "",
 

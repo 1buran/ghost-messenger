@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- Version 1 invite links (`ghost://add/<peerID>?v=1`) and bare peer IDs are no
+  longer generated or accepted; invites always use the v2 account form with the
+  account ID, account key and node.
+
+### Fixed
+
+- Sharing a saved bot or any contact whose node derives the account ID now
+  returns the v2 account invite instead of a v1 node link. The Add contact field
+  accepts invite links only.
+
 ## [v0.34.0] - 2026-12-14
 
 ### Backward Incompatible Changes

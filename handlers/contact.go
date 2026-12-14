@@ -16,7 +16,6 @@ import (
 type ContactAdder interface {
 	Add(id types.GhostID, node types.PeerID, bot bool) error
 	Alias(id types.GhostID) string
-	ID(id types.PeerID) types.GhostID
 	PinAccount(id types.GhostID, pub []byte) error
 	Saved(id types.GhostID) bool
 	SetAlias(id types.GhostID, alias string)
@@ -74,8 +73,8 @@ func RemoveContact(roster ContactRemover, rmbot RmbotStager, dispatcher *core.Di
 	}
 }
 
-// AddContact accepts an invite link or a bare peer ID and stores the peer in
-// the contacts, optionally with the name carried by the link. A new contact is
+// AddContact accepts an account invite link and stores the contact under its
+// account ID, optionally with the name carried by the link. A new contact is
 // asked to meet: the invitation adds the contact locally, and the MEET lets the
 // peer accept it on its side.
 func AddContact(roster ContactAdder, meet MeetRequester, own types.GhostID) http.HandlerFunc {
@@ -98,9 +97,6 @@ func AddContact(roster ContactAdder, meet MeetRequester, own types.GhostID) http
 		}
 
 		id := invite.AccountID
-		if invite.Version == 1 {
-			id = roster.ID(invite.Node)
-		}
 		if id == own {
 			writeStatus(w, http.StatusBadRequest, "this is your own ghost id", "error")
 			return
@@ -123,11 +119,9 @@ func AddContact(roster ContactAdder, meet MeetRequester, own types.GhostID) http
 			return
 		}
 
-		if invite.Version == 2 {
-			if err := roster.PinAccount(id, invite.AccountPub); err != nil {
-				writeStatus(w, http.StatusInternalServerError, "failed to pin the account key", "error")
-				return
-			}
+		if err := roster.PinAccount(id, invite.AccountPub); err != nil {
+			writeStatus(w, http.StatusInternalServerError, "failed to pin the account key", "error")
+			return
 		}
 		if err := roster.Add(id, invite.Node, false); err != nil {
 			writeStatus(w, http.StatusInternalServerError, "failed to add the contact", "error")

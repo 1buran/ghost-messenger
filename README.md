@@ -304,16 +304,17 @@ needed. Controls are filtered from the history.
 ## Sharing identity
 
 The Settings screen shows the local name and Ghost ID and offers a share action.
-It produces a `ghost://add/<peerID>?v=1&name=<alias>` link and a QR code. The
-link carries the full libp2p peer ID because a Ghost ID is a hash of it and
-cannot be reversed; the alias is a label, not a verified identity. The link
-carries no network addresses: the peer is found through the global room and the
-DHT.
+It produces a `ghost://add/<accountID>?v=2&key=<accountKey>&node=<peerID>&name=<alias>`
+link and a QR code. The link carries the account ID, its public key and a node
+that can reach the account; the alias is a label, not a verified identity. The
+link carries no network addresses: the peer is found through the global room and
+the DHT.
 
 The share dialog also works for a saved contact, from the share button in its
-roster row.
+roster row; the contact is shared with the same v2 account link built from its
+stored account key and node.
 
-A client imports an invite with `POST /contact` (`link=<invite or peer ID>`).
+A client imports an invite with `POST /contact` (`link=<invite>`).
 The web client also accepts a `#add/<encodeURIComponent(link)>` fragment. That
 is the contract the Android app uses: it registers `ghost://add/...` and loads
 the local page with that fragment, so a scanned or clicked invite is added

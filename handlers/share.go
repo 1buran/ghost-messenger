@@ -77,27 +77,12 @@ func shareLink(
 	}
 
 	ghost, peer, accountPub := ownGhost, ownPeer, ownAccountPub
-	own := true
 	if id := types.GhostID(r.URL.Query().Get("id")); id != "" {
-		own = false
 		ghost, peer = id, contacts.PeerID(id)
 		if peer == "" {
 			http.Error(w, "contact not found", http.StatusNotFound)
 			return "", false
 		}
-	}
-	if peer == "" {
-		http.Error(w, "node is not ready", http.StatusServiceUnavailable)
-		return "", false
-	}
-
-	// A contact whose node derives the contact ID is a legacy contact or a
-	// master device; version 1 keeps working for it. A secondary device needs
-	// the account ID and account key from the stored contact.
-	if !own && types.ShortID(peer) == ghost {
-		return identity.Invite(peer, contacts.Alias(ghost)), true
-	}
-	if !own {
 		pub, ok, err := contacts.AccountPub(ghost)
 		if err != nil {
 			http.Error(w, "failed to load the contact account key", http.StatusInternalServerError)
@@ -108,6 +93,10 @@ func shareLink(
 			return "", false
 		}
 		accountPub = pub
+	}
+	if peer == "" {
+		http.Error(w, "node is not ready", http.StatusServiceUnavailable)
+		return "", false
 	}
 	if len(accountPub) == 0 {
 		http.Error(w, "account key is not available", http.StatusServiceUnavailable)

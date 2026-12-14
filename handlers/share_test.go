@@ -90,9 +90,6 @@ func TestShareOwnIdentity(t *testing.T) {
 		invite.Alias != "Alice" || !bytes.Equal(invite.AccountPub, accountPub) {
 		t.Fatalf("❌ invite = %+v, want account %q node %q", invite, ownGhost, ownPeer)
 	}
-	if _, _, err := identity.ParseInvite(rr.Body.String()); err == nil {
-		t.Fatal("❌ a version 2 link parsed as a version 1 invite")
-	}
 }
 
 func TestShareSavedAccountContact(t *testing.T) {
@@ -125,15 +122,39 @@ func TestShareSavedAccountContact(t *testing.T) {
 	}
 }
 
-func TestShareSavedLegacyContact(t *testing.T) {
+func TestShareSavedNodeDerivedContact(t *testing.T) {
 	t.Parallel()
 
 	ownPub, ownGhost := newAccount(t)
-	contactPeer := newPeerID(t)
-	contactGhost := types.ShortID(contactPeer)
+
+	// A bot or a master device uses its node key as its account key: the node
+	// derives the account ID, but the share link must still be a version 2
+	// account invite.
+	key, _, err := crypto.GenerateEd25519Key(rand.Reader)
+	if err != nil {
+		t.Fatal("❌ failed to generate the contact key:", err)
+	}
+	contactPub, err := crypto.MarshalPublicKey(key.GetPublic())
+	if err != nil {
+		t.Fatal("❌ failed to marshal the contact key:", err)
+	}
+	peerID, err := peer.IDFromPrivateKey(key)
+	if err != nil {
+		t.Fatal("❌ failed to derive the contact peer id:", err)
+	}
+	contactPeer := types.PeerID(peerID.String())
+	contactGhost, err := identity.AccountID(key.GetPublic())
+	if err != nil {
+		t.Fatal("❌ failed to derive the contact account id:", err)
+	}
+	if got := types.ShortID(contactPeer); got != contactGhost {
+		t.Fatalf("❌ test setup: ShortID(node) = %q, want %q", got, contactGhost)
+	}
+
 	contacts := fakeContactSource{
-		aliases: map[types.GhostID]string{contactGhost: "Bobby"},
-		peers:   map[types.GhostID]types.PeerID{contactGhost: contactPeer},
+		aliases:     map[types.GhostID]string{contactGhost: "Rutor"},
+		accountPubs: map[types.GhostID][]byte{contactGhost: contactPub},
+		peers:       map[types.GhostID]types.PeerID{contactGhost: contactPeer},
 	}
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/share?id="+string(contactGhost), nil)
@@ -144,12 +165,13 @@ func TestShareSavedLegacyContact(t *testing.T) {
 		t.Fatalf("❌ status = %d, want %d: %s", rr.Code, http.StatusOK, rr.Body.String())
 	}
 
-	peerID, alias, err := identity.ParseInvite(rr.Body.String())
+	invite, err := identity.ParseInviteLink(rr.Body.String())
 	if err != nil {
 		t.Fatal("❌ failed to parse the shared link:", err)
 	}
-	if peerID != contactPeer || alias != "Bobby" {
-		t.Fatalf("❌ invite = (%q, %q), want (%q, Bobby)", peerID, alias, contactPeer)
+	if invite.Version != 2 || invite.AccountID != contactGhost || invite.Node != contactPeer ||
+		invite.Alias != "Rutor" || !bytes.Equal(invite.AccountPub, contactPub) {
+		t.Fatalf("❌ invite = %+v, want account %q node %q", invite, contactGhost, contactPeer)
 	}
 }
 
