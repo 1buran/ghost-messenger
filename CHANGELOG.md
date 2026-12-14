@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.34.0] - 2026-12-14
+
 ### Backward Incompatible Changes
 
 - Bot protocol `2.0.0`: the legacy `SPEC` message and base64 manifest are
