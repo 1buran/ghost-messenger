@@ -46,6 +46,9 @@ func TestCreateAccountCompletesOnboarding(t *testing.T) {
 	if got := rr.Header().Get("HX-Redirect"); got != "/#roster" {
 		t.Fatalf("❌ HX-Redirect = %q, want /#roster", got)
 	}
+	if got := rr.Header().Get("HX-Refresh"); got != "true" {
+		t.Fatalf("❌ HX-Refresh = %q, want true", got)
+	}
 }
 
 func TestJoinAccountRendersLink(t *testing.T) {

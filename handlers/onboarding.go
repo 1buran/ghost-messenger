@@ -37,6 +37,9 @@ func CreateAccount(creator OnboardingCreator) http.HandlerFunc {
 			return
 		}
 		// Land on the roster: the first thing the new account needs is a name.
+		// A same-page hash redirect does not reload the document, so ask htmx
+		// to refresh it and drop the server-rendered onboarding overlay.
+		w.Header().Set("HX-Refresh", "true")
 		w.Header().Set("HX-Redirect", "/#roster")
 		w.WriteHeader(http.StatusOK)
 	}
