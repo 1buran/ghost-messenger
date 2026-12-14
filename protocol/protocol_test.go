@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 
+	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -422,7 +424,7 @@ func TestAllowedFromUnknown(t *testing.T) {
 		GhostMessage_MEET_UPDATE,
 		GhostMessage_MEET_ACK,
 		GhostMessage_MEET,
-		GhostMessage_SPEC,
+		GhostMessage_BOT,
 		GhostMessage_ACK,
 	} {
 		if !AllowedFromUnknown(typ) {
@@ -445,5 +447,161 @@ func TestAllowedFromUnknown(t *testing.T) {
 		if AllowedFromUnknown(typ) {
 			t.Fatalf("❌ %s must be dropped from an unknown peer", typ)
 		}
+	}
+}
+
+func TestIsBotProtocol(t *testing.T) {
+	t.Parallel()
+
+	for _, id := range []string{BotProtocolID, "/ghost/bot/9.9.9"} {
+		if !IsBotProtocol(id) {
+			t.Fatalf("❌ IsBotProtocol(%q) = false, want true", id)
+		}
+	}
+	for _, id := range []string{ChatStreamID, FileStreamID, ""} {
+		if IsBotProtocol(id) {
+			t.Fatalf("❌ IsBotProtocol(%q) = true, want false", id)
+		}
+	}
+}
+
+func TestValidBotManifest(t *testing.T) {
+	t.Parallel()
+
+	valid := &GhostBotManifest_Command{
+		Name: "/start",
+		Desc: "start the bot",
+		Type: GhostBot_START,
+	}
+	tooMany := make([]*GhostBotManifest_Command, domain.MaxBotCommands+1)
+	for i := range tooMany {
+		tooMany[i] = valid
+	}
+
+	tests := []struct {
+		name     string
+		manifest *GhostBotManifest
+		wantErr  string
+	}{
+		{
+			name: "valid manifest",
+			manifest: &GhostBotManifest{
+				Room:     "room",
+				Commands: []*GhostBotManifest_Command{valid},
+			},
+		},
+		{
+			name:    "nil manifest",
+			wantErr: "bot manifest is nil",
+		},
+		{
+			name:     "no commands",
+			manifest: &GhostBotManifest{},
+			wantErr:  "bot manifest has no commands",
+		},
+		{
+			name:     "too many commands",
+			manifest: &GhostBotManifest{Commands: tooMany},
+			wantErr:  "bot manifest has too many commands",
+		},
+		{
+			name: "room too long",
+			manifest: &GhostBotManifest{
+				Room:     strings.Repeat("x", maxBotRoomLength+1),
+				Commands: []*GhostBotManifest_Command{valid},
+			},
+			wantErr: "bot manifest room is too long",
+		},
+		{
+			name: "nil command",
+			manifest: &GhostBotManifest{
+				Commands: []*GhostBotManifest_Command{nil},
+			},
+			wantErr: "bot manifest command 0 is nil",
+		},
+		{
+			name: "invalid command name",
+			manifest: &GhostBotManifest{
+				Commands: []*GhostBotManifest_Command{{Name: "start", Type: GhostBot_START}},
+			},
+			wantErr: `bot manifest command 0 has an invalid name "start"`,
+		},
+		{
+			name: "duplicate command",
+			manifest: &GhostBotManifest{
+				Commands: []*GhostBotManifest_Command{valid, {Name: "/start", Type: GhostBot_START}},
+			},
+			wantErr: `bot manifest command "/start" is duplicated`,
+		},
+		{
+			name: "arg too long",
+			manifest: &GhostBotManifest{
+				Commands: []*GhostBotManifest_Command{{
+					Name: "/ping",
+					Arg:  strings.Repeat("x", maxBotCommandArg+1),
+					Type: GhostBot_CUSTOM,
+				}},
+			},
+			wantErr: `bot manifest command "/ping" arg is too long`,
+		},
+		{
+			name: "description too long",
+			manifest: &GhostBotManifest{
+				Commands: []*GhostBotManifest_Command{{
+					Name: "/ping",
+					Desc: strings.Repeat("x", maxBotCommandDesc+1),
+					Type: GhostBot_CUSTOM,
+				}},
+			},
+			wantErr: `bot manifest command "/ping" description is too long`,
+		},
+		{
+			name: "manifest frame type as command",
+			manifest: &GhostBotManifest{
+				Commands: []*GhostBotManifest_Command{{Name: "/start", Type: GhostBot_MANIFEST}},
+			},
+			wantErr: `bot manifest command "/start": frame type MANIFEST is not a command`,
+		},
+		{
+			name: "unknown command type",
+			manifest: &GhostBotManifest{
+				Commands: []*GhostBotManifest_Command{{Name: "/start", Type: GhostBot_Type(99)}},
+			},
+			wantErr: `bot manifest command "/start": unknown type 99`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := ValidBotManifest(tt.manifest)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("❌ ValidBotManifest() error = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("❌ ValidBotManifest() = nil, want error containing %q", tt.wantErr)
+			}
+			if !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("❌ ValidBotManifest() error = %q, want containing %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestUnmarshalBotManifestReportsValidationError(t *testing.T) {
+	t.Parallel()
+
+	data, err := proto.Marshal(&GhostBotManifest{
+		Commands: []*GhostBotManifest_Command{{Name: "start", Type: GhostBot_START}},
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := UnmarshalBotManifest(data); err == nil || !strings.Contains(err.Error(), "invalid name") {
+		t.Fatalf("❌ UnmarshalBotManifest() error = %v, want the validation error", err)
 	}
 }

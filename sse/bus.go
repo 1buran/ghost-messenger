@@ -10,6 +10,7 @@ import (
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/htmlpart"
+	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
 )
 
@@ -370,17 +371,19 @@ func (b *Bus) NotifyDeleted(messageID string, peer types.GhostID, alias string, 
 	})
 }
 
-// NotifySpec publishes the manifest of a bot to the open chat. A nil payload
-// tells the client the manifest is gone, so its command menu falls back to the
-// base one (/start).
-// NotifySpec sends the peer id with the manifest: a direct chat ignores a
-// specification that belongs to another peer.
-func (b *Bus) NotifySpec(peer types.GhostID, bs64 []byte) {
-	data := make([]byte, 0, len(peer)+1+len(bs64))
-	data = append(data, peer...)
-	data = append(data, '|')
-	data = append(data, bs64...)
-	b.dispatcher.Dispatch(SSEMessage{Type: SpecMsg, Text: data})
+// NotifySpec publishes the server-rendered command menu of a bot as an
+// out-of-band swap over the Spec SSE event. A nil or invalid spec replaces the
+// menu with an empty one; the peer selector keeps the swap from touching
+// another open chat.
+func (b *Bus) NotifySpec(peer types.GhostID, spec []byte) {
+	manifest, err := protocol.UnmarshalBotManifest(spec)
+	if err != nil {
+		manifest = nil
+	}
+	b.dispatcher.Dispatch(SSEMessage{
+		Type: SpecMsg,
+		Text: htmlpart.BotMenu(peer, manifest, true),
+	})
 }
 
 // logFrame renders a log record into the frame the UI log tab shows.

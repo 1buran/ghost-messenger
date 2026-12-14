@@ -212,12 +212,32 @@ func (d *Discovery) ConnectedPeers() (peers, bots []types.PeerID) { // todo: cha
 			if proto == protocol.ChatStreamID {
 				peers = append(peers, types.PeerID(peer.String()))
 			}
-			if proto == protocol.BotProtocolID {
+			if protocol.IsBotProtocol(string(proto)) {
 				bots = append(bots, types.PeerID(peer.String()))
 			}
 		}
 	}
 	return
+}
+
+// SupportsBot reports whether the peerstore knows the node serves the typed
+// bot protocol. It only reads the local peerstore and never dials the node:
+// Identify fills the protocols once the node connects.
+func (d *Discovery) SupportsBot(node types.PeerID) bool {
+	peerID, err := node.Decode()
+	if err != nil {
+		return false
+	}
+	protocols, err := d.host.Peerstore().GetProtocols(peerID)
+	if err != nil {
+		return false
+	}
+	for _, proto := range protocols {
+		if protocol.IsBotProtocol(string(proto)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Connected reports whether the peer has a live connection.

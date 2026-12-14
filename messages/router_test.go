@@ -2,7 +2,6 @@ package messages
 
 import (
 	"bytes"
-	"encoding/base64"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,7 +12,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/1buran/ghost-messenger/core"
-	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/handshake"
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
@@ -31,6 +29,7 @@ type fakeMeeter struct {
 	node          types.PeerID
 	alias         string
 	calls         []string
+	pending       map[types.PeerID]bool
 }
 
 func (f *fakeMeeter) PeerRequested(from types.GhostID, node types.PeerID, alias string) (handshake.RequestResult, error) {
@@ -45,14 +44,14 @@ func (f *fakeMeeter) PeerAccepted(from types.GhostID, node types.PeerID, alias s
 	return f.accepted, f.err
 }
 
-func (f *fakeMeeter) PeerDeclined(from types.GhostID) (bool, error) {
-	f.from = from
+func (f *fakeMeeter) PeerDeclined(from types.GhostID, node types.PeerID) (bool, error) {
+	f.from, f.node = from, node
 	f.calls = append(f.calls, "decline")
 	return f.declined, f.err
 }
 
-func (f *fakeMeeter) PeerDelivered(from types.GhostID) error {
-	f.from = from
+func (f *fakeMeeter) PeerDelivered(from types.GhostID, node types.PeerID) error {
+	f.from, f.node = from, node
 	f.delivered = true
 	f.calls = append(f.calls, "delivered")
 	return f.err
@@ -63,6 +62,8 @@ func (f *fakeMeeter) PeerUpdated(from types.GhostID, alias string) (bool, error)
 	f.calls = append(f.calls, "update")
 	return f.updated, f.err
 }
+
+func (f *fakeMeeter) Pending(node types.PeerID) bool { return f.pending[node] }
 
 type fakeRoster struct {
 	aliases     map[types.GhostID]string
@@ -319,6 +320,7 @@ type fakeNotifier struct {
 	spec     []byte
 	specPeer types.GhostID
 	specSet  bool
+
 	infoText string
 }
 
@@ -1074,6 +1076,37 @@ func TestRouterDropsMessagesFromUnknownPeers(t *testing.T) {
 	}
 }
 
+func TestRouterAllowsMessagesFromPendingMeetPeer(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "Alice"},
+		saved:   map[types.GhostID]bool{},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	notifier := &fakeNotifier{}
+	node := types.PeerID(peer.ID("peer-node").String())
+	meet := &fakeMeeter{pending: map[types.PeerID]bool{node: true}}
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, meet, &fakeStore{}, nil)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_TEXT,
+		Id:       testUUID,
+		Text:     "hello",
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect for a peer with a pending meet request")
+	}
+	drain(t, router, eff)
+	if notifier.recvID != testUUID || notifier.recvText == "" {
+		t.Fatalf("❌ recv = (%q, %q), want the pending meet peer message", notifier.recvID, notifier.recvText)
+	}
+}
+
 func newTestRouter(t *testing.T) (*Router, *fakeRoster, *fakeNotifier) {
 	t.Helper()
 
@@ -1310,29 +1343,40 @@ func TestRouterDispatchesUnsubscribe(t *testing.T) {
 }
 
 // TestRouterResetsTheBotMenuWhenTheBotStops covers the client side of /stop as
-// one business rule: the manifest arrives on SPEC, and the unsubscribe control
-// drops it and tells the UI, so the open chat falls back to the base command
-// menu (/start). Without the notification the chat keeps the commands of the bot
-// that stopped — the roster refresh does not reach an open chat.
+// one business rule: the manifest arrives on BOT/MANIFEST, and the unsubscribe
+// control drops it and tells the UI, so the open chat falls back to the base
+// command menu (/start). Without the notification the chat keeps the commands
+// of the bot that stopped — the roster refresh does not reach an open chat.
 func TestRouterResetsTheBotMenuWhenTheBotStops(t *testing.T) {
 	t.Parallel()
 
 	router, roster, notifier := newTestRouter(t)
 
 	// the manifest of a running bot, like the one /start sends
-	manifest := base64.StdEncoding.EncodeToString([]byte("[COMMANDS]\n/help: list commands"))
+	manifest := &protocol.GhostBotManifest{
+		Commands: []*protocol.GhostBotManifest_Command{
+			{Name: "/help", Type: protocol.GhostBot_HELP},
+		},
+	}
+	payload, err := proto.Marshal(&protocol.GhostBot{
+		Type:     protocol.GhostBot_MANIFEST,
+		Manifest: manifest,
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
 	eff := router.Update(incoming(&protocol.GhostMessage{
-		Type:     protocol.GhostMessage_SPEC,
-		Text:     manifest,
+		Type:     protocol.GhostMessage_BOT,
+		Blob:     payload,
 		SenderId: "peer-1",
 	}))
 	if eff == nil {
-		t.Fatal("❌ expected an effect for SPEC")
+		t.Fatal("❌ expected an effect for the manifest")
 	}
 	drain(t, router, eff)
 
 	if len(roster.specs["peer-1"]) == 0 {
-		t.Fatal("❌ the manifest was not stored on SPEC")
+		t.Fatal("❌ the manifest was not stored")
 	}
 	if !bytes.Equal(roster.specs["peer-1"], notifier.spec) {
 		t.Fatalf("❌ stored %q, published %q, want the same manifest",
@@ -1532,14 +1576,25 @@ func TestRouterIgnoresAckWithInvalidID(t *testing.T) {
 func TestRouterDispatchesSpec(t *testing.T) {
 	t.Parallel()
 
-	spec := "[COMMANDS]\n/help: list commands\n/stop: stop"
-	bs64 := base64.StdEncoding.EncodeToString([]byte(spec))
+	manifest := &protocol.GhostBotManifest{
+		Room: "ghost-room-bot-test",
+		Commands: []*protocol.GhostBotManifest_Command{
+			{Name: "/start", Desc: "start the bot", Type: protocol.GhostBot_START},
+			{Name: "/ping", Arg: "text", Desc: "ping", Type: protocol.GhostBot_CUSTOM},
+		},
+	}
+	payload, err := proto.Marshal(&protocol.GhostBot{
+		Type:     protocol.GhostBot_MANIFEST,
+		Manifest: manifest,
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
 
 	router, roster, notifier := newTestRouter(t)
-
 	eff := router.Update(incoming(&protocol.GhostMessage{
-		Type:     protocol.GhostMessage_SPEC,
-		Text:     bs64,
+		Type:     protocol.GhostMessage_BOT,
+		Blob:     payload,
 		SenderId: "peer-1",
 	}))
 	if eff == nil {
@@ -1550,54 +1605,122 @@ func TestRouterDispatchesSpec(t *testing.T) {
 	if roster.botMarked != "peer-1" {
 		t.Fatalf("❌ SetBot(%q), want peer-1: a spec declares its sender a bot", roster.botMarked)
 	}
-	if !bytes.Equal(roster.specs["peer-1"], notifier.spec) {
-		t.Fatal("❌ roster spec and notified spec differ")
+	if !notifier.specSet {
+		t.Fatal("❌ NotifySpec was not called")
 	}
 	if notifier.specPeer != "peer-1" {
 		t.Fatalf("❌ NotifySpec peer = %q, want peer-1", notifier.specPeer)
 	}
-	decoded, err := base64.StdEncoding.DecodeString(string(notifier.spec))
-	if err != nil {
-		t.Fatal("❌", err)
+	if !bytes.Equal(roster.specs["peer-1"], notifier.spec) {
+		t.Fatal("❌ roster spec and notified spec differ")
 	}
-	if !domain.IsSpec(decoded) {
-		t.Fatalf("❌ notified spec is invalid: %q", decoded)
+	got, err := protocol.UnmarshalBotManifest(notifier.spec)
+	if err != nil {
+		t.Fatalf("❌ NotifySpec sent an invalid manifest: %v", err)
+	}
+	if !proto.Equal(got, manifest) {
+		t.Fatal("❌ notified manifest differs from the received one")
 	}
 	if notifier.infoText == "" {
 		t.Fatal("❌ NotifyInfo was not called")
 	}
 }
 
-func TestRouterIgnoresSpecWithInvalidBase64(t *testing.T) {
+func TestRouterIgnoresInvalidBotFrames(t *testing.T) {
 	t.Parallel()
 
-	router, _, notifier := newTestRouter(t)
-
-	if eff := router.Update(incoming(&protocol.GhostMessage{
-		Type: protocol.GhostMessage_SPEC,
-		Text: "not base64!",
-	})); eff != nil {
-		t.Fatal("❌ expected no effect for invalid base64")
+	valid := &protocol.GhostBotManifest_Command{
+		Name: "/start",
+		Type: protocol.GhostBot_START,
 	}
-	if notifier.spec != nil {
-		t.Fatal("❌ NotifySpec was called for invalid base64")
+	tests := []struct {
+		name  string
+		frame *protocol.GhostBot
+		blob  []byte
+	}{
+		{
+			name: "malformed frame",
+			blob: []byte("not a frame"),
+		},
+		{
+			name: "missing manifest",
+			frame: &protocol.GhostBot{
+				Type: protocol.GhostBot_MANIFEST,
+			},
+		},
+		{
+			name: "session frame from the bot",
+			frame: &protocol.GhostBot{
+				Type: protocol.GhostBot_START,
+			},
+		},
+		{
+			name: "command without slash",
+			frame: &protocol.GhostBot{
+				Type: protocol.GhostBot_MANIFEST,
+				Manifest: &protocol.GhostBotManifest{Commands: []*protocol.GhostBotManifest_Command{
+					{Name: "start", Type: protocol.GhostBot_START},
+				}},
+			},
+		},
+		{
+			name: "duplicate command",
+			frame: &protocol.GhostBot{
+				Type: protocol.GhostBot_MANIFEST,
+				Manifest: &protocol.GhostBotManifest{Commands: []*protocol.GhostBotManifest_Command{
+					valid, valid,
+				}},
+			},
+		},
+		{
+			name: "unknown kind",
+			frame: &protocol.GhostBot{
+				Type: protocol.GhostBot_MANIFEST,
+				Manifest: &protocol.GhostBotManifest{Commands: []*protocol.GhostBotManifest_Command{
+					{Name: "/start", Type: protocol.GhostBot_Type(99)},
+				}},
+			},
+		},
+		{
+			name: "room too long",
+			frame: &protocol.GhostBot{
+				Type: protocol.GhostBot_MANIFEST,
+				Manifest: &protocol.GhostBotManifest{
+					Room:     strings.Repeat("x", 257),
+					Commands: []*protocol.GhostBotManifest_Command{valid},
+				},
+			},
+		},
 	}
-}
 
-func TestRouterIgnoresSpecWithInvalidManifest(t *testing.T) {
-	t.Parallel()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	bs64 := base64.StdEncoding.EncodeToString([]byte("no manifest header"))
-	router, _, notifier := newTestRouter(t)
+			blob := tt.blob
+			if tt.frame != nil {
+				var err error
+				blob, err = proto.Marshal(tt.frame)
+				if err != nil {
+					t.Fatal("❌", err)
+				}
+			}
 
-	if eff := router.Update(incoming(&protocol.GhostMessage{
-		Type: protocol.GhostMessage_SPEC,
-		Text: bs64,
-	})); eff != nil {
-		t.Fatal("❌ expected no effect for an invalid manifest")
-	}
-	if notifier.spec != nil {
-		t.Fatal("❌ NotifySpec was called for an invalid manifest")
+			router, roster, notifier := newTestRouter(t)
+			if eff := router.Update(incoming(&protocol.GhostMessage{
+				Type:     protocol.GhostMessage_BOT,
+				Blob:     blob,
+				SenderId: "peer-1",
+			})); eff != nil {
+				t.Fatal("❌ expected no effect")
+			}
+			if roster.botMarked != "" {
+				t.Fatalf("❌ SetBot(%q) was called", roster.botMarked)
+			}
+			if notifier.specSet {
+				t.Fatal("❌ NotifySpec was called")
+			}
+		})
 	}
 }
 

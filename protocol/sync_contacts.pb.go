@@ -130,7 +130,7 @@ type GhostContact struct {
 	Tags       []string               `protobuf:"bytes,6,rep,name=tags,proto3" json:"tags,omitempty"`
 	Operation  GhostContact_Operation `protobuf:"varint,7,opt,name=operation,proto3,enum=protocol.GhostContact_Operation" json:"operation,omitempty"`
 	UpdatedAt  int64                  `protobuf:"varint,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	// Base64-encoded bot command manifest, empty for a non-bot or an old client.
+	// Marshaled proto of the typed bot manifest, empty for a non-bot.
 	Spec          []byte `protobuf:"bytes,9,opt,name=spec,proto3" json:"spec,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

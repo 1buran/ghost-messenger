@@ -19,8 +19,8 @@ type Record struct {
 	AccountPub []byte
 	Bot        bool
 	Tags       []string
-	// Spec is the base64-encoded bot command manifest. It is empty for a
-	// non-bot and for an old client that did not replicate specs yet.
+	// Spec is the marshaled proto of the typed bot manifest. It is empty for a
+	// non-bot.
 	Spec []byte
 }
 

@@ -38,6 +38,10 @@ type fakeSender struct {
 	fileDesc    *protocol.GhostFileTransfer
 	fileCaption string
 	fileTo      types.GhostID
+
+	botFrame *protocol.GhostBot
+	botTo    types.GhostID
+	botErr   error
 }
 
 func (f *fakeSender) SaveText(text string, to types.GhostID) (string, error) {
@@ -94,6 +98,11 @@ func (f *fakeSender) SaveForward(ids []string, to []types.GhostID) []SavedMessag
 func (f *fakeSender) SaveQuickForward(msgID, text string, to types.GhostID) []SavedMessage {
 	f.quickMsgID, f.quickText, f.quickTo = msgID, text, to
 	return f.quickSaved
+}
+
+func (f *fakeSender) SendBotFrame(frame *protocol.GhostBot, to types.GhostID) error {
+	f.botFrame, f.botTo = frame, to
+	return f.botErr
 }
 
 func TestOutboxSavesTextAndSignals(t *testing.T) {
@@ -384,5 +393,27 @@ func TestOutboxDoesNotSignalOnSaveError(t *testing.T) {
 
 	if sender.text != "hello" || sender.textTo != "peer-1" {
 		t.Fatalf("❌ SaveText(%q, %q), want (hello, peer-1)", sender.text, sender.textTo)
+	}
+}
+
+func TestOutboxSendsBotFrame(t *testing.T) {
+	t.Parallel()
+	sender := &fakeSender{}
+	outbox, err := NewOutbox(sender)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	frame := &protocol.GhostBot{Type: protocol.GhostBot_START}
+	eff := outbox.Update(OutgoingBotFrame{To: "peer-1", Frame: frame})
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	if result := eff(); result != nil {
+		t.Fatalf("❌ effect result = %#v, want nil: a bot frame is fire-and-forget", result)
+	}
+	if sender.botTo != "peer-1" || sender.botFrame != frame {
+		t.Fatalf("❌ SendBotFrame(%+v, %q), want the START frame for peer-1",
+			sender.botFrame, sender.botTo)
 	}
 }

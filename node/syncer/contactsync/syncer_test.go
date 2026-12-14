@@ -692,7 +692,17 @@ func TestContactSpecRoundTrip(t *testing.T) {
 
 	record := newContactRecord(t)
 	record.Bot = true
-	record.Spec = []byte("W0NPTU1BTkRTXQovc3RhcnQ6IHN0YXJ0Cg==")
+
+	spec, err := protocol.MarshalBotManifest(&protocol.GhostBotManifest{
+		Commands: []*protocol.GhostBotManifest_Command{
+			{Name: "/start", Type: protocol.GhostBot_START},
+		},
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	record.Spec = spec
+
 	state := contacts.State{
 		Record: record, Operation: contacts.OperationUpdate, UpdatedAt: 10,
 	}

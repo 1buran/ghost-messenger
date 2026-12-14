@@ -11,7 +11,6 @@
     x-cloak
     @htmx:sse-message="
             if ($event.detail.data.includes('[READY]')) triggerWelcomeGlow();
-            if ($event.detail.type === 'Spec') updateSpec($event.detail.data);
     "
     class="flex flex-col w-full h-full overflow-hidden bg-[#0d0221] text-[#bc13fe]"
   >
@@ -82,7 +81,7 @@
       <!-- Chat Section -->
       <div x-show="section === 'chat'" class="relative flex flex-col h-full w-full p-1 overflow-hidden">
         <div class="relative flex min-h-0 flex-grow flex-col">
-          <div id="tab-messages" :data-spec="peer.spec" class="min-h-0 flex-grow overflow-y-auto">{{template "chat" .}}</div>
+          <div id="tab-messages" class="min-h-0 flex-grow overflow-y-auto">{{template "chat" .}}</div>
 
           <!-- Unread counter: jumps to the first message that arrived while the user was not at the bottom -->
           <button id="chat-unread" type="button" class="chat-unread" x-show="unread > 0" @click="scrollToFirstUnread()" :title="`Jump to the first unread message (${unread})`">

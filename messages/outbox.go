@@ -55,6 +55,13 @@ type OutgoingEdit struct {
 	Payload *protocol.GhostMessage
 }
 
+// OutgoingBotFrame asks the outbox to send one typed bot protocol frame. The
+// frame is control data: it is not stored in the history.
+type OutgoingBotFrame struct {
+	To    types.GhostID
+	Frame *protocol.GhostBot
+}
+
 // OutgoingForward asks the outbox to forward the stored messages to every
 // target. The messages are read and copied inside the effect, not in the HTTP
 // handler.
@@ -85,6 +92,7 @@ type sender interface {
 	ToggleReaction(msgID, code string, to types.GhostID) (string, error)
 	SaveForward(ids []string, to []types.GhostID) []SavedMessage
 	SaveQuickForward(msgID, text string, to types.GhostID) []SavedMessage
+	SendBotFrame(frame *protocol.GhostBot, to types.GhostID) error
 }
 
 // Outbox handles outgoing messages: the actual network send happens in the
@@ -161,6 +169,13 @@ func (o *Outbox) Update(msg core.Msg) core.Effect {
 				return nil
 			}
 			return MessageQueued{ID: id}
+		}
+	case OutgoingBotFrame:
+		return func() core.Msg {
+			if err := o.send.SendBotFrame(msg.Frame, msg.To); err != nil {
+				logger.Warn("failed to send the bot frame", "peer", msg.To, "error", err)
+			}
+			return nil
 		}
 	case OutgoingForward:
 		return func() core.Msg {

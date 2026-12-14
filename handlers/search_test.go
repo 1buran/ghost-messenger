@@ -168,6 +168,9 @@ func TestSearchScopesToPeer(t *testing.T) {
 	if store.peer != "peer-1" {
 		t.Fatalf("❌ peer = %q, want peer-1", store.peer)
 	}
+	if strings.Contains(rr.Body.String(), "/bot-menu") {
+		t.Fatalf("❌ search results rendered the bot menu loader:\n%s", rr.Body.String())
+	}
 }
 
 func TestHistoryAroundCursor(t *testing.T) {
@@ -182,7 +185,7 @@ func TestHistoryAroundCursor(t *testing.T) {
 	store := &fakeHistoryStore{items: items}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1&at=cursor-b", nil))
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1&at=cursor-b", nil))
 
 	if string(store.at) != "cursor-b" {
 		t.Fatalf("❌ at = %q, want cursor-b", store.at)

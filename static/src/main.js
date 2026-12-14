@@ -514,11 +514,13 @@ document.addEventListener("alpine:init", () => {
       name: "ghost-xxx",
       isOnline: false,
       isBot: false,
-      spec: "",
     },
 
     msgText: "",
     showCommands: false,
+    // The slash command selected from the server-rendered bot menu for the
+    // next send; empty means the composer posts a regular message.
+    botCommand: "",
     // The last file selection/upload error shown above the composer.
     fileError: "",
 
@@ -1052,6 +1054,7 @@ document.addEventListener("alpine:init", () => {
       this.clearForward();
 
       this.$nextTick(() => {
+        this.botCommand = "";
         if (tx) {
           tx.style.height = "44px";
           tx.focus();
@@ -1059,35 +1062,20 @@ document.addEventListener("alpine:init", () => {
       });
     },
 
-    get filteredCommands() {
-      if (!this.peer.isBot) return [];
+    selectCommand(event) {
+      const item = event.currentTarget;
+      const command = item.dataset.command || "";
+      const arg = item.dataset.arg || "";
 
-      if (!this.msgText.startsWith("/")) return [];
-
-      let allLines = [];
-      if (this.peer.spec && this.peer.spec.includes("[COMMANDS]")) {
-        allLines = this.peer.spec
-          .split("[COMMANDS]")[1]
-          .split("\n")
-          .map((l) => l.trim())
-          .filter((l) => l.includes(":") && l.startsWith("/"));
-      } else {
-        allLines = ["/start::Start bot and get commands"];
-      }
-
-      return allLines.filter((l) => l.toLowerCase().startsWith(this.msgText.toLowerCase()));
-    },
-
-    selectCommand(line, refs) {
-      const [cmd, arg, desc] = line.split(":");
+      this.botCommand = command;
       if (arg === "") {
-        this.msgText = cmd;
-        this.$nextTick(() => refs.chatForm.requestSubmit());
+        this.msgText = command;
+        this.$nextTick(() => this.$refs.chatForm.requestSubmit());
       } else {
-        this.msgText = cmd + " ";
+        this.msgText = command + " ";
         this.$nextTick(() => {
-          refs.textarea.focus();
-          refs.textarea.placeholder = "Enter " + arg + "...";
+          this.$refs.textarea.focus();
+          this.$refs.textarea.placeholder = "Enter " + arg + "...";
         });
       }
       this.showCommands = false;
@@ -1103,12 +1091,6 @@ document.addEventListener("alpine:init", () => {
       document.getElementById("msgText").focus();
     },
 
-    updateSpec(data) {
-      const [peer, bs64] = String(data || "").split("|", 2);
-      if (peer !== this.peer.id) return;
-      this.peer.spec = this.b64ToUtf8(bs64 || "");
-    },
-
     /**
      * The roster is rendered by the server while the open chat keeps its own copy
      * of the peer, so a peer that turns out to be a bot later or goes online and
@@ -1120,9 +1102,26 @@ document.addEventListener("alpine:init", () => {
       const peerEl = document.getElementById("peer-" + this.peer.id);
       if (!peerEl) return;
 
+      const wasBot = this.peer.isBot;
       this.peer.isOnline = peerEl.classList.contains("online");
       this.peer.isBot = peerEl.classList.contains("is-bot");
-      this.peer.spec = this.b64ToUtf8(peerEl.dataset.spec || "");
+      if (this.peer.isBot && !wasBot) this.refreshBotMenu();
+    },
+
+    /**
+     * Reloads the server-rendered bot menu when the open peer turns into a bot
+     * after the chat was opened — the protocol check or the manifest arrived
+     * later. A menu already loaded for this peer is left alone.
+     */
+    refreshBotMenu() {
+      if (!this.direct || !this.peer?.id || !this.peer.isBot) return;
+      const menu = document.getElementById("bot-menu");
+      if (!menu) return;
+      if (menu.dataset.peer === this.peer.id && menu.querySelector(".command-item")) return;
+      window.htmx.ajax("GET", "/bot-menu?peer=" + encodeURIComponent(this.peer.id), {
+        target: "#bot-menu",
+        swap: "outerHTML",
+      });
     },
 
     /**
@@ -1174,7 +1173,6 @@ document.addEventListener("alpine:init", () => {
         name: name || id.substring(0, 8),
         isOnline: peerEl.classList.contains("online"),
         isBot: peerEl.classList.contains("is-bot"),
-        spec: this.b64ToUtf8(peerEl.dataset.spec || ""),
       };
     },
 
@@ -1206,7 +1204,6 @@ document.addEventListener("alpine:init", () => {
         name: "ghost-xxx",
         isOnline: false,
         isBot: false,
-        spec: "",
       };
       this.quickReplyOpen = false;
       this.showCommands = false;
@@ -1762,21 +1759,6 @@ document.addEventListener("alpine:init", () => {
         return;
       }
       route.go("roster", "", { replace: true });
-    },
-
-    b64ToUtf8(bs64) {
-      if (!bs64) return "";
-      try {
-        const binaryString = atob(bs64);
-        const bytes = new Uint8Array(binaryString.length);
-        for (let i = 0; i < binaryString.length; i++) {
-          bytes[i] = binaryString.charCodeAt(i);
-        }
-        return new TextDecoder().decode(bytes);
-      } catch (err) {
-        console.error("❌ Failed to decode SPEC:", err);
-        return "";
-      }
     },
 
     triggerWelcomeGlow() {
@@ -2506,6 +2488,13 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
     return;
   }
 
+  // A bot manifest marks its sender as a bot in storage: reload the roster so
+  // the row switches to the bot icon and the open chat follows it.
+  if (e.detail.type === "Spec") {
+    document.body.dispatchEvent(new CustomEvent("contactsChanged", { bubbles: true }));
+    return;
+  }
+
   // The initial contact snapshot arrives as a separate asynchronous event.
   // Refresh the roster on every status and leave the onboarding screen only
   // after the snapshot has been applied: the reload renders the full-screen
@@ -2540,16 +2529,21 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
     document.body.dispatchEvent(new CustomEvent("pendingMeetsChanged", { bubbles: true }));
   }
 
-  // Presence carries the fresh contact row, including its online class. The
-  // open chat keeps its own copy of the peer, so take the status straight from
-  // the frame instead of waiting for the out-of-band swap to land in the DOM.
-  // Frames are emitted on transitions only, and most of them name another
-  // contact: skip those before paying for the HTML parse.
+  // Presence carries the fresh contact row, including its online and bot
+  // classes. The open chat keeps its own copy of the peer, so take the state
+  // straight from the frame instead of waiting for the out-of-band swap to
+  // land in the DOM. Frames are emitted on transitions only, and most of them
+  // name another contact: skip those before paying for the HTML parse.
   if (e.detail.type === "Presence" && ghost?.direct && ghost.peer?.id) {
     const id = "peer-" + ghost.peer.id;
     if (e.detail.data.includes(`id="${id}"`)) {
       const row = new DOMParser().parseFromString(e.detail.data, "text/html").getElementById(id);
-      if (row) ghost.peer.isOnline = row.classList.contains("online");
+      if (row) {
+        const wasBot = ghost.peer.isBot;
+        ghost.peer.isOnline = row.classList.contains("online");
+        ghost.peer.isBot = row.classList.contains("is-bot");
+        if (ghost.peer.isBot && !wasBot) ghost.refreshBotMenu?.();
+      }
     }
   }
 

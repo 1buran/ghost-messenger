@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package protocol;
+
+option go_package = "github.com/1buran/ghost-messenger/protocol";
+
+// GhostBot is one frame of the bot protocol. It travels as the blob of a
+// GhostMessage with type BOT, so it keeps the signed envelope, the offline
+// queue and delivery acknowledgements of chat messages.
+message GhostBot {
+  // Type is shared by the frame and by the commands of the manifest. The
+  // client sends the frame named by a command type; CUSTOM carries the command
+  // name in GhostBotCommand.
+  enum Type {
+    // CUSTOM is a bot-specific command and the safe default for an unknown
+    // value. A frame with no type is CUSTOM and the bot ignores it.
+    CUSTOM = 0;
+    // Base commands every bot has: start & stop, subscribe & unsubscribe and subscriptions,
+    // help, update (pull the new bot manifest):
+    START = 1;
+    STOP = 2;
+    SUBSCRIBE = 3;
+    UNSUBSCRIBE = 4;
+    SUBSCRIPTIONS = 5;
+    HELP = 6;
+    UPDATE = 7;
+    // MANIFEST is a frame-only value: it publishes the command menu and is not
+    // a valid command type in a manifest.
+    MANIFEST = 8;
+  }
+
+  Type type = 1;
+  // manifest is set on MANIFEST.
+  GhostBotManifest manifest = 2;
+  // command is set on CUSTOM.
+  GhostBotCommand command = 3;
+  // topics are set on SUBSCRIBE and UNSUBSCRIBE.
+  repeated string topics = 4;
+}
+
+// GhostBotManifest is the bot command menu. It is sent by the bot; the client
+// renders it and sends the frame named by each command type.
+message GhostBotManifest {
+  message Command {
+    // name is the command the client sends, including the leading slash.
+    string name = 1;
+    // arg is the argument hint shown by the client, empty when none.
+    string arg = 2;
+    // desc is the description shown in the menu.
+    string desc = 3;
+    // type tells the client which frame to send for this command. MANIFEST is
+    // not a valid command type.
+    GhostBot.Type type = 4;
+  }
+
+  repeated Command commands = 1;
+  // room is the bot delivery room the client announces to receive pushes.
+  string room = 2;
+}
+
+// GhostBotCommand is a bot-specific command invocation.
+message GhostBotCommand {
+  // name is the command name, including the leading slash.
+  string name = 1;
+  // args are the whitespace-separated arguments.
+  repeated string args = 2;
+}

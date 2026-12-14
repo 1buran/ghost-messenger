@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +60,52 @@ type savedContacts map[types.GhostID]bool
 
 func (f savedContacts) Saved(id types.GhostID) bool { return f[id] }
 
+func TestBotFrame(t *testing.T) {
+	t.Parallel()
+
+	start := botFrame("/start", "/start")
+	if start == nil || start.GetType() != protocol.GhostBot_START {
+		t.Fatalf("❌ start frame = %+v, want START", start)
+	}
+	stop := botFrame("/stop", "/stop")
+	if stop == nil || stop.GetType() != protocol.GhostBot_STOP {
+		t.Fatalf("❌ stop frame = %+v, want STOP", stop)
+	}
+	subscribe := botFrame("/subscribe", "/subscribe one  two")
+	if subscribe == nil || subscribe.GetType() != protocol.GhostBot_SUBSCRIBE {
+		t.Fatalf("❌ subscribe frame = %+v, want SUBSCRIBE", subscribe)
+	}
+	if !slices.Equal(subscribe.GetTopics(), []string{"one", "two"}) {
+		t.Fatalf("❌ subscribe topics = %v, want [one two]", subscribe.GetTopics())
+	}
+
+	for cmd, want := range map[string]protocol.GhostBot_Type{
+		"/subscriptions": protocol.GhostBot_SUBSCRIPTIONS,
+		"/help":          protocol.GhostBot_HELP,
+		"/update":        protocol.GhostBot_UPDATE,
+	} {
+		frame := botFrame(cmd, cmd)
+		if frame == nil || frame.GetType() != want {
+			t.Fatalf("❌ %s frame = %+v, want %s", cmd, frame, want)
+		}
+	}
+
+	custom := botFrame("/ping", "/ping one  two")
+	if custom == nil || custom.GetType() != protocol.GhostBot_CUSTOM {
+		t.Fatalf("❌ custom frame = %+v, want CUSTOM", custom)
+	}
+	if got := custom.GetCommand(); got.GetName() != "/ping" ||
+		!slices.Equal(got.GetArgs(), []string{"one", "two"}) {
+		t.Fatalf("❌ custom command = %+v, want /ping [one two]", got)
+	}
+
+	for _, cmd := range []string{"", "start", "START"} {
+		if frame := botFrame(cmd, "/start"); frame != nil {
+			t.Fatalf("❌ botFrame(%q) = %+v, want nil: the endpoint expects /cmd", cmd, frame)
+		}
+	}
+}
+
 func TestSendDispatchesOutgoingText(t *testing.T) {
 	t.Parallel()
 
@@ -78,6 +125,32 @@ func TestSendDispatchesOutgoingText(t *testing.T) {
 	}
 	if msg.To != "peer-1" || msg.Text != "hello" {
 		t.Fatalf("❌ OutgoingText = %+v, want (peer-1, hello)", msg)
+	}
+}
+
+func TestSendIgnoresBotCommand(t *testing.T) {
+	t.Parallel()
+
+	d, capture := newCaptureDispatcher(t)
+	req := httptest.NewRequestWithContext(
+		context.Background(),
+		http.MethodPost,
+		"/send?targetID=peer-1&botCommand=%2Fstart&msgText=%2Fstart",
+		nil,
+	)
+	rr := httptest.NewRecorder()
+	Send(d, savedContacts{"peer-1": true})(rr, req)
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)
+	}
+
+	msg, ok := waitCapture(t, capture.got).(messages.OutgoingText)
+	if !ok {
+		t.Fatalf("❌ dispatched message = %T, want messages.OutgoingText", msg)
+	}
+	if msg.To != "peer-1" || msg.Text != "/start" {
+		t.Fatalf("❌ OutgoingText = %+v, want (peer-1, /start)", msg)
 	}
 }
 

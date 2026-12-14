@@ -23,6 +23,8 @@ type peerSource interface {
 type roster interface {
 	ID(node types.PeerID) types.GhostID
 	Saved(id types.GhostID) bool
+	Bot(id types.GhostID) bool
+	SetBot(id types.GhostID)
 }
 
 // Monitor watches connected contacts and publishes the changes. It implements
@@ -35,6 +37,7 @@ type Monitor struct {
 
 type scan struct {
 	online map[types.GhostID]bool
+	marked map[types.GhostID]bool
 }
 
 // NewMonitor returns a Monitor or an error when a required dependency is nil.
@@ -66,6 +69,18 @@ func (m *Monitor) Update(msg core.Msg) core.Effect {
 
 	case scan:
 		changes := m.detectChanges(msg.online)
+		// A contact that just connected as a bot may already be online: the
+		// bot flag still needs a row refresh to reach the roster and the chat.
+		seen := make(map[types.GhostID]bool, len(changes))
+		for _, change := range changes {
+			seen[change.Peer] = true
+		}
+		for id := range msg.marked {
+			if !seen[id] {
+				changes = append(changes, Change{Peer: id, Online: msg.online[id]})
+			}
+		}
+		sort.Slice(changes, func(i, j int) bool { return changes[i].Peer < changes[j].Peer })
 		m.online = msg.online
 		if len(changes) == 0 {
 			return nil
@@ -87,7 +102,20 @@ func (m *Monitor) scan() core.Effect {
 				online[id] = true
 			}
 		}
-		return scan{online: online}
+		// The bot protocol is advertised by Identify only while the peer is
+		// connected. A contact that was added offline is checked again on every
+		// scan and marked once the bot shows up; the pending state is the
+		// contact itself in storage, so a restart keeps retrying it.
+		marked := make(map[types.GhostID]bool)
+		for _, peerID := range bots {
+			id := m.roster.ID(peerID)
+			if id == "" || !m.roster.Saved(id) || m.roster.Bot(id) {
+				continue
+			}
+			m.roster.SetBot(id)
+			marked[id] = true
+		}
+		return scan{online: online, marked: marked}
 	}
 }
 

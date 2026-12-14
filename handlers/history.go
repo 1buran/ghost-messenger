@@ -53,7 +53,7 @@ type FileState interface {
 // History renders the latest stored messages as HTML for the chat feed. The at
 // query parameter centers the page on a message cursor: the click on a search
 // result lands there with both the previous and the following messages around.
-func History(store MessageStorage, roster Aliaser, files FileState) http.HandlerFunc {
+func History(store MessageStorage, roster Repo, files FileState, protocols ProtocolDiscovery) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var before []byte
 		if value := r.URL.Query().Get("before"); value != "" {
@@ -147,6 +147,14 @@ func History(store MessageStorage, roster Aliaser, files FileState) http.Handler
 			if day := r.URL.Query().Get("day"); day != "" && (!rendered || lastDay != day) {
 				buf.Write(htmlpart.DayRule(day))
 			}
+		}
+
+		// The bot menu lives in the composer outside #chat-history: opening a
+		// direct bot chat asks /bot-menu to fill it in. Paginated and centered
+		// pages keep the menu already shown.
+		if peer != "" && len(before) == 0 && !around && peerIsBot(peer, roster, protocols) {
+			menuURL := "/bot-menu?" + url.Values{"peer": {string(peer)}}.Encode()
+			_ = templates.UI.ExecuteTemplate(&buf, "bot-menu-loader", map[string]string{"URL": menuURL})
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

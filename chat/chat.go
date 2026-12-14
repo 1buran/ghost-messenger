@@ -625,9 +625,14 @@ func (s Service) SendMeetUpdate(alias string, to types.GhostID) {
 	s.sendMeet(protocol.GhostMessage_MEET_UPDATE, alias, to)
 }
 
-func (s Service) SendBotManifest(manifest string, to types.GhostID) {
-	msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_SPEC, manifest)
-	_ = s.Send(msg, to)
+// SendBotFrame sends one typed bot protocol frame. The frame is control data:
+// it is not stored in the chat history.
+func (s Service) SendBotFrame(frame *protocol.GhostBot, to types.GhostID) error {
+	msg, err := protocol.NewBotMessage(s.fromID, frame)
+	if err != nil {
+		return err
+	}
+	return s.Send(msg, to)
 }
 
 // SaveImage stores an image message in the outgoing queue.

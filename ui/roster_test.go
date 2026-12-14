@@ -20,6 +20,11 @@ func (f fakePeers) ConnectedPeers() (peers, bots []types.PeerID) {
 	return f.peers, f.bots
 }
 
+// fakeBotProtocol is a bot protocol source with a fixed answer.
+type fakeBotProtocol map[types.PeerID]bool
+
+func (f fakeBotProtocol) SupportsBot(node types.PeerID) bool { return f[node] }
+
 // fakeMeet is a meetSource with a fixed answer.
 type fakeMeet struct {
 	requested map[types.GhostID]bool
@@ -249,24 +254,6 @@ func TestRosterViewDoesNotStoreNearbys(t *testing.T) {
 	}
 }
 
-func TestContactViewRendersBotSpecAsBase64(t *testing.T) {
-	t.Parallel()
-
-	store := newFakeStore()
-	if err := store.SavePeer("peer-bot", true); err != nil {
-		t.Fatal("❌", err)
-	}
-	if err := store.UpdateSpec("peer-bot", []byte("c3BlYw==")); err != nil {
-		t.Fatal("❌", err)
-	}
-
-	view := mustRosterView(t, fakePeers{bots: []types.PeerID{"peer-bot"}}, contacts.NewService(store), "me")
-	html := string(view.Contacts())
-	if !strings.Contains(html, `data-spec="c3BlYw=="`) {
-		t.Fatalf("❌ bot spec is not rendered as base64: %s", html)
-	}
-}
-
 func TestContactViewRendersTags(t *testing.T) {
 	t.Parallel()
 
@@ -287,6 +274,55 @@ func TestContactViewRendersTags(t *testing.T) {
 		if !strings.Contains(html, want) {
 			t.Fatalf("❌ contact tags are missing %q: %s", want, html)
 		}
+	}
+}
+
+func TestContactViewMarksConnectedBot(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeStore()
+	if err := store.SavePeer("peer-1", false); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	view := mustRosterView(t, fakePeers{
+		peers: []types.PeerID{"peer-1"},
+		bots:  []types.PeerID{"peer-1"},
+	}, contacts.NewService(store), "me")
+	html := string(view.Contacts())
+	if !strings.Contains(html, "is-bot") || !strings.Contains(html, `data-lucide="bot"`) {
+		t.Fatalf("❌ connected bot row = %s, want the bot icon and class", html)
+	}
+}
+
+func TestPresenceViewMarksProtocolBot(t *testing.T) {
+	t.Parallel()
+
+	store := newFakeStore()
+	if err := store.SavePeer("peer-1", false); err != nil {
+		t.Fatal("❌", err)
+	}
+	sink := &htmlSink{}
+	view, err := NewPresenceView(
+		contacts.NewService(store),
+		fakeBotProtocol{"peer-1": true},
+		sink,
+	)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	eff := view.Update(presence.Changes{{Peer: "peer-1", Online: true}})
+	if eff == nil {
+		t.Fatal("❌ expected a presence effect")
+	}
+	eff()
+	if len(sink.presence) != 1 {
+		t.Fatalf("❌ presence frames = %d, want 1", len(sink.presence))
+	}
+	if row := string(sink.presence[0]); !strings.Contains(row, "is-bot") ||
+		!strings.Contains(row, `data-lucide="bot"`) {
+		t.Fatalf("❌ protocol bot presence row = %s", row)
 	}
 }
 
@@ -333,7 +369,7 @@ func TestPresenceViewRendersChanges(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 	sink := &htmlSink{}
-	view, err := NewPresenceView(contacts.NewService(store), sink)
+	view, err := NewPresenceView(contacts.NewService(store), fakeBotProtocol{}, sink)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -435,10 +471,13 @@ func TestNewRosterModelsRejectNilDependencies(t *testing.T) {
 	if _, err := NewRosterView(store, nil, nil, "me"); err == nil {
 		t.Fatal("❌ NewRosterView accepted a nil peer source")
 	}
-	if _, err := NewPresenceView(nil, sink); err == nil {
+	if _, err := NewPresenceView(nil, fakeBotProtocol{}, sink); err == nil {
 		t.Fatal("❌ NewPresenceView accepted a nil roster")
 	}
-	if _, err := NewPresenceView(store, nil); err == nil {
+	if _, err := NewPresenceView(store, nil, sink); err == nil {
+		t.Fatal("❌ NewPresenceView accepted a nil bot protocol source")
+	}
+	if _, err := NewPresenceView(store, fakeBotProtocol{}, nil); err == nil {
 		t.Fatal("❌ NewPresenceView accepted a nil notifier")
 	}
 	if _, err := NewNearbyModel(nil, fakeMeet{}, "me", sink); err == nil {

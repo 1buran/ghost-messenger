@@ -179,7 +179,7 @@ func TestAckModelSkipsOtherTypes(t *testing.T) {
 		protocol.GhostMessage_MEET_UPDATE,
 		protocol.GhostMessage_ACK,
 		protocol.GhostMessage_EDIT_ACK,
-		protocol.GhostMessage_SPEC,
+		protocol.GhostMessage_BOT,
 	} {
 		t.Run(typ.String(), func(t *testing.T) {
 			t.Parallel()

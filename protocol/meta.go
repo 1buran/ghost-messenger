@@ -4,8 +4,8 @@ const (
 	// ChatStreamID is the main chat message stream.
 	ChatStreamID = "/ghost/chat/1.0.1"
 
-	// BotProtocolID marks peers that serve the bot protocol.
-	BotProtocolID = "/ghost/bot/1.0.1"
+	// BotProtocolID marks peers that serve the typed bot protocol.
+	BotProtocolID = "/ghost/bot/2.0.0"
 
 	// FileStreamID is the file transfer stream.
 	FileStreamID = "/ghost/file/1.0.0"

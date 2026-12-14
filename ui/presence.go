@@ -8,25 +8,38 @@ import (
 	"github.com/1buran/ghost-messenger/contacts"
 	"github.com/1buran/ghost-messenger/core"
 	"github.com/1buran/ghost-messenger/presence"
+	"github.com/1buran/ghost-messenger/types"
 )
+
+// ProtocolDiscovery reports whether a node serves the typed bot protocol.
+type ProtocolDiscovery interface {
+	SupportsBot(node types.PeerID) bool
+}
 
 // PresenceView renders one contact row per presence change. It implements
 // core.Model.
 type PresenceView struct {
-	roster *contacts.Service
-	notify PresenceNotifier
+	roster    *contacts.Service
+	protocols ProtocolDiscovery
+	notify    PresenceNotifier
 }
 
 // NewPresenceView returns a PresenceView or an error when a required
 // dependency is nil.
-func NewPresenceView(roster *contacts.Service, notify PresenceNotifier) (*PresenceView, error) {
+func NewPresenceView(
+	roster *contacts.Service,
+	protocols ProtocolDiscovery,
+	notify PresenceNotifier,
+) (*PresenceView, error) {
 	switch {
 	case roster == nil:
 		return nil, errors.New("roster is nil")
+	case protocols == nil:
+		return nil, errors.New("protocol discovery is nil")
 	case notify == nil:
 		return nil, errors.New("presence notifier is nil")
 	}
-	return &PresenceView{roster: roster, notify: notify}, nil
+	return &PresenceView{roster: roster, protocols: protocols, notify: notify}, nil
 }
 
 // Update implements core.Model.
@@ -48,18 +61,14 @@ func (m *PresenceView) render(changes presence.Changes) core.Effect {
 			if !m.roster.Saved(change.Peer) {
 				continue
 			}
-			bot := m.roster.Bot(change.Peer)
-			var spec string
-			if bot {
-				spec = string(m.roster.LoadBotSpec(change.Peer))
-			}
+			bot := m.roster.Bot(change.Peer) ||
+				m.protocols.SupportsBot(m.roster.PeerID(change.Peer))
 			m.notify.NotifyPresence(renderTemplate("contact", ContactView{
 				ID:     change.Peer,
 				Alias:  m.roster.Alias(change.Peer),
 				Tags:   contactTags(m.roster, change.Peer),
 				Online: change.Online,
 				Bot:    bot,
-				Spec:   spec,
 				OOB:    true,
 			}))
 		}

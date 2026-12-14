@@ -66,9 +66,9 @@ type notifier interface {
 	// NotifyEdited replaces the message row with its edited payload.
 	NotifyEdited(msg Message, alias string)
 	NotifyAck(messageID string)
-	// NotifySpec publishes the manifest of a bot; a nil payload tells the client
-	// the manifest is gone and drops its menu back to the base one (/start).
-	NotifySpec(peer types.GhostID, bs64 []byte)
+	// NotifySpec publishes the marshaled manifest of a bot; a nil payload tells
+	// the client the manifest is gone and replaces its menu with an empty one.
+	NotifySpec(peer types.GhostID, spec []byte)
 	NotifyInfo(text string)
 }
 
@@ -100,9 +100,10 @@ type fileRepo interface {
 type meeter interface {
 	PeerRequested(from types.GhostID, node types.PeerID, alias string) (handshake.RequestResult, error)
 	PeerAccepted(from types.GhostID, node types.PeerID, alias string) (bool, error)
-	PeerDeclined(from types.GhostID) (bool, error)
-	PeerDelivered(from types.GhostID) error
+	PeerDeclined(from types.GhostID, node types.PeerID) (bool, error)
+	PeerDelivered(from types.GhostID, node types.PeerID) error
 	PeerUpdated(from types.GhostID, alias string) (bool, error)
+	Pending(node types.PeerID) bool
 }
 
 // Router routes incoming messages to the domain services and the UI. It also
@@ -155,10 +156,11 @@ func (r *Router) dispatch(in *protocol.Incoming) core.Effect {
 	from := msg.SenderID()
 	node := types.PeerID(in.Peer.String())
 
-	// An unknown peer may only start or answer a handshake, announce a bot spec or
-	// acknowledge a message we sent. Conversation data needs consent, which the
-	// MEET handshake establishes.
-	if !r.roster.Saved(from) && !protocol.AllowedFromUnknown(msg.GetType()) {
+	// An unknown peer may only start or answer a handshake, announce a bot spec
+	// or manifest, or acknowledge a message we sent. A peer we invited to meet
+	// may also answer with its device list and messages while the request is
+	// pending: the answer and the contact appear together.
+	if !r.roster.Saved(from) && !protocol.AllowedFromUnknown(msg.GetType()) && !r.meet.Pending(node) {
 		logger.Warn("dropped message from an unknown peer", "peer", from, "type", msg.GetType().String())
 		return nil
 	}
@@ -169,12 +171,12 @@ func (r *Router) dispatch(in *protocol.Incoming) core.Effect {
 	case protocol.GhostMessage_MEET_ACCEPT:
 		return r.handlePeerAccepted(msg, node)
 	case protocol.GhostMessage_MEET_DECLINE:
-		return r.handlePeerDeclined(msg)
+		return r.handlePeerDeclined(msg, node)
 	case protocol.GhostMessage_MEET_UPDATE:
 		return r.handlePeerUpdated(msg)
 	case protocol.GhostMessage_MEET_ACK:
-		return r.handleMeetAck(msg)
-	case protocol.GhostMessage_SPEC:
+		return r.handleMeetAck(msg, node)
+	case protocol.GhostMessage_BOT:
 		return r.handleSpec(msg)
 	case protocol.GhostMessage_ACK:
 		return r.handleAck(msg)
@@ -441,7 +443,7 @@ func (r *Router) handlePeerAccepted(msg *protocol.GhostMessage, node types.PeerI
 	}
 }
 
-func (r *Router) handlePeerDeclined(msg *protocol.GhostMessage) core.Effect {
+func (r *Router) handlePeerDeclined(msg *protocol.GhostMessage, node types.PeerID) core.Effect {
 	from := msg.SenderID()
 	name := optionalMeetAlias(msg)
 	if name == "" {
@@ -449,7 +451,7 @@ func (r *Router) handlePeerDeclined(msg *protocol.GhostMessage) core.Effect {
 	}
 
 	return func() core.Msg {
-		declined, err := r.meet.PeerDeclined(from)
+		declined, err := r.meet.PeerDeclined(from, node)
 		if err != nil {
 			logger.Fail("failed to handle the meet decline", "peer", from, "error", err)
 			return nil
@@ -594,31 +596,41 @@ func (r *Router) notifyEditDelivered(messageID string, from types.GhostID) {
 
 // handleMeetAck marks the outgoing MEET_REQUEST delivered. The request stays
 // stored until accept, decline or the TTL.
-func (r *Router) handleMeetAck(msg *protocol.GhostMessage) core.Effect {
+func (r *Router) handleMeetAck(msg *protocol.GhostMessage, node types.PeerID) core.Effect {
 	from := msg.SenderID()
 	return func() core.Msg {
-		if err := r.meet.PeerDelivered(from); err != nil {
+		if err := r.meet.PeerDelivered(from, node); err != nil {
 			logger.Warn("failed to mark the meet request delivered", "peer", from, "error", err)
 		}
 		return nil
 	}
 }
 
+// handleSpec applies a bot manifest frame. The blob carries a GhostBot frame;
+// only MANIFEST is meaningful on the client side. The typed manifest is stored
+// as its wire encoding, the form the contact snapshot and the menu share.
 func (r *Router) handleSpec(msg *protocol.GhostMessage) core.Effect {
-	if !domain.IsBase64(msg.GetText()) {
-		return nil
-	}
-	decodedText, err := base64.StdEncoding.DecodeString(msg.GetText())
-	if err != nil {
-		return nil
-	}
-	spec := strictPolicy.SanitizeBytes(decodedText)
-	if !domain.IsSpec(spec) {
-		return nil
-	}
-	encoded := make([]byte, base64.StdEncoding.EncodedLen(len(spec)))
-	base64.StdEncoding.Encode(encoded, spec)
 	from := msg.SenderID()
+	frame := new(protocol.GhostBot)
+	if err := proto.Unmarshal(msg.GetBlob(), frame); err != nil {
+		logger.Warn("failed to decode the bot frame", "peer", from, "error", err)
+		return nil
+	}
+	if frame.GetType() != protocol.GhostBot_MANIFEST {
+		logger.Warn("ignored a non-manifest bot frame", "peer", from, "type", frame.GetType().String())
+		return nil
+	}
+	manifest := frame.GetManifest()
+	if err := protocol.ValidBotManifest(manifest); err != nil {
+		logger.Warn("ignored an invalid bot manifest", "peer", from, "error", err)
+		return nil
+	}
+	encoded, err := protocol.MarshalBotManifest(manifest)
+	if err != nil {
+		logger.Warn("failed to encode the bot manifest", "peer", from, "error", err)
+		return nil
+	}
+
 	return func() core.Msg {
 		// A valid specification is the sender declaring itself: mark it as a bot
 		// here too, so the command menu shows up even when the peerstore has not

@@ -85,7 +85,25 @@ func (s *fakeHistoryStore) SearchMessages(peer types.GhostID, before []byte, lim
 
 type fakeAliaser map[types.GhostID]string
 
-func (s fakeAliaser) Alias(id types.GhostID) string { return s[id] }
+func (s fakeAliaser) Alias(id types.GhostID) string        { return s[id] }
+func (s fakeAliaser) Saved(types.GhostID) bool             { return false }
+func (s fakeAliaser) Bot(types.GhostID) bool               { return false }
+func (s fakeAliaser) PeerID(id types.GhostID) types.PeerID { return types.PeerID("node-" + string(id)) }
+func (s fakeAliaser) LoadBotSpec(types.GhostID) []byte     { return nil }
+
+type fakeBotRoster struct {
+	fakeAliaser
+
+	bots map[types.GhostID]bool
+}
+
+func (s fakeBotRoster) Bot(id types.GhostID) bool { return s.bots[id] }
+
+// historyHandler is History without a peerstore bot source, for tests that do
+// not exercise bot menus.
+func historyHandler(store MessageStorage, roster Repo, files FileState) http.HandlerFunc {
+	return History(store, roster, files, nil)
+}
 
 type fakeFileState map[string]bool
 
@@ -189,7 +207,7 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 	roster := fakeAliaser{"peer-1": "Alice"}
 
 	rr := httptest.NewRecorder()
-	History(store, roster, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	historyHandler(store, roster, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	if rr.Code != http.StatusOK {
 		t.Fatalf("❌ status = %d, want 200", rr.Code)
@@ -271,7 +289,7 @@ func TestHistoryRendersIncomingHTMLWide(t *testing.T) {
 	}}}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	body := rr.Body.String()
 	for _, want := range []string{
@@ -313,7 +331,7 @@ func TestHistoryAttachesReactionsToTheirMessage(t *testing.T) {
 	}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	body := rr.Body.String()
 	if got := strings.Count(body, "class=\"msg-chat"); got != 1 {
@@ -346,7 +364,7 @@ func TestHistoryRendersMoreButton(t *testing.T) {
 
 	store := &fakeHistoryStore{items: items}
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	body := rr.Body.String()
 	moreURL := `hx-get="/history?before=cursor-b&amp;day=` + at.Format(time.DateOnly) + `"`
@@ -366,7 +384,7 @@ func TestHistoryUsesBeforeCursor(t *testing.T) {
 
 	store := &fakeHistoryStore{}
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?before=cursor-z", nil))
+	historyHandler(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?before=cursor-z", nil))
 
 	if string(store.before) != "cursor-z" {
 		t.Fatalf("❌ before = %q, want cursor-z", store.before)
@@ -388,7 +406,7 @@ func TestHistoryLoadsPeer(t *testing.T) {
 	}}}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
 
 	if !store.loaded {
 		t.Fatal("❌ LoadMessages was not called")
@@ -398,6 +416,71 @@ func TestHistoryLoadsPeer(t *testing.T) {
 	}
 	if !strings.Contains(rr.Body.String(), "direct") {
 		t.Fatalf("❌ history body does not contain the direct message:\n%s", rr.Body.String())
+	}
+}
+
+func TestHistoryRendersBotMenuForDirectBotOnly(t *testing.T) {
+	t.Parallel()
+
+	roster := fakeAliaser{"peer-1": "Alice"}
+	botRoster := fakeBotRoster{
+		fakeAliaser: roster,
+		bots:        map[types.GhostID]bool{"peer-1": true},
+	}
+
+	tests := []struct {
+		name      string
+		url       string
+		roster    Repo
+		protocols ProtocolDiscovery
+		want      bool
+	}{
+		{
+			name:   "direct bot",
+			url:    "/history?peer=peer-1",
+			roster: botRoster,
+			want:   true,
+		},
+		{
+			name:      "direct protocol bot",
+			url:       "/history?peer=peer-1",
+			roster:    roster,
+			protocols: fakeBotProtocol{"node-peer-1": true},
+			want:      true,
+		},
+		{
+			name:   "direct human",
+			url:    "/history?peer=peer-1",
+			roster: roster,
+		},
+		{
+			name:   "feed",
+			url:    "/history",
+			roster: botRoster,
+		},
+		{
+			name:   "bot pagination",
+			url:    "/history?peer=peer-1&before=cursor-a",
+			roster: botRoster,
+		},
+		{
+			name:   "bot around cursor",
+			url:    "/history?peer=peer-1&at=cursor-a",
+			roster: botRoster,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rr := httptest.NewRecorder()
+			History(&fakeHistoryStore{}, tt.roster, nil, tt.protocols)(rr,
+				httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.url, nil))
+			if got := strings.Contains(rr.Body.String(), "/bot-menu"); got != tt.want {
+				t.Fatalf("❌ bot menu loader rendered = %v, want %v:\n%s", got, tt.want, rr.Body.String())
+			}
+		})
 	}
 }
 
@@ -421,7 +504,7 @@ func TestHistoryPeerPaginationKeepsPeer(t *testing.T) {
 
 	store := &fakeHistoryStore{items: items}
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
 
 	moreURL := `hx-get="/history?before=cursor-b&amp;day=` + at.Format(time.DateOnly) + `&amp;peer=peer-1"`
 	if !strings.Contains(rr.Body.String(), moreURL) {
@@ -434,7 +517,7 @@ func TestHistoryReturnsStorageError(t *testing.T) {
 
 	store := &fakeHistoryStore{err: errors.New("storage failed")}
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	historyHandler(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	if rr.Code != http.StatusInternalServerError {
 		t.Fatalf("❌ status = %d, want 500", rr.Code)
@@ -453,7 +536,7 @@ func TestHistoryFallsBackToPeerID(t *testing.T) {
 	}}}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	historyHandler(store, fakeAliaser{}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	if !strings.Contains(rr.Body.String(), ">peer-1</span>") {
 		t.Fatalf("❌ history body does not use the peer ID fallback:\n%s", rr.Body.String())
@@ -490,7 +573,7 @@ func TestHistoryRendersForwards(t *testing.T) {
 	roster := fakeAliaser{"peer-1": "Alice"}
 
 	rr := httptest.NewRecorder()
-	History(store, roster, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+	historyHandler(store, roster, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	body := rr.Body.String()
 	for _, want := range []string{
@@ -540,7 +623,7 @@ func TestHistoryRendersFileTransfer(t *testing.T) {
 
 	t.Run("receiving", func(t *testing.T) {
 		rr := httptest.NewRecorder()
-		History(store, fakeAliaser{"peer-1": "Alice"}, fakeFileState{})(rr,
+		historyHandler(store, fakeAliaser{"peer-1": "Alice"}, fakeFileState{})(rr,
 			httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 		body := rr.Body.String()
@@ -563,7 +646,7 @@ func TestHistoryRendersFileTransfer(t *testing.T) {
 
 	t.Run("ready", func(t *testing.T) {
 		rr := httptest.NewRecorder()
-		History(store, fakeAliaser{"peer-1": "Alice"}, fakeFileState{fileID: true})(rr,
+		historyHandler(store, fakeAliaser{"peer-1": "Alice"}, fakeFileState{fileID: true})(rr,
 			httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 		body := rr.Body.String()
@@ -628,7 +711,7 @@ func TestHistoryRendersOutgoingFileTransfer(t *testing.T) {
 	}}}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"}, fileProgressState{off: 5_000_000_000})(rr,
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, fileProgressState{off: 5_000_000_000})(rr,
 		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
 
 	body := rr.Body.String()
@@ -676,7 +759,7 @@ func TestHistoryRendersDayRules(t *testing.T) {
 	}}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(
 		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
 
 	body := rr.Body.String()
@@ -704,7 +787,7 @@ func TestHistoryRendersThePageBoundaryDayRule(t *testing.T) {
 
 	rr := httptest.NewRecorder()
 	url := "/history?before=cursor-current&day=" + current.Format(time.DateOnly)
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(
 		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, url, nil))
 
 	body := rr.Body.String()
@@ -740,7 +823,7 @@ func TestHistoryMoreUsesFirstRenderedRow(t *testing.T) {
 	}}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(
 		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet,
 			"/history?peer=peer-1&at=cursor-control", nil))
 
@@ -766,7 +849,7 @@ func TestHistoryMoreWithoutRenderedRows(t *testing.T) {
 	day := time.Now().Format(time.DateOnly)
 	store := &fakeHistoryStore{}
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{}, nil)(
+	historyHandler(store, fakeAliaser{}, nil)(
 		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet,
 			"/history?before=cursor-current&day="+day, nil))
 
@@ -790,7 +873,7 @@ func TestHistoryMoreSameDayHasNoBoundaryRule(t *testing.T) {
 
 	rr := httptest.NewRecorder()
 	url := "/history?before=cursor-current&day=" + at.Format(time.DateOnly)
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(
 		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, url, nil))
 
 	body := rr.Body.String()
@@ -819,7 +902,7 @@ func TestHistoryMoreWithoutAnyRenderableRow(t *testing.T) {
 	store := &fakeHistoryStore{items: items}
 
 	rr := httptest.NewRecorder()
-	History(store, fakeAliaser{"peer-1": "Alice"}, nil)(
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(
 		rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history?peer=peer-1", nil))
 
 	body := rr.Body.String()

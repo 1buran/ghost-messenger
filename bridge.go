@@ -443,7 +443,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 	dispatcher.RegisterConsumer(monitor)
 
-	presenceView, err := ui.NewPresenceView(roster, bus)
+	presenceView, err := ui.NewPresenceView(roster, dis, bus)
 	if err != nil {
 		logger.Error("create presence view failed", "error", err)
 		return
@@ -464,6 +464,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		return
 	}
 	meet.SetDeviceList(deviceLists)
+	meet.SetProtocolDiscovery(dis)
 	go meet.Run(ctx)
 
 	botSweeper, err := sweeper.NewSweeper(rmbot, sweeperRuntime, roster, messenger)
@@ -492,6 +493,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		logger.Error("create device list model failed", "error", err)
 		return
 	}
+	deviceListModel.SetMeetPending(meet)
 	dispatcher.RegisterConsumer(deviceListModel)
 
 	reactionModel, err := messages.NewReactionModel(store)
@@ -566,7 +568,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	dispatcher.Dispatch(sweeper.Sweep{})
 
 	// setting up P2P stream handlers:
-	h.SetStreamHandler(protocol.ChatStreamID, node.GhostMessageStreamHandler(ctx, roster, dispatcher, devices))
+	h.SetStreamHandler(protocol.ChatStreamID, node.GhostMessageStreamHandler(ctx, roster, dispatcher, devices, meet))
 	h.SetStreamHandler(protocol.SyncContactsStreamID, syncContacts.Handle)
 	h.SetStreamHandler(protocol.SyncNodesStreamID, syncContacts.HandleNodes)
 	h.SetStreamHandler(protocol.DeviceControlStreamID, devices.HandleControl)
@@ -606,6 +608,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 	mux.HandleFunc("/ping", handlers.Ping)
 	mux.HandleFunc("POST /send", handlers.Send(dispatcher, roster))
+	mux.HandleFunc("POST /send-bot", handlers.SendBot(dispatcher, roster, dis))
 	mux.HandleFunc("POST /send-image", handlers.SendImage(dispatcher, roster))
 	mux.HandleFunc("POST /send-file/start", handlers.SendFileStart(dispatcher, roster))
 	mux.HandleFunc("PUT /send-file/body", handlers.SendFileBody(messenger, fileTransferRepo, fileTransferSrv))
@@ -622,8 +625,9 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))
 	mux.HandleFunc("/roster/pending", handlers.PendingMeets(pendingView))
-	mux.HandleFunc("/history", handlers.History(store, roster, fileTransferRepo))
+	mux.HandleFunc("/history", handlers.History(store, roster, fileTransferRepo, dis))
 	mux.HandleFunc("GET /history/updates", handlers.HistoryUpdates(store, roster, fileTransferRepo))
+	mux.HandleFunc("/bot-menu", handlers.BotMenu(roster, dis))
 	mux.HandleFunc("/search", handlers.Search(store, roster, fileTransferRepo))
 	mux.HandleFunc("GET /file/{id}", handlers.File(fileTransferRepo))
 	mux.HandleFunc("POST /set-alias", handlers.Alias(ident, domain.ValidateAlias))

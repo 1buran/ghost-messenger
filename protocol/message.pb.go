@@ -33,7 +33,6 @@ const (
 	GhostMessage_ACK          GhostMessage_Type = 4
 	GhostMessage_SUBSCRIBE    GhostMessage_Type = 5
 	GhostMessage_UNSUBSCRIBE  GhostMessage_Type = 6
-	GhostMessage_SPEC         GhostMessage_Type = 7
 	GhostMessage_FORWARD      GhostMessage_Type = 8
 	GhostMessage_MEET_REQUEST GhostMessage_Type = 9
 	GhostMessage_MEET_ACCEPT  GhostMessage_Type = 10
@@ -65,6 +64,9 @@ const (
 	// DEVICE_LIST carries a marshaled GhostDeviceList in blob. It is account
 	// control metadata and is never shown in history.
 	GhostMessage_DEVICE_LIST GhostMessage_Type = 20
+	// BOT carries a marshaled GhostBot frame in blob. It is the bot protocol:
+	// manifests and session controls. It is never shown in history.
+	GhostMessage_BOT GhostMessage_Type = 21
 )
 
 // Enum value maps for GhostMessage_Type.
@@ -77,7 +79,6 @@ var (
 		4:  "ACK",
 		5:  "SUBSCRIBE",
 		6:  "UNSUBSCRIBE",
-		7:  "SPEC",
 		8:  "FORWARD",
 		9:  "MEET_REQUEST",
 		10: "MEET_ACCEPT",
@@ -91,6 +92,7 @@ var (
 		18: "EDIT_ACK",
 		19: "FILE",
 		20: "DEVICE_LIST",
+		21: "BOT",
 	}
 	GhostMessage_Type_value = map[string]int32{
 		"TEXT":            0,
@@ -100,7 +102,6 @@ var (
 		"ACK":             4,
 		"SUBSCRIBE":       5,
 		"UNSUBSCRIBE":     6,
-		"SPEC":            7,
 		"FORWARD":         8,
 		"MEET_REQUEST":    9,
 		"MEET_ACCEPT":     10,
@@ -114,6 +115,7 @@ var (
 		"EDIT_ACK":        18,
 		"FILE":            19,
 		"DEVICE_LIST":     20,
+		"BOT":             21,
 	}
 )
 
@@ -303,7 +305,7 @@ var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\bprotocol\"\x98\x04\n" +
+	"\rmessage.proto\x12\bprotocol\"\xa3\x04\n" +
 	"\fGhostMessage\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
@@ -314,7 +316,7 @@ const file_message_proto_rawDesc = "" +
 	"\n" +
 	"origin_gen\x18\a \x01(\x04R\toriginGen\x12\x1d\n" +
 	"\n" +
-	"origin_seq\x18\b \x01(\x04R\toriginSeq\"\xa5\x02\n" +
+	"origin_seq\x18\b \x01(\x04R\toriginSeq\"\xb0\x02\n" +
 	"\x04Type\x12\b\n" +
 	"\x04TEXT\x10\x00\x12\b\n" +
 	"\x04MEET\x10\x01\x12\t\n" +
@@ -322,8 +324,7 @@ const file_message_proto_rawDesc = "" +
 	"\x04HTML\x10\x03\x12\a\n" +
 	"\x03ACK\x10\x04\x12\r\n" +
 	"\tSUBSCRIBE\x10\x05\x12\x0f\n" +
-	"\vUNSUBSCRIBE\x10\x06\x12\b\n" +
-	"\x04SPEC\x10\a\x12\v\n" +
+	"\vUNSUBSCRIBE\x10\x06\x12\v\n" +
 	"\aFORWARD\x10\b\x12\x10\n" +
 	"\fMEET_REQUEST\x10\t\x12\x0f\n" +
 	"\vMEET_ACCEPT\x10\n" +
@@ -338,7 +339,8 @@ const file_message_proto_rawDesc = "" +
 	"\x04EDIT\x10\x11\x12\f\n" +
 	"\bEDIT_ACK\x10\x12\x12\b\n" +
 	"\x04FILE\x10\x13\x12\x0f\n" +
-	"\vDEVICE_LIST\x10\x14\"8\n" +
+	"\vDEVICE_LIST\x10\x14\x12\a\n" +
+	"\x03BOT\x10\x15\"\x04\b\a\x10\a*\x04SPEC\"8\n" +
 	"\bEnvelope\x12\x18\n" +
 	"\apayload\x18\x01 \x01(\fR\apayload\x12\x12\n" +
 	"\x04sign\x18\x02 \x01(\fR\x04signB,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"

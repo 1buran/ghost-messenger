@@ -114,7 +114,7 @@ func TestSaveModelSkipsControlMessages(t *testing.T) {
 		protocol.GhostMessage_MEET_UPDATE,
 		protocol.GhostMessage_SUBSCRIBE,
 		protocol.GhostMessage_UNSUBSCRIBE,
-		protocol.GhostMessage_SPEC,
+		protocol.GhostMessage_BOT,
 		protocol.GhostMessage_ACK,
 	} {
 		t.Run(typ.String(), func(t *testing.T) {

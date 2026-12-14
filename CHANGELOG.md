@@ -7,10 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- Bot protocol `2.0.0`: the legacy `SPEC` message and base64 manifest are
+  removed; bots use typed `BOT` frames on `/ghost/bot/2.0.0`.
+
 ### Added
 
+- Typed bot protocol: `GhostBot` frames and manifests share `GhostBot.Type`
+  (`CUSTOM`, `START`, `STOP`, `SUBSCRIBE`, `UNSUBSCRIBE`, `SUBSCRIPTIONS`,
+  `HELP`, `UPDATE`, `MANIFEST`). `POST /send-bot` sends slash commands and
+  ordinary text; `POST /send` stays text-only.
+- The bot menu renders server-side from the stored manifest, loads for a
+  direct bot chat and updates over the `Spec` SSE event. Bot contacts are
+  detected from the advertised protocol in the local peerstore and presence
+  scans.
 - Pending `MEET_ACCEPT` answers are stored and retried while the requester is
   offline.
+
+### Changed
+
+- Bot manifests are stored and replicated as marshaled protobuf instead of
+  base64 text.
+
+### Removed
+
+- Legacy base64 bot specification validation and the `SPEC` message type.
 
 ### Fixed
 

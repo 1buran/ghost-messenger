@@ -961,13 +961,14 @@ func TestServiceControlMessages(t *testing.T) {
 			wantText: "Alice",
 		},
 		{
-			name: "bot manifest",
+			name: "bot frame",
 			call: func(s Service, _ *fakeChannel) (string, error) {
-				s.SendBotManifest("bWFuaWZlc3Q=", "ghost-1")
-				return "", nil
+				return "", s.SendBotFrame(&protocol.GhostBot{
+					Type:     protocol.GhostBot_MANIFEST,
+					Manifest: &protocol.GhostBotManifest{},
+				}, "ghost-1")
 			},
-			wantType: protocol.GhostMessage_SPEC,
-			wantText: "bWFuaWZlc3Q=",
+			wantType: protocol.GhostMessage_BOT,
 		},
 		{
 			name: "subscribe",

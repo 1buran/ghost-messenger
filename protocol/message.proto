@@ -5,6 +5,9 @@ option go_package = "github.com/1buran/ghost-messenger/protocol";
 
 message GhostMessage {
   enum Type {
+    reserved 7;
+    reserved "SPEC";
+
     TEXT = 0;
     // MEET is the legacy alias signal. It is kept for old clients and bots;
     // new clients use the explicit MEET_* types below.
@@ -14,7 +17,6 @@ message GhostMessage {
     ACK = 4;
     SUBSCRIBE = 5;
     UNSUBSCRIBE = 6;
-    SPEC = 7;
     FORWARD = 8;
 
     MEET_REQUEST = 9;
@@ -47,6 +49,9 @@ message GhostMessage {
     // DEVICE_LIST carries a marshaled GhostDeviceList in blob. It is account
     // control metadata and is never shown in history.
     DEVICE_LIST = 20;
+    // BOT carries a marshaled GhostBot frame in blob. It is the bot protocol:
+    // manifests and session controls. It is never shown in history.
+    BOT = 21;
   }
 
   Type type = 1;

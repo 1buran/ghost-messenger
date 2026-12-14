@@ -43,7 +43,6 @@ type ContactView struct {
 	Tags   string
 	Online bool
 	Bot    bool
-	Spec   string
 	OOB    bool
 }
 
@@ -145,6 +144,7 @@ func Roster(contacts []ContactView, nearby []NearbyView, nearbyScanned bool) []b
 // contact store; nearby peers are never written here.
 func ContactViews(roster *contacts.Service, peers, bots []types.PeerID, ignore types.GhostID) []ContactView {
 	online := onlineSet(roster, peers, bots)
+	botPeers := onlineSet(roster, bots)
 	rows := make([]ContactView, 0)
 
 	for contact := range roster.All() {
@@ -152,17 +152,12 @@ func ContactViews(roster *contacts.Service, peers, bots []types.PeerID, ignore t
 			continue
 		}
 
-		var spec string
-		if contact.Bot {
-			spec = string(roster.LoadBotSpec(contact.ID))
-		}
 		rows = append(rows, ContactView{
 			ID:     contact.ID,
 			Alias:  contact.Alias,
 			Tags:   contactTags(roster, contact.ID),
 			Online: online[contact.ID],
-			Bot:    contact.Bot,
-			Spec:   spec,
+			Bot:    contact.Bot || botPeers[contact.ID],
 		})
 	}
 	return rows
