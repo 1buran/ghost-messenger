@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.35.0] - 2026-12-14
+
 ### Backward Incompatible Changes
 
 - Version 1 invite links (`ghost://add/<peerID>?v=1`) and bare peer IDs are no
