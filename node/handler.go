@@ -23,10 +23,10 @@ type MeetPending interface {
 }
 
 // GhostMessageStreamHandler reads a message from the stream, validates the
-// transport signature and the legacy v1 envelope or the stored device entry,
-// and forwards the incoming message with its payload to the dispatcher. A
-// cert-less message from an unknown device is buffered and answered with a
-// certificate request on the separate device control stream.
+// transport signature and the sender's device certificate, and forwards the
+// incoming message with its payload to the dispatcher. A cert-less message from
+// an unknown device is buffered and answered with a certificate request on the
+// separate device control stream.
 func GhostMessageStreamHandler(
 	ctx context.Context,
 	roster *contacts.Service,
@@ -49,7 +49,7 @@ func GhostMessageStreamHandler(
 		}
 
 		// todo: check a persistent blacklist before this filter: a blocked peer
-		// must reach no dispatcher consumer at all, including MEET, SPEC and ACK.
+		// must reach no dispatcher consumer at all, including MEET, BOT and ACK.
 		// The blocklist needs storage and a contact action.
 		//
 		// Drop conversation data from peers outside contacts before it reaches
@@ -80,13 +80,6 @@ func GhostMessageStreamHandler(
 				logDeviceVerifyError(err,
 					"peer", peerID, "type", in.Message.GetType(), "id", in.Message.GetId(),
 					"payload", len(in.Payload), "sign", len(in.Sign))
-				return
-			}
-
-			// Legacy v1 clients derive the sender ID from the same PeerID, so
-			// a valid v1 envelope still works without a device store entry.
-			if roster.PeerAddressMatch(in.Peer, string(from)) {
-				dispatcher.Dispatch(in)
 				return
 			}
 

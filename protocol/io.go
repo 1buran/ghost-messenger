@@ -20,7 +20,6 @@ const MaxMessageSize = 8 << 20
 
 var (
 	ErrVerificationFailed = errors.New("signature verification failed")
-	ErrSenderIDMismatch   = errors.New("sender ID does not match network peer")
 	// ErrFrameTooLarge reports a frame above the caller's size limit.
 	ErrFrameTooLarge = errors.New("frame too large")
 )
@@ -117,9 +116,9 @@ const ReadTimeout = 30 * time.Second
 
 // Incoming is a protocol message with its raw protobuf payload as received on
 // the wire. ReadEnvelope populates Message, Payload, Peer and Sign without
-// verifying anything; use VerifyTransport for the transport signature,
-// VerifyV1 for legacy messages, or identity.VerifyEntry for a device entry
-// obtained from the device control stream.
+// verifying anything; use VerifyTransport for the transport signature or
+// identity.VerifyEntry for a device entry obtained from the device control
+// stream.
 type Incoming struct {
 	// Message is the decoded protocol message.
 	Message *GhostMessage
@@ -132,9 +131,9 @@ type Incoming struct {
 }
 
 // ReadEnvelope reads an envelope and its message without verifying the
-// signature. Use VerifyTransport for the transport signature, VerifyV1 for
-// legacy messages, or identity.VerifyEntry with a device entry obtained from the
-// device control stream.
+// signature. Use VerifyTransport for the transport signature or
+// identity.VerifyEntry with a device entry obtained from the device control
+// stream.
 func ReadEnvelope(r io.Reader, peerID peer.ID) (*Incoming, error) {
 	// todo: chunked blob transfer with the body saved on disk: the whole message
 	// is assembled in memory here and the payload is copied again by Unmarshal,
@@ -159,7 +158,7 @@ func ReadEnvelope(r io.Reader, peerID peer.ID) (*Incoming, error) {
 }
 
 // VerifyTransport checks that the envelope signature belongs to the transport
-// peer. It does not bind the peer to the account in sender_id; use VerifyV1 or
+// peer. It does not bind the peer to the account in sender_id; use
 // identity.VerifyEntry for that.
 func VerifyTransport(in *Incoming) error {
 	if in == nil || in.Message == nil {
@@ -176,46 +175,10 @@ func VerifyTransport(in *Incoming) error {
 	return nil
 }
 
-// VerifyV1 validates a legacy envelope: the sender ID must match the
-// authenticated transport peer and the payload signature must verify with the
-// transport key.
-func VerifyV1(in *Incoming, identical func(peerID peer.ID, sender string) bool) error {
-	if in == nil || in.Message == nil {
-		return errors.New("incoming message is nil")
-	}
-	if !identical(in.Peer, in.Message.GetSenderId()) {
-		return ErrSenderIDMismatch
-	}
-	return VerifyTransport(in)
-}
-
-// ReadIncoming reads and validates a legacy v1 message and returns its raw
-// payload too. Use ReadEnvelope with identity.VerifyEntry for v2 messages.
-func ReadIncoming(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender string) bool) (*Incoming, error) {
-	in, err := ReadEnvelope(r, peerID)
-	if err != nil {
-		return nil, err
-	}
-	if err := VerifyV1(in, identical); err != nil {
-		return nil, err
-	}
-	return in, nil
-}
-
-// Read reads and validates a legacy v1 message and returns its decoded form.
-// Use ReadIncoming when the raw payload is needed.
-func Read(r io.Reader, peerID peer.ID, identical func(peerID peer.ID, sender string) bool) (*GhostMessage, error) {
-	in, err := ReadIncoming(r, peerID, identical)
-	if err != nil {
-		return nil, err
-	}
-	return in.Message, nil
-}
-
 // IdleReader wraps the stream so that every read carries its own deadline (see
-// ReadTimeout). Pass it to Read: neither the length prefix nor the body of a
-// message may hold the stream forever, while a peer that keeps sending is read
-// for as long as the message needs.
+// ReadTimeout). Pass it to ReadEnvelope: neither the length prefix nor the body
+// of a message may hold the stream forever, while a peer that keeps sending is
+// read for as long as the message needs.
 func IdleReader(s network.Stream) io.Reader {
 	return idleReader{stream: s}
 }

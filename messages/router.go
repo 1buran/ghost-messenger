@@ -202,15 +202,6 @@ func (r *Router) dispatch(in *protocol.Incoming) core.Effect {
 		return r.handleDelete(msg)
 	case protocol.GhostMessage_EDIT:
 		return r.handleEdit(msg)
-
-	// todo remove me
-	// Legacy MEET: an old client means a name update for a saved contact and a
-	// meet request for an unknown peer. New clients never send it.
-	case protocol.GhostMessage_MEET:
-		if r.roster.Saved(from) {
-			return r.handlePeerUpdated(msg)
-		}
-		return r.handlePeerRequested(msg, node)
 	}
 	return nil
 }

@@ -180,12 +180,15 @@ func TestWriteReadRoundTrip(t *testing.T) {
 		t.Fatalf("❌ Write returned %d bytes, buffer has %d", n, buf.Len())
 	}
 
-	got, err := Read(&buf, id, func(peer.ID, string) bool { return true })
+	in, err := ReadEnvelope(&buf, id)
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	if !proto.Equal(got, msg) {
-		t.Fatalf("❌ Read message = %v, want %v", got, msg)
+	if err := VerifyTransport(in); err != nil {
+		t.Fatalf("❌ VerifyTransport() error = %v, want nil", err)
+	}
+	if !proto.Equal(in.Message, msg) {
+		t.Fatalf("❌ ReadEnvelope message = %v, want %v", in.Message, msg)
 	}
 }
 
@@ -224,51 +227,7 @@ func TestWriteSignedPayloadRoundTrip(t *testing.T) {
 	}
 }
 
-func TestReadIncomingReturnsPayload(t *testing.T) {
-	t.Parallel()
-
-	priv, id := newTestKey(t)
-	msg := NewTextMessage("ghost-1", GhostMessage_TEXT, "payload")
-
-	var buf bytes.Buffer
-	if _, err := Write(&buf, msg, priv); err != nil {
-		t.Fatal("❌", err)
-	}
-
-	in, err := ReadIncoming(&buf, id, func(peer.ID, string) bool { return true })
-	if err != nil {
-		t.Fatal("❌", err)
-	}
-	if !proto.Equal(in.Message, msg) {
-		t.Fatalf("❌ ReadIncoming message = %v, want %v", in.Message, msg)
-	}
-	payload, err := proto.Marshal(msg)
-	if err != nil {
-		t.Fatal("❌", err)
-	}
-	if !bytes.Equal(in.Payload, payload) {
-		t.Fatal("❌ ReadIncoming payload differs from the marshaled message")
-	}
-}
-
-func TestReadRejectsSenderMismatch(t *testing.T) {
-	t.Parallel()
-
-	priv, id := newTestKey(t)
-	msg := NewTextMessage("ghost-1", GhostMessage_TEXT, "hello")
-
-	var buf bytes.Buffer
-	if _, err := Write(&buf, msg, priv); err != nil {
-		t.Fatal("❌", err)
-	}
-
-	_, err := Read(&buf, id, func(peer.ID, string) bool { return false })
-	if !errors.Is(err, ErrSenderIDMismatch) {
-		t.Fatalf("❌ Read error = %v, want ErrSenderIDMismatch", err)
-	}
-}
-
-func TestVerifyTransportSeparatesSignatureFromSenderBinding(t *testing.T) {
+func TestReadEnvelopeChecksSignatureNotSenderBinding(t *testing.T) {
 	t.Parallel()
 
 	priv, id := newTestKey(t)
@@ -286,9 +245,6 @@ func TestVerifyTransportSeparatesSignatureFromSenderBinding(t *testing.T) {
 	if err := VerifyTransport(in); err != nil {
 		t.Fatalf("❌ VerifyTransport() error = %v, want nil", err)
 	}
-	if err := VerifyV1(in, func(peer.ID, string) bool { return false }); !errors.Is(err, ErrSenderIDMismatch) {
-		t.Fatalf("❌ VerifyV1() error = %v, want ErrSenderIDMismatch", err)
-	}
 
 	in.Sign[0] ^= 0xff
 	if err := VerifyTransport(in); !errors.Is(err, ErrVerificationFailed) {
@@ -296,7 +252,7 @@ func TestVerifyTransportSeparatesSignatureFromSenderBinding(t *testing.T) {
 	}
 }
 
-func TestReadRejectsTamperedSignature(t *testing.T) {
+func TestReadEnvelopeRejectsTamperedSignature(t *testing.T) {
 	t.Parallel()
 
 	priv, id := newTestKey(t)
@@ -310,24 +266,27 @@ func TestReadRejectsTamperedSignature(t *testing.T) {
 	data := buf.Bytes()
 	data[len(data)-1] ^= 0xff // corrupt the signature (last envelope field)
 
-	_, err := Read(bytes.NewReader(data), id, func(peer.ID, string) bool { return true })
-	if !errors.Is(err, ErrVerificationFailed) {
-		t.Fatalf("❌ Read error = %v, want ErrVerificationFailed", err)
+	in, err := ReadEnvelope(bytes.NewReader(data), id)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := VerifyTransport(in); !errors.Is(err, ErrVerificationFailed) {
+		t.Fatalf("❌ VerifyTransport() error = %v, want ErrVerificationFailed", err)
 	}
 }
 
-func TestReadRejectsShortInput(t *testing.T) {
+func TestReadEnvelopeRejectsShortInput(t *testing.T) {
 	t.Parallel()
 
 	_, id := newTestKey(t)
 
-	_, err := Read(bytes.NewReader([]byte{1, 2}), id, func(peer.ID, string) bool { return true })
+	_, err := ReadEnvelope(bytes.NewReader([]byte{1, 2}), id)
 	if err == nil {
-		t.Fatal("❌ Read succeeded on a short input, want error")
+		t.Fatal("❌ ReadEnvelope succeeded on a short input, want error")
 	}
 }
 
-func TestReadRejectsOversizedFrameBeforeAllocating(t *testing.T) {
+func TestReadEnvelopeRejectsOversizedFrameBeforeAllocating(t *testing.T) {
 	// no t.Parallel here: the measurement must not race with the allocations of
 	// the other tests.
 	_, id := newTestKey(t)
@@ -343,15 +302,15 @@ func TestReadRejectsOversizedFrameBeforeAllocating(t *testing.T) {
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 
-	_, err := Read(bytes.NewReader(wire), id, func(peer.ID, string) bool { return true })
+	_, err := ReadEnvelope(bytes.NewReader(wire), id)
 
 	runtime.ReadMemStats(&after)
 
 	if !errors.Is(err, ErrFrameTooLarge) {
-		t.Fatalf("❌ Read error = %v, want ErrFrameTooLarge", err)
+		t.Fatalf("❌ ReadEnvelope error = %v, want ErrFrameTooLarge", err)
 	}
 	if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
-		t.Fatalf("❌ Read allocated %d bytes for an oversized frame, want less than 1 MiB", got)
+		t.Fatalf("❌ ReadEnvelope allocated %d bytes for an oversized frame, want less than 1 MiB", got)
 	}
 }
 
@@ -423,7 +382,6 @@ func TestAllowedFromUnknown(t *testing.T) {
 		GhostMessage_MEET_DECLINE,
 		GhostMessage_MEET_UPDATE,
 		GhostMessage_MEET_ACK,
-		GhostMessage_MEET,
 		GhostMessage_BOT,
 		GhostMessage_ACK,
 	} {

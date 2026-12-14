@@ -5,13 +5,10 @@ option go_package = "github.com/1buran/ghost-messenger/protocol";
 
 message GhostMessage {
   enum Type {
-    reserved 7;
-    reserved "SPEC";
+    reserved 1, 7;
+    reserved "MEET", "SPEC";
 
     TEXT = 0;
-    // MEET is the legacy alias signal. It is kept for old clients and bots;
-    // new clients use the explicit MEET_* types below.
-    MEET = 1;
     IMAGE = 2;
     HTML = 3;
     ACK = 4;
@@ -57,7 +54,7 @@ message GhostMessage {
   Type type = 1;
 
   string id = 2;          // UUID (MessageID)
-  string sender_id = 3;   // AccountID in v2; legacy PeerID in v1
+  string sender_id = 3;   // AccountID
   string text = 4;        // Text, alias, target message ID or other text payload
   int64 timestamp = 5;
   bytes blob = 6;         // Binary payload; reaction code for REACTION

@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Version 1 invite links (`ghost://add/<peerID>?v=1`) and bare peer IDs are no
   longer generated or accepted; invites always use the v2 account form with the
   account ID, account key and node.
+- Incoming messages require a device certificate: the legacy v1 envelope
+  verification path and its helper API are removed.
+- The legacy `MEET = 1` message type is reserved; only the explicit `MEET_*`
+  types are accepted and dispatched.
 
 ### Fixed
 

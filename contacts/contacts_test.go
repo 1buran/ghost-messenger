@@ -218,23 +218,6 @@ func TestServiceAdd(t *testing.T) {
 	}
 }
 
-func TestServicePeerAddressMatch(t *testing.T) {
-	t.Parallel()
-
-	peerID := peer.ID("peer-1")
-	repo := &fakeRepo{ghostByPeer: map[types.PeerID]types.GhostID{
-		types.PeerID(peerID.String()): "ghost-1",
-	}}
-	svc := NewService(repo)
-
-	if !svc.PeerAddressMatch(peerID, "ghost-1") {
-		t.Fatal("❌ PeerAddressMatch(peer-1, ghost-1) = false, want true")
-	}
-	if svc.PeerAddressMatch(peerID, "ghost-2") {
-		t.Fatal("❌ PeerAddressMatch(peer-1, ghost-2) = true, want false")
-	}
-}
-
 func TestServiceDelete(t *testing.T) {
 	t.Parallel()
 

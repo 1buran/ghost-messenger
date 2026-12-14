@@ -24,10 +24,7 @@ const (
 type GhostMessage_Type int32
 
 const (
-	GhostMessage_TEXT GhostMessage_Type = 0
-	// MEET is the legacy alias signal. It is kept for old clients and bots;
-	// new clients use the explicit MEET_* types below.
-	GhostMessage_MEET         GhostMessage_Type = 1
+	GhostMessage_TEXT         GhostMessage_Type = 0
 	GhostMessage_IMAGE        GhostMessage_Type = 2
 	GhostMessage_HTML         GhostMessage_Type = 3
 	GhostMessage_ACK          GhostMessage_Type = 4
@@ -73,7 +70,6 @@ const (
 var (
 	GhostMessage_Type_name = map[int32]string{
 		0:  "TEXT",
-		1:  "MEET",
 		2:  "IMAGE",
 		3:  "HTML",
 		4:  "ACK",
@@ -96,7 +92,6 @@ var (
 	}
 	GhostMessage_Type_value = map[string]int32{
 		"TEXT":            0,
-		"MEET":            1,
 		"IMAGE":           2,
 		"HTML":            3,
 		"ACK":             4,
@@ -150,7 +145,7 @@ type GhostMessage struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Type      GhostMessage_Type      `protobuf:"varint,1,opt,name=type,proto3,enum=protocol.GhostMessage_Type" json:"type,omitempty"`
 	Id        string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`                             // UUID (MessageID)
-	SenderId  string                 `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"` // AccountID in v2; legacy PeerID in v1
+	SenderId  string                 `protobuf:"bytes,3,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"` // AccountID
 	Text      string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`                         // Text, alias, target message ID or other text payload
 	Timestamp int64                  `protobuf:"varint,5,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	Blob      []byte                 `protobuf:"bytes,6,opt,name=blob,proto3" json:"blob,omitempty"` // Binary payload; reaction code for REACTION
@@ -305,7 +300,7 @@ var File_message_proto protoreflect.FileDescriptor
 
 const file_message_proto_rawDesc = "" +
 	"\n" +
-	"\rmessage.proto\x12\bprotocol\"\xa3\x04\n" +
+	"\rmessage.proto\x12\bprotocol\"\xa5\x04\n" +
 	"\fGhostMessage\x12/\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1b.protocol.GhostMessage.TypeR\x04type\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1b\n" +
@@ -316,10 +311,9 @@ const file_message_proto_rawDesc = "" +
 	"\n" +
 	"origin_gen\x18\a \x01(\x04R\toriginGen\x12\x1d\n" +
 	"\n" +
-	"origin_seq\x18\b \x01(\x04R\toriginSeq\"\xb0\x02\n" +
+	"origin_seq\x18\b \x01(\x04R\toriginSeq\"\xb2\x02\n" +
 	"\x04Type\x12\b\n" +
-	"\x04TEXT\x10\x00\x12\b\n" +
-	"\x04MEET\x10\x01\x12\t\n" +
+	"\x04TEXT\x10\x00\x12\t\n" +
 	"\x05IMAGE\x10\x02\x12\b\n" +
 	"\x04HTML\x10\x03\x12\a\n" +
 	"\x03ACK\x10\x04\x12\r\n" +
@@ -340,7 +334,7 @@ const file_message_proto_rawDesc = "" +
 	"\bEDIT_ACK\x10\x12\x12\b\n" +
 	"\x04FILE\x10\x13\x12\x0f\n" +
 	"\vDEVICE_LIST\x10\x14\x12\a\n" +
-	"\x03BOT\x10\x15\"\x04\b\a\x10\a*\x04SPEC\"8\n" +
+	"\x03BOT\x10\x15\"\x04\b\x01\x10\x01\"\x04\b\a\x10\a*\x04MEET*\x04SPEC\"8\n" +
 	"\bEnvelope\x12\x18\n" +
 	"\apayload\x18\x01 \x01(\fR\apayload\x12\x12\n" +
 	"\x04sign\x18\x02 \x01(\fR\x04signB,Z*github.com/1buran/ghost-messenger/protocolb\x06proto3"

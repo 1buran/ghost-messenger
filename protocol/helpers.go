@@ -25,7 +25,6 @@ func AllowedFromUnknown(t GhostMessage_Type) bool {
 		GhostMessage_MEET_DECLINE,
 		GhostMessage_MEET_UPDATE,
 		GhostMessage_MEET_ACK,
-		GhostMessage_MEET,
 		GhostMessage_BOT,
 		GhostMessage_ACK:
 		return true

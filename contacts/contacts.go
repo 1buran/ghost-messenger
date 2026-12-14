@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
-	"github.com/libp2p/go-libp2p/core/peer"
 
 	"github.com/1buran/ghost-messenger/types"
 )
@@ -302,10 +301,6 @@ func (s *Service) DeleteTag(id types.GhostID, tag string) error {
 // RmbotPending reports whether the contact is queued for removal and must be
 // hidden from the roster until its data is deleted.
 func (s *Service) RmbotPending(id types.GhostID) bool { return s.repo.RmbotPending(id) }
-
-func (s *Service) PeerAddressMatch(peerID peer.ID, rawGhostID string) bool {
-	return types.GhostID(rawGhostID) == s.repo.GhostID(types.PeerID(peerID.String()))
-}
 
 // Delete records the contact as deleted before removing its local data. If the
 // cleanup fails, the account devices still agree that the contact no longer
