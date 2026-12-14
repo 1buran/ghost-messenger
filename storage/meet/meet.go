@@ -15,9 +15,10 @@ import (
 )
 
 const (
-	keyPrefix = "meet:"
-	inPrefix  = keyPrefix + "in:"
-	outPrefix = keyPrefix + "out:"
+	keyPrefix    = "meet:"
+	inPrefix     = keyPrefix + "in:"
+	outPrefix    = keyPrefix + "out:"
+	acceptPrefix = keyPrefix + "accept:"
 
 	// requestTTL bounds how long a request waits for an answer. A stale request
 	// must not auto-accept a MEET months later or stay in the nearby list.
@@ -162,6 +163,53 @@ func (r Repo) DeleteIn(id types.GhostID) error {
 	}
 	return update(r.db, func(txn *badger.Txn) error {
 		return txn.Delete([]byte(inPrefix + string(id)))
+	})
+}
+
+// SaveAccept records that a MEET_ACCEPT to node at id must be delivered. The
+// answer was accepted while the requester was offline; the background scan
+// retries it until the stream is written.
+func (r Repo) SaveAccept(id types.GhostID, node types.PeerID) error {
+	if id == "" || node == "" {
+		return errors.New("meet accept has an empty id or peer")
+	}
+	return update(r.db, func(txn *badger.Txn) error {
+		return txn.SetEntry(badger.NewEntry(
+			[]byte(acceptPrefix+string(id)), []byte(node),
+		).WithTTL(requestTTL))
+	})
+}
+
+// EachAccept iterates over pending outgoing accepts in key order. The callback
+// stops when it returns false.
+func (r Repo) EachAccept(fn func(id types.GhostID, node types.PeerID) bool) error {
+	prefix := []byte(acceptPrefix)
+	return r.db.View(func(txn *badger.Txn) error {
+		it := txn.NewIterator(badger.DefaultIteratorOptions)
+		defer it.Close()
+
+		for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+			item := it.Item()
+			value, err := item.ValueCopy(nil)
+			if err != nil {
+				return err
+			}
+			id := types.GhostID(item.Key()[len(prefix):])
+			if !fn(id, types.PeerID(value)) {
+				break
+			}
+		}
+		return nil
+	})
+}
+
+// DeleteAccept drops a pending accept of id; a missing entry is not an error.
+func (r Repo) DeleteAccept(id types.GhostID) error {
+	if id == "" {
+		return errors.New("meet accept id is empty")
+	}
+	return update(r.db, func(txn *badger.Txn) error {
+		return txn.Delete([]byte(acceptPrefix + string(id)))
 	})
 }
 

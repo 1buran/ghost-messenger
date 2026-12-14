@@ -24,7 +24,18 @@ type Model struct {
 	contacts Contacts
 	store    Store
 	ack      Acker
+	meet     MeetPending
 }
+
+// MeetPending reports whether an outgoing MEET request to the node waits for
+// an answer. A peer that accepted the request may send its device list before
+// the requester has saved it as a contact.
+type MeetPending interface {
+	Pending(node types.PeerID) bool
+}
+
+// SetMeetPending installs the optional pending-MEET check.
+func (m *Model) SetMeetPending(meet MeetPending) { m.meet = meet }
 
 // NewModel returns a model or an error when a dependency is nil.
 func NewModel(
@@ -68,7 +79,8 @@ func (m *Model) acknowledge(in *protocol.Incoming) {
 
 func (m *Model) apply(in *protocol.Incoming) {
 	from := in.Message.SenderID()
-	if !m.contacts.Saved(from) {
+	node := types.PeerID(in.Peer.String())
+	if !m.contacts.Saved(from) && (m.meet == nil || !m.meet.Pending(node)) {
 		logger.Warn("ignored device list from an unknown peer", "peer", from)
 		return
 	}

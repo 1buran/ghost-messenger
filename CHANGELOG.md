@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Pending `MEET_ACCEPT` answers are stored and retried while the requester is
+  offline.
+
+### Fixed
+
+- `MEET_ACK`, `MEET_ACCEPT`, `MEET_DECLINE` and mutual requests match the
+  outgoing request by node as well as by account ID, so v2 peers complete the
+  handshake and appear in the roster.
+- A peer with a pending outgoing MEET can deliver its answer, device list and
+  messages before the contact is saved instead of being dropped as unknown.
+
 ## [v0.33.0] - 2026-12-13
 
 ### Added

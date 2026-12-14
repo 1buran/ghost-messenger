@@ -288,3 +288,40 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 		t.Fatalf("❌ encode = %q, want the peer first", value)
 	}
 }
+
+func TestAcceptRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	repo := newTestRepo(t)
+	if err := repo.SaveAccept("ghost-1", "peer-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	got := make(map[types.GhostID]types.PeerID)
+	if err := repo.EachAccept(func(id types.GhostID, node types.PeerID) bool {
+		got[id] = node
+		return true
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(got) != 1 || got["ghost-1"] != "peer-1" {
+		t.Fatalf("❌ EachAccept = %v, want ghost-1 -> peer-1", got)
+	}
+
+	if err := repo.DeleteAccept("ghost-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	got = make(map[types.GhostID]types.PeerID)
+	if err := repo.EachAccept(func(id types.GhostID, node types.PeerID) bool {
+		got[id] = node
+		return true
+	}); err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("❌ EachAccept after delete = %v, want empty", got)
+	}
+	if err := repo.DeleteAccept("ghost-1"); err != nil {
+		t.Fatalf("❌ DeleteAccept on a missing accept: %v", err)
+	}
+}

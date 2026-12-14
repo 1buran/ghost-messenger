@@ -4,6 +4,7 @@
 package handshake
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/1buran/ghost-messenger/types"
@@ -60,13 +61,26 @@ func (h *handshake) AcceptIncoming(id types.GhostID) error {
 		if err := h.repo.DeleteInOutMeet(id); err != nil {
 			return fmt.Errorf("failed to clear the meet state: %w", err)
 		}
-		return h.sendAccept(node)
+		return h.accept(id, node)
 	}
 
 	if err := h.saveContact(id, node, alias); err != nil {
 		return err
 	}
-	return h.sendAccept(node)
+	return h.accept(id, node)
+}
+
+// accept stores the MEET_ACCEPT and tries to write it at once. A failed write
+// stays stored for the background scan: the requester may be offline when the
+// user accepts, and the answer must not be lost with the failed stream.
+func (h *handshake) accept(id types.GhostID, node types.PeerID) error {
+	if err := h.repo.SaveAcceptMeet(id, node); err != nil {
+		return fmt.Errorf("failed to store the meet accept: %w", err)
+	}
+	if err := h.deliverAccept(context.Background(), id, node); err != nil {
+		logger.Warn("failed to deliver the meet accept", "peer", node, "error", err)
+	}
+	return nil
 }
 
 // DeclineIncoming drops the incoming request and tells the requester that the
@@ -91,6 +105,29 @@ func (h *handshake) IsRequested(id types.GhostID) bool {
 		return false
 	}
 	return ok
+}
+
+// Pending reports whether an outgoing MEET request to node awaits an answer.
+// While it is pending, the node may send the answer, its device list and
+// messages before the contact appears in the roster.
+func (h *handshake) Pending(node types.PeerID) bool {
+	if node == "" {
+		return false
+	}
+
+	pending := false
+	err := h.repo.EachOutMeet(func(_ types.GhostID, out types.PeerID, _ bool) bool {
+		if out == node {
+			pending = true
+			return false
+		}
+		return true
+	})
+	if err != nil {
+		logger.Warn("failed to read the outgoing meet request", "peer", node, "error", err)
+		return false
+	}
+	return pending
 }
 
 // EachIncoming iterates over pending incoming requests. A request stays in

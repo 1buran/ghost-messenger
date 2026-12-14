@@ -15,14 +15,21 @@ type meetRoster struct {
 	aliases map[types.GhostID]string
 	peerMap map[types.PeerID]types.GhostID
 	saved   map[types.GhostID]bool
+	bots    map[types.GhostID]bool
 	added   []types.PeerID
 	setID   types.GhostID
 	setName string
 }
 
-func (f *meetRoster) Add(id types.GhostID, node types.PeerID, _ bool) error {
+func (f *meetRoster) Add(id types.GhostID, node types.PeerID, bot bool) error {
 	f.added = append(f.added, node)
 	f.saved[id] = true
+	if bot {
+		if f.bots == nil {
+			f.bots = make(map[types.GhostID]bool)
+		}
+		f.bots[id] = true
+	}
 	return nil
 }
 
@@ -36,6 +43,17 @@ func (f *meetRoster) SetAlias(id types.GhostID, alias string) {
 	f.setID, f.setName = id, alias
 	f.aliases[id] = alias
 }
+
+func (f *meetRoster) SetBot(id types.GhostID) {
+	if f.bots == nil {
+		f.bots = make(map[types.GhostID]bool)
+	}
+	f.bots[id] = true
+}
+
+type fakeProtocolDiscovery map[types.PeerID]bool
+
+func (f fakeProtocolDiscovery) SupportsBot(node types.PeerID) bool { return f[node] }
 
 type meetChat struct {
 	kinds    []string
@@ -99,6 +117,7 @@ type fakeMeetRepo struct {
 	order     []types.GhostID
 	outgoing  map[types.GhostID]types.PeerID
 	delivered map[types.GhostID]bool
+	accepts   map[types.GhostID]types.PeerID
 }
 
 func newFakeMeetRepo() *fakeMeetRepo {
@@ -106,6 +125,7 @@ func newFakeMeetRepo() *fakeMeetRepo {
 		incoming:  make(map[types.GhostID]meetRequest),
 		outgoing:  make(map[types.GhostID]types.PeerID),
 		delivered: make(map[types.GhostID]bool),
+		accepts:   make(map[types.GhostID]types.PeerID),
 	}
 }
 
@@ -199,6 +219,25 @@ func (f *fakeMeetRepo) DeleteInOutMeet(id types.GhostID) error {
 	delete(f.outgoing, id)
 	delete(f.delivered, id)
 	return f.DeleteInMeet(id)
+}
+
+func (f *fakeMeetRepo) SaveAcceptMeet(id types.GhostID, node types.PeerID) error {
+	f.accepts[id] = node
+	return nil
+}
+
+func (f *fakeMeetRepo) EachAcceptMeet(fn func(id types.GhostID, node types.PeerID) bool) error {
+	for id, node := range f.accepts {
+		if !fn(id, node) {
+			break
+		}
+	}
+	return nil
+}
+
+func (f *fakeMeetRepo) DeleteAcceptMeet(id types.GhostID) error {
+	delete(f.accepts, id)
+	return nil
 }
 
 type fakeDeviceList struct {
@@ -461,6 +500,29 @@ func TestPeerAccepted(t *testing.T) {
 	}
 }
 
+func TestPeerAcceptedMarksBot(t *testing.T) {
+	t.Parallel()
+
+	roster := &meetRoster{
+		aliases: map[types.GhostID]string{"me": "Alice"},
+		peerMap: map[types.PeerID]types.GhostID{"peer-1": "ghost-1"},
+		saved:   make(map[types.GhostID]bool),
+	}
+	s := newTestHandshake(t, roster, &meetChat{}, newFakeMeetRepo())
+	s.SetProtocolDiscovery(fakeProtocolDiscovery{"peer-1": true})
+
+	if err := s.Request("peer-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	accepted, err := s.PeerAccepted("ghost-1", "peer-1", "Bot")
+	if err != nil || !accepted {
+		t.Fatalf("❌ PeerAccepted = (%v, %v), want (true, nil)", accepted, err)
+	}
+	if !roster.bots["ghost-1"] {
+		t.Fatal("❌ the bot protocol did not mark the contact as a bot on add")
+	}
+}
+
 func TestPeerAcceptedKeepsAnImportedContact(t *testing.T) {
 	t.Parallel()
 
@@ -524,7 +586,7 @@ func TestPeerDeclined(t *testing.T) {
 	if err := s.Request("peer-1"); err != nil {
 		t.Fatal("❌", err)
 	}
-	declined, err := s.PeerDeclined("ghost-1")
+	declined, err := s.PeerDeclined("ghost-1", "peer-1")
 	if err != nil {
 		t.Fatal("❌", err)
 	}
@@ -534,7 +596,7 @@ func TestPeerDeclined(t *testing.T) {
 	if s.IsRequested("ghost-1") {
 		t.Fatal("❌ the outgoing request was not cleared")
 	}
-	if declined, err = s.PeerDeclined("ghost-1"); err != nil || declined {
+	if declined, err = s.PeerDeclined("ghost-1", "peer-1"); err != nil || declined {
 		t.Fatalf("❌ second PeerDeclined = (%v, %v), want (false, nil)", declined, err)
 	}
 }
@@ -600,6 +662,94 @@ func TestAcceptIncoming(t *testing.T) {
 	}
 	if err := s.AcceptIncoming("ghost-1"); !errors.Is(err, ErrNoMeetRequest) {
 		t.Fatalf("❌ second AcceptIncoming = %v, want ErrNoMeetRequest", err)
+	}
+}
+
+func TestAcceptIncomingRetriesOfflinePeer(t *testing.T) {
+	t.Parallel()
+
+	roster := &meetRoster{
+		aliases: map[types.GhostID]string{"me": "Alice"},
+		peerMap: map[types.PeerID]types.GhostID{"peer-1": "ghost-1"},
+		saved:   make(map[types.GhostID]bool),
+	}
+	chat := &meetChat{err: errors.New("peer is offline")}
+	repo := newFakeMeetRepo()
+	if err := repo.SaveInMeet("ghost-1", "peer-1", "Bob"); err != nil {
+		t.Fatal("❌", err)
+	}
+	s := newTestHandshake(t, roster, chat, repo)
+
+	if err := s.AcceptIncoming("ghost-1"); err != nil {
+		t.Fatalf("❌ AcceptIncoming() error = %v, want nil", err)
+	}
+	if repo.accepts["ghost-1"] != "peer-1" {
+		t.Fatalf("❌ pending accept = %q, want peer-1", repo.accepts["ghost-1"])
+	}
+
+	chat.err = nil
+	if err := s.deliverAccept(context.Background(), "ghost-1", "peer-1"); err != nil {
+		t.Fatalf("❌ retried accept error = %v", err)
+	}
+	if _, ok := repo.accepts["ghost-1"]; ok {
+		t.Fatal("❌ delivered accept was not cleared")
+	}
+	if len(chat.kinds) != 2 || chat.kinds[1] != "accept" {
+		t.Fatalf("❌ meet calls = %v, want the retried accept", chat.kinds)
+	}
+}
+
+func TestPeerAcceptedMatchesOutgoingRequestByNode(t *testing.T) {
+	t.Parallel()
+
+	roster := &meetRoster{
+		aliases: map[types.GhostID]string{"me": "Alice"},
+		peerMap: map[types.PeerID]types.GhostID{"peer-1": "legacy-1"},
+		saved:   make(map[types.GhostID]bool),
+	}
+	s := newTestHandshake(t, roster, &meetChat{}, newFakeMeetRepo())
+
+	if err := s.Request("peer-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if !s.Pending("peer-1") {
+		t.Fatal("❌ Pending(peer-1) = false after Request, want true")
+	}
+
+	accepted, err := s.PeerAccepted("account-1", "peer-1", "Bob")
+	if err != nil || !accepted {
+		t.Fatalf("❌ PeerAccepted = (%v, %v), want (true, nil)", accepted, err)
+	}
+	if !roster.saved["account-1"] {
+		t.Fatal("❌ the accepted account was not saved")
+	}
+	if s.IsRequested("legacy-1") || s.Pending("peer-1") {
+		t.Fatal("❌ the outgoing request survived the accept")
+	}
+}
+
+func TestPeerDeliveredMovesRequestToAccountID(t *testing.T) {
+	t.Parallel()
+
+	roster := &meetRoster{
+		aliases: map[types.GhostID]string{"me": "Alice"},
+		peerMap: map[types.PeerID]types.GhostID{"peer-1": "legacy-1"},
+		saved:   make(map[types.GhostID]bool),
+	}
+	repo := newFakeMeetRepo()
+	s := newTestHandshake(t, roster, &meetChat{}, repo)
+
+	if err := s.Request("peer-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if err := s.PeerDelivered("account-1", "peer-1"); err != nil {
+		t.Fatal("❌", err)
+	}
+	if s.IsRequested("legacy-1") {
+		t.Fatal("❌ the legacy outgoing request survived the ack")
+	}
+	if !s.IsRequested("account-1") || !repo.delivered["account-1"] {
+		t.Fatal("❌ the delivered request did not move to the account ID")
 	}
 }
 
@@ -756,7 +906,7 @@ func TestPeerDelivered(t *testing.T) {
 	}
 	s := newTestHandshake(t, roster, &meetChat{}, repo)
 
-	if err := s.PeerDelivered("ghost-1"); err != nil {
+	if err := s.PeerDelivered("ghost-1", "peer-1"); err != nil {
 		t.Fatal("❌", err)
 	}
 	if !repo.delivered["ghost-1"] {
@@ -766,7 +916,7 @@ func TestPeerDelivered(t *testing.T) {
 		t.Fatal("❌ a delivered request must stay until the answer")
 	}
 
-	if err := s.PeerDelivered("ghost-2"); err != nil {
+	if err := s.PeerDelivered("ghost-2", "peer-2"); err != nil {
 		t.Fatal("❌ an ACK without a pending request failed:", err)
 	}
 }

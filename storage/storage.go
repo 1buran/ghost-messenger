@@ -513,6 +513,21 @@ func (s Storage) DeleteInOutMeet(id types.GhostID) error {
 	return s.meet.DeleteInOut(id)
 }
 
+// SaveAcceptMeet stores a pending outgoing MEET_ACCEPT.
+func (s Storage) SaveAcceptMeet(id types.GhostID, node types.PeerID) error {
+	return s.meet.SaveAccept(id, node)
+}
+
+// EachAcceptMeet iterates over pending outgoing MEET_ACCEPT answers.
+func (s Storage) EachAcceptMeet(fn func(id types.GhostID, node types.PeerID) bool) error {
+	return s.meet.EachAccept(fn)
+}
+
+// DeleteAcceptMeet drops a pending outgoing MEET_ACCEPT.
+func (s Storage) DeleteAcceptMeet(id types.GhostID) error {
+	return s.meet.DeleteAccept(id)
+}
+
 // TrackEvent saves an event under the given prefix and tag.
 func (s Storage) TrackEvent(prefix, tag string, data []byte) (id string, err error) {
 	return s.events.Track(prefix, tag, data)

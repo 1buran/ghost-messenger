@@ -15,6 +15,13 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
+// MeetPending reports whether an outgoing MEET request to the node waits for an
+// answer. A node we invited may send its answer, device list and messages
+// before the contact is saved in the roster.
+type MeetPending interface {
+	Pending(node types.PeerID) bool
+}
+
 // GhostMessageStreamHandler reads a message from the stream, validates the
 // transport signature and the legacy v1 envelope or the stored device entry,
 // and forwards the incoming message with its payload to the dispatcher. A
@@ -25,6 +32,7 @@ func GhostMessageStreamHandler(
 	roster *contacts.Service,
 	dispatcher *core.Dispatcher,
 	devices *device.Session,
+	meet MeetPending,
 ) func(s network.Stream) {
 	return func(s network.Stream) {
 		defer func() { _ = s.Close() }()
@@ -46,15 +54,17 @@ func GhostMessageStreamHandler(
 		//
 		// Drop conversation data from peers outside contacts before it reaches
 		// the dispatcher: otherwise the save and ACK models would store it and
-		// try to answer a peer that is no longer a contact.
+		// try to answer a peer that is no longer a contact. A node with a
+		// pending outgoing MEET may send the answer, its device list and
+		// messages before the contact is saved.
 		from := in.Message.SenderID()
+		peerID := types.PeerID(in.Peer.String())
 		known := roster.Saved(from)
-		if !known && !protocol.AllowedFromUnknown(in.Message.GetType()) {
+		if !known && !protocol.AllowedFromUnknown(in.Message.GetType()) &&
+			(meet == nil || !meet.Pending(peerID)) {
 			logger.Warn("dropped message from an unknown peer", "peer", from, "type", in.Message.GetType().String())
 			return
 		}
-
-		peerID := types.PeerID(in.Peer.String())
 
 		entry, ok, err := devices.Entry(peerID, from)
 		if err != nil {

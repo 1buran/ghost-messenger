@@ -218,6 +218,47 @@ func TestModelIgnoresUnknownContact(t *testing.T) {
 	}
 }
 
+type fakeMeetPending map[types.PeerID]bool
+
+func (f fakeMeetPending) Pending(node types.PeerID) bool { return f[node] }
+
+func TestModelAppliesDeviceListWhileMeetPending(t *testing.T) {
+	t.Parallel()
+
+	account, accountID, _ := deviceListAccount(t)
+	list, err := devicelist.IssueDeviceList(account, []*protocol.GhostDeviceCert{
+		deviceListCert(t, account, newDeviceListKey(t)),
+	}, 1)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	payload, err := proto.Marshal(list)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	store := &fakeDeviceListStore{certs: make(map[types.PeerID]*protocol.GhostDeviceCert)}
+	ack := new(fakeDeviceListAck)
+	model, err := devicelist.NewModel(
+		fakeDeviceListRoster{
+			saved: map[types.GhostID]bool{},
+			pubs:  map[types.GhostID][]byte{accountID: mustDeviceListPub(t, account)},
+		},
+		store,
+		ack,
+	)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	node := types.PeerID(peer.ID("device-1").String())
+	model.SetMeetPending(fakeMeetPending{node: true})
+
+	model.Update(deviceListIncoming(accountID, payload))()
+	if len(store.certs) != 1 || !ack.called {
+		t.Fatalf("❌ pending meet device list was not applied: certs=%d ack=%v", len(store.certs), ack.called)
+	}
+}
+
 const deviceListMessageID = "123e4567-e89b-12d3-a456-426614174111"
 
 func deviceListIncoming(from types.GhostID, payload []byte) *protocol.Incoming {

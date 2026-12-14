@@ -35,6 +35,7 @@ type Roster interface {
 	ID(id types.PeerID) types.GhostID
 	Saved(id types.GhostID) bool
 	SetAlias(id types.GhostID, alias string)
+	SetBot(id types.GhostID)
 }
 
 // MeetChat sends explicit MEET protocol messages during the handshake.
@@ -50,6 +51,11 @@ type MeetChat interface {
 // path; no peer outside contacts is stored as a contact.
 type Connector interface {
 	Connect(ctx context.Context, node types.PeerID) error
+}
+
+// ProtocolDiscovery reports whether a peer serves the typed bot protocol.
+type ProtocolDiscovery interface {
+	SupportsBot(node types.PeerID) bool
 }
 
 // DeviceList queues the signed account device list for a saved contact.
@@ -72,6 +78,9 @@ type MeetRepository interface {
 	PopOutMeet(id types.GhostID) (bool, error)
 	IsRequestedMeet(id types.GhostID) (bool, error)
 	DeleteInOutMeet(id types.GhostID) error
+	SaveAcceptMeet(id types.GhostID, node types.PeerID) error
+	EachAcceptMeet(fn func(id types.GhostID, node types.PeerID) bool) error
+	DeleteAcceptMeet(id types.GhostID) error
 }
 
 // handshake owns the MEET handshake. It holds the dependencies shared by the
@@ -83,6 +92,7 @@ type handshake struct {
 	repo      MeetRepository
 	connector Connector
 	devices   DeviceList
+	protocols ProtocolDiscovery
 	myPeerID  types.GhostID
 	alias     func() string
 	outbox    chan outbound
@@ -90,7 +100,9 @@ type handshake struct {
 }
 
 type outbound struct {
-	node types.PeerID
+	id     types.GhostID
+	node   types.PeerID
+	accept bool
 }
 
 // New returns the MEET handshake service.
@@ -139,17 +151,22 @@ func (h *handshake) Run(ctx context.Context) {
 	wg.Wait()
 }
 
-// deliverOutbox handles a request as soon as the user clicks MEET. A failure is
-// only logged: the request is already stored, and the pending scan retries it.
+// deliverOutbox handles a request or an accept as soon as the user clicks. A
+// failure is only logged: the entry is already stored, and the pending scan
+// retries it.
 func (h *handshake) deliverOutbox(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case out := <-h.outbox:
-			if err := h.deliver(ctx, out.node); err != nil {
+			if err := h.deliverOut(ctx, out); err != nil {
 				if ctx.Err() != nil {
 					return
+				}
+				if out.accept {
+					logger.Warn("failed to deliver meet accept", "peer", out.node, "error", err)
+					continue
 				}
 				logger.Warn("failed to deliver meet request", "peer", out.node, "error", err)
 			}
@@ -158,7 +175,8 @@ func (h *handshake) deliverOutbox(ctx context.Context) {
 }
 
 // scanPending periodically feeds the cold queue with stored requests that the
-// peer has not acknowledged yet.
+// peer has not acknowledged yet and with accepts that were not delivered while
+// the requester was offline.
 func (h *handshake) scanPending(ctx context.Context) {
 	ticker := time.NewTicker(retryInterval)
 	defer ticker.Stop()
@@ -174,45 +192,68 @@ func (h *handshake) scanPending(ctx context.Context) {
 	}
 }
 
-// enqueuePending scans the outgoing requests and sends the undelivered ones to
-// the cold queue. A full queue is safe: the next scan tries again.
+// enqueuePending scans the outgoing requests and pending accepts into the cold
+// queue. A full queue is safe: the next scan tries again.
 func (h *handshake) enqueuePending(ctx context.Context) {
 	err := h.repo.EachOutMeet(func(_ types.GhostID, node types.PeerID, delivered bool) bool {
 		if delivered {
 			return true
 		}
-
-		select {
-		case <-ctx.Done():
-			return false
-		case h.pending <- outbound{node: node}:
-			return true
-		default:
-			logger.Warn("pending meet queue is full, retrying on the next scan")
-			return false
-		}
+		return h.enqueue(ctx, outbound{node: node})
 	})
 	if err != nil {
 		logger.Warn("failed to scan pending meet requests", "error", err)
 	}
+
+	err = h.repo.EachAcceptMeet(func(id types.GhostID, node types.PeerID) bool {
+		return h.enqueue(ctx, outbound{id: id, node: node, accept: true})
+	})
+	if err != nil {
+		logger.Warn("failed to scan pending meet accepts", "error", err)
+	}
 }
 
-// deliverPending delivers requests from the cold queue. A failure is only
-// logged: the request stays stored and the next scan retries it.
+// enqueue adds one outbound item to the cold queue, or reports false when the
+// queue is full or the context is done.
+func (h *handshake) enqueue(ctx context.Context, out outbound) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case h.pending <- out:
+		return true
+	default:
+		logger.Warn("pending meet queue is full, retrying on the next scan")
+		return false
+	}
+}
+
+// deliverPending delivers items from the cold queue. A failure is only logged:
+// the item stays stored and the next scan retries it.
 func (h *handshake) deliverPending(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case out := <-h.pending:
-			if err := h.deliver(ctx, out.node); err != nil {
+			if err := h.deliverOut(ctx, out); err != nil {
 				if ctx.Err() != nil {
 					return
+				}
+				if out.accept {
+					logger.Warn("failed to deliver pending meet accept", "peer", out.node, "error", err)
+					continue
 				}
 				logger.Warn("failed to deliver pending meet request", "peer", out.node, "error", err)
 			}
 		}
 	}
+}
+
+func (h *handshake) deliverOut(ctx context.Context, out outbound) error {
+	if out.accept {
+		return h.deliverAccept(ctx, out.id, out.node)
+	}
+	return h.deliver(ctx, out.node)
 }
 
 func (h *handshake) deliver(ctx context.Context, node types.PeerID) error {
@@ -222,8 +263,31 @@ func (h *handshake) deliver(ctx context.Context, node types.PeerID) error {
 	if err := h.connector.Connect(ctx, node); err != nil {
 		return fmt.Errorf("failed to connect to the meet peer: %w", err)
 	}
+	// Identify fills the supported protocols on connect: a contact imported
+	// before the peer was seen is marked as a bot as soon as it answers.
+	if id := h.roster.ID(node); id != "" && h.isBot(node) {
+		h.roster.SetBot(id)
+	}
 	if err := h.chat.SendMeetRequest(h.alias(), node); err != nil {
 		return fmt.Errorf("failed to send the meet request: %w", err)
+	}
+	return nil
+}
+
+// deliverAccept writes a stored MEET_ACCEPT and drops it once the stream is
+// written. A failed write stays stored for the background scan.
+func (h *handshake) deliverAccept(ctx context.Context, id types.GhostID, node types.PeerID) error {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+
+	if err := h.connector.Connect(ctx, node); err != nil {
+		return fmt.Errorf("failed to connect to the meet peer: %w", err)
+	}
+	if err := h.chat.SendMeetAccept(h.alias(), node); err != nil {
+		return fmt.Errorf("failed to send the meet accept: %w", err)
+	}
+	if err := h.repo.DeleteAcceptMeet(id); err != nil {
+		return fmt.Errorf("failed to clear the meet accept: %w", err)
 	}
 	return nil
 }
@@ -234,8 +298,19 @@ func (h *handshake) SetDeviceList(devices DeviceList) {
 	h.devices = devices
 }
 
+// SetProtocolDiscovery installs the protocol check used when a peer joins the
+// roster. The check reads the local peerstore only; a peer that is offline at
+// add time is picked up later by the background presence scan.
+func (h *handshake) SetProtocolDiscovery(protocols ProtocolDiscovery) {
+	h.protocols = protocols
+}
+
+func (h *handshake) isBot(node types.PeerID) bool {
+	return h.protocols != nil && h.protocols.SupportsBot(node)
+}
+
 func (h *handshake) saveContact(id types.GhostID, node types.PeerID, alias string) error {
-	if err := h.roster.Add(id, node, false); err != nil {
+	if err := h.roster.Add(id, node, h.isBot(node)); err != nil {
 		return fmt.Errorf("failed to save the met contact: %w", err)
 	}
 	h.roster.SetAlias(id, alias)
@@ -246,10 +321,6 @@ func (h *handshake) saveContact(id types.GhostID, node types.PeerID, alias strin
 		}
 	}
 	return nil
-}
-
-func (h *handshake) sendAccept(node types.PeerID) error {
-	return h.chat.SendMeetAccept(h.alias(), node)
 }
 
 func (h *handshake) sendDecline(node types.PeerID) error {

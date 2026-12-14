@@ -135,7 +135,7 @@ func TestGhostMessageStreamHandlerRequestsCertificate(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 	local.SetStreamHandler(protocol.ChatStreamID,
-		GhostMessageStreamHandler(ctx, roster, dispatcher, session))
+		GhostMessageStreamHandler(ctx, roster, dispatcher, session, nil))
 
 	msg := &protocol.GhostMessage{
 		Type:      protocol.GhostMessage_TEXT,
