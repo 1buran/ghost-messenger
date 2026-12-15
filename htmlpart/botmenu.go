@@ -24,9 +24,23 @@ func BotMenu(peer types.GhostID, manifest *protocol.GhostBotManifest, oob bool) 
 		})
 	}
 
+	return renderBotMenu(peer, commands, oob, false)
+}
+
+// BotMenuStart renders the menu of a bot before its manifest arrives: the
+// single /start command, opened automatically when the chat is entered so the
+// client suggests starting the bot. A manifest menu stays closed until asked.
+func BotMenuStart(peer types.GhostID) []byte {
+	return renderBotMenu(peer, []botMenuCommand{
+		{Name: "/start", Desc: "start the bot"},
+	}, false, true)
+}
+
+func renderBotMenu(peer types.GhostID, commands []botMenuCommand, oob, start bool) []byte {
 	return renderTemplate("bot-menu.html", map[string]any{
 		"Peer":     peer,
 		"Commands": commands,
 		"OOB":      oob,
+		"Start":    start,
 	})
 }

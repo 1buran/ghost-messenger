@@ -33,31 +33,23 @@ func peerIsBot(peer types.GhostID, roster Repo, protocols ProtocolDiscovery) boo
 
 // BotMenu renders the command menu of a peer as an HTML fragment for the
 // composer. It is loaded when a chat opens and the Spec SSE event swaps the
-// same fragment out of band. Until a manifest arrives, a bot gets a menu with
-// the single /start command.
+// same fragment out of band. A bot without a manifest gets the single /start
+// command, opened as a suggestion when the chat is entered; a stored manifest
+// is loaded closed and opens only on demand.
 func BotMenu(roster Repo, protocols ProtocolDiscovery) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		peer := types.GhostID(r.URL.Query().Get("peer"))
+		menu := htmlpart.BotMenuStart(peer)
 		manifest, err := protocol.UnmarshalBotManifest(roster.LoadBotSpec(peer))
-		if err != nil {
-			manifest = nil
-			if peerIsBot(peer, roster, protocols) {
-				manifest = startMenu()
-			}
+		switch {
+		case err == nil:
+			menu = htmlpart.BotMenu(peer, manifest, false)
+		case !peerIsBot(peer, roster, protocols):
+			menu = htmlpart.BotMenu(peer, nil, false)
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(htmlpart.BotMenu(peer, manifest, false)) //nolint:gosec // escaped by htmlpart
-	}
-}
-
-// startMenu is the menu of a bot before its manifest arrives: the single
-// command that starts a conversation with it.
-func startMenu() *protocol.GhostBotManifest {
-	return &protocol.GhostBotManifest{
-		Commands: []*protocol.GhostBotManifest_Command{
-			{Name: "/start", Desc: "start the bot", Type: protocol.GhostBot_START},
-		},
+		_, _ = w.Write(menu) //nolint:gosec // escaped by htmlpart
 	}
 }

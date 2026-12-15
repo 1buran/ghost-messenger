@@ -2,25 +2,34 @@
   id="bot-menu"
   data-peer="{{.Peer}}"
   {{if .OOB}}hx-swap-oob="outerHTML:#bot-menu[data-peer='{{.Peer}}']"{{end}}
-  {{if .Commands}}x-show="peer.isBot && showCommands" x-cloak{{end}}
-  class="{{if .Commands}}absolute bottom-full left-0 mb-2 w-full max-h-48 overflow-y-auto bg-[#1a0a2e]/95 backdrop-blur-md border border-ghost-purple/40 rounded-t-lg shadow-[0_-10px_20px_rgba(188,19,254,0.2)] z-50{{else}}hidden{{end}}"
+  {{if not .Commands}}class="hidden"{{end}}
 >
   {{if .Commands}}
-  <div class="flex flex-col p-1">
-    {{range .Commands}}
-    <div
-      class="command-item px-4 py-2 text-[0.75rem] hover:bg-ghost-purple/30 cursor-pointer flex justify-between items-center border-b border-white/5 last:border-0 transition-colors"
-      data-command="{{.Name}}"
-      data-arg="{{.Arg}}"
-      @click="selectCommand($event)"
-    >
-      <span class="text-ghost-neon font-bold">{{.Name}}</span>
-      <span class="text-white/40 italic text-[0.65rem] ml-4">
-        {{if .Arg}}<span class="text-ghost-rust mr-1">[{{.Arg}}]</span>{{end}}
-        <span>{{.Desc}}</span>
-      </span>
+  <div
+    class="bot-menu-panel absolute bottom-full left-0 mb-2 w-full max-h-48 overflow-y-auto bg-[#1a0a2e]/95 backdrop-blur-md border border-ghost-purple/40 rounded-t-lg shadow-[0_-10px_20px_rgba(188,19,254,0.2)] z-50"
+    x-show="peer.isBot && showCommands && botMenuMatched($el)"
+    {{if .Start}}x-init="if (peer.isBot) showCommands = true"{{end}}
+    x-cloak
+  >
+    <div class="flex flex-col p-1">
+      {{range .Commands}}
+      <div
+        class="command-item px-4 py-2 text-[0.75rem] cursor-pointer flex justify-between items-center border-b border-white/5 last:border-0 transition-colors"
+        data-command="{{.Name}}"
+        data-arg="{{.Arg}}"
+        x-show="commandMatches($el.dataset.command)"
+        :class="{ 'command-selected': commandSelected === $el.dataset.command }"
+        @mousemove="commandSelected = $el.dataset.command"
+        @click="selectCommand($event)"
+      >
+        <span class="text-ghost-neon font-bold">{{.Name}}</span>
+        <span class="text-white/40 italic text-[0.65rem] ml-4">
+          {{if .Arg}}<span class="text-ghost-rust mr-1">[{{.Arg}}]</span>{{end}}
+          <span>{{.Desc}}</span>
+        </span>
+      </div>
+      {{end}}
     </div>
-    {{end}}
   </div>
   {{end}}
 </div>

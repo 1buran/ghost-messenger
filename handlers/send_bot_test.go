@@ -231,6 +231,29 @@ func TestSendBotFallsBackToTextWithUnknownCommand(t *testing.T) {
 	}
 }
 
+func TestSendBotIgnoresEmptyCommand(t *testing.T) {
+	t.Parallel()
+
+	for _, target := range []string{
+		"/send-bot?targetID=peer-1&msgText=%2F",
+		"/send-bot?targetID=peer-1&botCommand=%2F&msgText=%2F",
+	} {
+		d, capture := newCaptureDispatcher(t)
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, target, nil)
+		rr := httptest.NewRecorder()
+		SendBot(d, testBotContacts(), fakeBotProtocol{})(rr, req)
+
+		if rr.Code != http.StatusNoContent {
+			t.Fatalf("❌ %s status = %d, want %d", target, rr.Code, http.StatusNoContent)
+		}
+		select {
+		case msg := <-capture.got:
+			t.Fatalf("❌ %s dispatched %T, want nothing", target, msg)
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
 func TestSendBotRejectsUnknownContact(t *testing.T) {
 	t.Parallel()
 

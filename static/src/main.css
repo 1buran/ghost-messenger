@@ -749,6 +749,19 @@
   }
 }
 
+.command-item.command-selected {
+  background-color: rgba(188, 19, 254, 0.3);
+}
+
+/* The bot menu scrolls with the wheel and touch but keeps no visible bar. */
+.bot-menu-panel {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 #chat-messages,
 #peer-list,
 .roster-panel,

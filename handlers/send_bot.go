@@ -35,7 +35,12 @@ func SendBot(dispatcher *core.Dispatcher, contacts Repo, protocols ProtocolDisco
 		}
 
 		text := r.FormValue("msgText")
-		frame := botFrame(r.FormValue("botCommand"), text)
+		command := strings.TrimSpace(r.FormValue("botCommand"))
+		if command == "/" || (command == "" && strings.TrimSpace(text) == "/") {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		frame := botFrame(command, text)
 		if frame == nil {
 			dispatcher.Dispatch(messages.OutgoingText{To: to, Text: text})
 			w.WriteHeader(http.StatusNoContent)

@@ -116,16 +116,24 @@
         name="msgText"
         x-model="msgText"
         placeholder="Hello!"
-        @input="showCommands = peer.isBot && msgText.startsWith('/'); quickReplyOpen = false; if (botCommand && !msgText.startsWith(botCommand)) { botCommand = ''; }"
+        @input="showCommands = peer.isBot && msgText.startsWith('/'); quickReplyOpen = false; commandSelected = ''; if (botCommand && !msgText.startsWith(botCommand)) { botCommand = ''; }"
+        @keydown.arrow-down="if (moveBotMenu(1)) event.preventDefault()"
+        @keydown.arrow-up="if (moveBotMenu(-1)) event.preventDefault()"
         @keydown.enter="
-            if (!event.shiftKey && !/Android|iPhone/i.test(navigator.userAgent)) {
+            if (selectBotMenuCommand()) {
+                event.preventDefault();
+            } else if (!event.shiftKey && !/Android|iPhone/i.test(navigator.userAgent)) {
                 event.preventDefault();
                 $refs.chatForm.dispatchEvent(new Event('submit', {cancelable: true}));
             }"
         class="flex-grow pl-1 bg-transparent border-none outline-none h-[44px] max-h-[120px] text-[0.9rem] leading-tight text-purple-400 placeholder:opacity-20 transition-all resize-none overflow-y-auto scrollbar-thin py-[13px]"
       ></textarea>
 
-      <button type="submit" class="p-2.5 mr-0.5 text-purple-500/60 hover:text-ghost-neon active:scale-90 transition-all cursor-pointer">
+      <button
+        type="submit"
+        :disabled="sendDisabled"
+        class="p-2.5 mr-0.5 text-purple-500/60 hover:text-ghost-neon active:scale-90 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
+      >
         <i :data-lucide="sendIcon" class="w-6 h-6"></i>
       </button>
     </div>

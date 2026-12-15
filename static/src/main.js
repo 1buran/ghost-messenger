@@ -518,6 +518,8 @@ document.addEventListener("alpine:init", () => {
 
     msgText: "",
     showCommands: false,
+    // The command highlighted in the open bot menu by the arrow keys.
+    commandSelected: "",
     // The slash command selected from the server-rendered bot menu for the
     // next send; empty means the composer posts a regular message.
     botCommand: "",
@@ -638,6 +640,12 @@ document.addEventListener("alpine:init", () => {
         IDLE: "send",
       };
       return icons[this.currentAction];
+    },
+
+    // A lone slash is not a command yet: keep the send button inactive until
+    // the command name is typed or a menu item is chosen.
+    get sendDisabled() {
+      return this.peer.isBot && !this.forwardPending && this.msgText.trim() === "/";
     },
 
     /**
@@ -1016,6 +1024,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     submitMessage() {
+      if (this.sendDisabled) return;
       const action = this.currentAction;
       const tx = this.$refs.textarea;
       // console.log("Action triggered:", action);
@@ -1089,6 +1098,60 @@ document.addEventListener("alpine:init", () => {
       if (!this.msgText.startsWith("/")) this.msgText = "/";
       this.showCommands = true;
       document.getElementById("msgText").focus();
+    },
+
+    /** The command prefix typed so far, used to filter the bot menu. */
+    get commandQuery() {
+      return this.msgText.trimStart().toLowerCase();
+    },
+
+    /** Reports whether a server-rendered bot command matches the typed prefix. */
+    commandMatches(command) {
+      const query = this.commandQuery;
+      return !query || String(command || "").toLowerCase().startsWith(query);
+    },
+
+    /** Reports whether at least one command of the menu matches the typed prefix. */
+    botMenuMatched(menu) {
+      return Array.from(menu.querySelectorAll(".command-item")).some((item) =>
+        this.commandMatches(item.dataset.command),
+      );
+    },
+
+    /**
+     * Moves the highlighted command in the open bot menu by one visible item;
+     * the first Down selects the first match and Up selects the last, and both
+     * wrap around the filtered list.
+     */
+    moveBotMenu(step) {
+      if (!this.showCommands || !this.peer.isBot) return false;
+      const menu = document.getElementById("bot-menu");
+      if (!menu) return false;
+      const items = Array.from(menu.querySelectorAll(".command-item")).filter((item) =>
+        this.commandMatches(item.dataset.command),
+      );
+      if (items.length === 0) return false;
+
+      let index = items.findIndex((item) => item.dataset.command === this.commandSelected);
+      if (index === -1) index = step > 0 ? 0 : items.length - 1;
+      else index = (index + step + items.length) % items.length;
+
+      this.commandSelected = items[index].dataset.command || "";
+      items[index].scrollIntoView({ block: "nearest" });
+      return true;
+    },
+
+    /** Clicks the highlighted command; reports whether Enter was consumed. */
+    selectBotMenuCommand() {
+      if (!this.showCommands || !this.peer.isBot || !this.commandSelected) return false;
+      const menu = document.getElementById("bot-menu");
+      if (!menu) return false;
+      const item = Array.from(menu.querySelectorAll(".command-item")).find(
+        (el) => el.dataset.command === this.commandSelected && this.commandMatches(el.dataset.command),
+      );
+      if (!item) return false;
+      item.click();
+      return true;
     },
 
     /**
@@ -2182,6 +2245,11 @@ document.addEventListener("alpine:init", () => {
 
       this.$watch("sendIcon", () => {
         this.$nextTick(() => window.refreshIcons());
+      });
+
+      // A closed menu must not keep a highlighted command for its next open.
+      this.$watch("showCommands", (open) => {
+        if (!open) this.commandSelected = "";
       });
 
       // A scroll event can fire several times per frame. Coalesce the work to

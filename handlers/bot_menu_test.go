@@ -63,6 +63,9 @@ func TestBotMenuRendersStoredManifest(t *testing.T) {
 	if strings.Contains(body, "hx-swap-oob") {
 		t.Fatalf("❌ inline menu carries hx-swap-oob: %s", body)
 	}
+	if strings.Contains(body, "x-init") {
+		t.Fatalf("❌ stored manifest menu opens automatically: %s", body)
+	}
 }
 
 func TestBotMenuRendersEmptyMenuWithoutSpec(t *testing.T) {
@@ -81,6 +84,9 @@ func TestBotMenuRendersEmptyMenuWithoutSpec(t *testing.T) {
 	if !strings.Contains(body, `id="bot-menu"`) || !strings.Contains(body, `class="hidden"`) {
 		t.Fatalf("❌ empty menu body = %s", body)
 	}
+	if strings.Contains(body, "x-init") {
+		t.Fatalf("❌ empty menu opens automatically: %s", body)
+	}
 }
 
 func TestBotMenuRendersStartForProtocolBot(t *testing.T) {
@@ -98,6 +104,9 @@ func TestBotMenuRendersStartForProtocolBot(t *testing.T) {
 	body := rr.Body.String()
 	if !strings.Contains(body, `data-command="/start"`) {
 		t.Fatalf("❌ bot menu body = %s, want /start", body)
+	}
+	if !strings.Contains(body, `x-init="if (peer.isBot) showCommands = true"`) {
+		t.Fatalf("❌ start menu must open automatically: %s", body)
 	}
 	if strings.Contains(body, `class="hidden"`) || strings.Contains(body, "hx-swap-oob") {
 		t.Fatalf("❌ bot menu must be visible and inline: %s", body)
@@ -118,7 +127,8 @@ func TestBotMenuRendersStartForStoredBot(t *testing.T) {
 
 	body := rr.Body.String()
 	if !strings.Contains(body, `data-command="/start"`) ||
+		!strings.Contains(body, `x-init="if (peer.isBot) showCommands = true"`) ||
 		strings.Contains(body, `class="hidden"`) {
-		t.Fatalf("❌ stored bot menu body = %s, want /start", body)
+		t.Fatalf("❌ stored bot menu body = %s, want auto-opened /start", body)
 	}
 }

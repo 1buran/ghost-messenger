@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The bot command menu filters commands by the typed prefix, supports
+  Up/Down selection with Enter to choose the highlighted item, and opens
+  automatically only for a bot whose manifest is not stored yet, suggesting
+  `/start`.
+
+### Changed
+
+- The bot command menu scrolls without a visible scrollbar.
+
+### Fixed
+
+- A direct bot chat no longer opens the command menu when a manifest is
+  stored: the panel is hidden inside a stable wrapper that htmx attribute
+  settling does not strip. Mouse and keyboard share one highlighted item.
+- A lone `/` is no longer sent as a bot command: the send button stays
+  inactive and the server ignores the empty command.
+
 ## [v0.35.1] - 2026-12-14
 
 ### Fixed
