@@ -55,6 +55,12 @@ func TestSanitizeKeepsBotButton(t *testing.T) {
 	if got != want {
 		t.Fatalf("❌ Sanitize = %q, want %q", got, want)
 	}
+
+	got = Sanitize(`<button type="button" class="bot-button success" value="/search --next">next</button>`)
+	want = `<button type="button" class="bot-button success" value="/search --next">next</button>`
+	if got != want {
+		t.Fatalf("❌ Sanitize variant = %q, want %q", got, want)
+	}
 }
 
 func TestSanitizeDropsInvalidBotButtonAttrs(t *testing.T) {

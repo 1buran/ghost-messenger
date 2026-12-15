@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Bot HTML command buttons support `success`, `danger` and `neutral` accent
+  variants in addition to the default bot accent.
+
 ### Changed
 
 - Bot HTML command buttons use a quieter resting style and restore the full
