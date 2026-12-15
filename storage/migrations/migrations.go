@@ -36,7 +36,7 @@ func Run(store *storage.Storage) {
 		// the error when saving the applied marker: a failed marker write makes
 		// the migration re-run on every start (must be idempotent then).
 		if data, err := dbutil.Load(store.Database(), applied); err == nil && string(data) == "1" {
-			log.Success("already applied")
+			log.Success("done")
 			continue
 		}
 

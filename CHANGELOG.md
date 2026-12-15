@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The bot command menu scrolls without a visible scrollbar.
+- Startup logs list stream protocols as separate lines with a shorter timezone
+  line, and migrations already applied are reported as done.
 
 ### Fixed
 
