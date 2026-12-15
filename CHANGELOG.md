@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Bot HTML command buttons use a quieter resting style and restore the full
+  bot accent on hover.
+
 ## [v0.37.0] - 2026-12-15
 
 ### Added
