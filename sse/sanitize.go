@@ -1,11 +1,24 @@
 package sse
 
-import "github.com/microcosm-cc/bluemonday"
+import (
+	"regexp"
 
-var Policy = bluemonday.UGCPolicy()
+	"github.com/microcosm-cc/bluemonday"
+)
+
+var (
+	// Policy is the sanitizer of HTML messages received from peers.
+	Policy = bluemonday.UGCPolicy()
+
+	botButtonType = regexp.MustCompile(`^button$`)
+
+	// botButtonCommand matches a slash command with single-space-separated
+	// arguments: \S keeps whitespace and newlines out of every word.
+	botButtonCommand = regexp.MustCompile(`^/\S+(?: \S+)*$`)
+)
 
 func init() {
-	Policy.AllowElements("div", "span", "a", "h1", "h2", "h3", "img", "svg", "path", "i")
+	Policy.AllowElements("div", "span", "a", "h1", "h2", "h3", "img", "svg", "path", "i", "button")
 	Policy.AllowLists()
 	Policy.AllowImages()
 	Policy.AllowStyling()
@@ -25,6 +38,12 @@ func init() {
 	// any page but its own node, so this layer is for the browser.
 	Policy.AllowAttrs("class").OnElements("div", "span", "a", "img")
 	Policy.AllowAttrs("href", "target", "rel").OnElements("a")
+	// Bot HTML buttons: a click sends the value as a typed bot command. The
+	// class is carried by the global style policy; the client only reacts to
+	// .bot-button with a valid slash command in value, and event handlers or
+	// any other attributes are stripped.
+	Policy.AllowAttrs("type").Matching(botButtonType).OnElements("button")
+	Policy.AllowAttrs("value").Matching(botButtonCommand).OnElements("button")
 }
 
 func Sanitize(s string) string {

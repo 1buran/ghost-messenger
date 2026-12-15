@@ -198,6 +198,28 @@
   }
 }
 
+/* Quick-command buttons embedded in bot HTML messages. The SDK renders the
+   markup; a click sends the command stored in the button value. */
+.bot-buttons {
+  @apply mt-2 flex flex-wrap gap-1.5;
+}
+
+.bot-button {
+  @apply cursor-pointer rounded border px-2 py-0.5 text-[0.65rem] transition-all active:scale-95;
+  color: var(--color-ghost-rust);
+  border-color: color-mix(in oklab, var(--color-ghost-rust) 45%, transparent);
+  background: color-mix(in oklab, var(--color-ghost-rust) 8%, transparent);
+}
+
+.bot-button:hover {
+  border-color: var(--color-ghost-rust);
+  background: color-mix(in oklab, var(--color-ghost-rust) 20%, transparent);
+}
+
+.bot-button:disabled {
+  @apply cursor-wait opacity-50;
+}
+
 /* The shared editor is inserted right after the edited row. The row keeps its
    service line and only hides the text being replaced. */
 .msg-chat.is-editing > div > .txt {

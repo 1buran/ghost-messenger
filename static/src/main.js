@@ -224,6 +224,12 @@ import * as route from "./modules/route.js";
 const FORWARD_MESSAGE_LIMIT = 20;
 const FORWARD_TARGET_LIMIT = 20;
 
+// Bot HTML buttons carry a full slash command in value: words without
+// whitespace, separated by single spaces. The pattern mirrors the sanitizer in
+// sse/sanitize.go; the SDK also caps the command length before rendering.
+const BOT_BUTTON_COMMAND = /^\/\S+(?: \S+)*$/;
+const BOT_BUTTON_COMMAND_MAX = 256;
+
 // The chat scroll state is deliberately outside Alpine's reactive data: the
 // templates draw only the unread count, so scroll positions and the anchor must
 // not schedule reactive updates on every scroll or SSE frame.
@@ -233,6 +239,11 @@ const chatScroll = {
   atBottom: true,
   anchor: null,
 };
+
+// The bot button form is shared by every button, and htmx reads its fields
+// again when a queued rerun starts. One request at a time keeps each click
+// bound to the command it set before the trigger.
+let botButtonBusy = false;
 
 // The in-flight history request is plain state: an AbortController must not be
 // wrapped in Alpine's reactive proxy.
@@ -1350,6 +1361,10 @@ document.addEventListener("alpine:init", () => {
         messageMenuPressedRow = null;
 
         this.closeMessageMenu();
+        if (this.pressBotButton(event)) {
+          event.preventDefault();
+          return;
+        }
         if (this.pickMessagePeer(event)) return;
         if (this.openImage(event)) return;
         if (event.target.closest("a, button")) return;
@@ -1371,6 +1386,46 @@ document.addEventListener("alpine:init", () => {
       if (this.selectionFull) return;
       this.selected.push(id);
       el.classList.add("selected");
+    },
+
+    /**
+     * Sends a quick-command button of a bot HTML message as the user. The
+     * button value is the full command and its first token is the typed bot
+     * command name, so /send-bot builds the same frame as a command picked
+     * from the bot menu. Reports whether the click belonged to a valid button.
+     */
+    pressBotButton(event) {
+      const button = event.target.closest(".bot-button");
+      if (!button) return false;
+      if (botButtonBusy) return true;
+
+      const command = String(button.value || "").trim();
+      if (!command || command.length > BOT_BUTTON_COMMAND_MAX || !BOT_BUTTON_COMMAND.test(command)) {
+        return false;
+      }
+
+      const row = button.closest(".msg-chat[data-peer]");
+      const peer = row?.dataset.peer || "";
+      const form = this.$refs.botButtonForm;
+      if (!peer || !form) return false;
+
+      form.elements.targetID.value = peer;
+      form.elements.botCommand.value = command.split(" ")[0];
+      form.elements.msgText.value = command;
+
+      botButtonBusy = true;
+      const buttons = document.querySelectorAll(".bot-button");
+      for (const el of buttons) el.disabled = true;
+      form.addEventListener(
+        "htmx:afterRequest",
+        () => {
+          botButtonBusy = false;
+          for (const el of buttons) el.disabled = false;
+        },
+        { once: true },
+      );
+      window.htmx.trigger(form, "confirmed");
+      return true;
     },
 
     /**

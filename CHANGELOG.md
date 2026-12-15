@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Bot HTML messages can carry quick-command buttons: the sanitizer allows
+  `button` elements with `type="button"`, `class="bot-button"` and a slash
+  command value, the web client renders them in the bot style and sends the
+  command as a typed bot command on click, the same way the bot menu does.
+
 ## [v0.36.0] - 2026-12-15
 
 ### Added

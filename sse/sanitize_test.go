@@ -46,3 +46,64 @@ func TestSanitizeRemovesJavascriptURLs(t *testing.T) {
 		t.Fatalf("❌ Sanitize kept a javascript URL: %s", got)
 	}
 }
+
+func TestSanitizeKeepsBotButton(t *testing.T) {
+	t.Parallel()
+
+	got := Sanitize(`<button type="button" class="bot-button" value="/search --next" onclick="alert(1)">next</button>`)
+	want := `<button type="button" class="bot-button" value="/search --next">next</button>`
+	if got != want {
+		t.Fatalf("❌ Sanitize = %q, want %q", got, want)
+	}
+}
+
+func TestSanitizeDropsInvalidBotButtonAttrs(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "submit type",
+			in:   `<button type="submit" class="bot-button" value="/search --next">next</button>`,
+			want: `<button class="bot-button" value="/search --next">next</button>`,
+		},
+		{
+			name: "plain text value",
+			in:   `<button type="button" class="bot-button" value="hello">next</button>`,
+			want: `<button type="button" class="bot-button">next</button>`,
+		},
+		{
+			name: "javascript value",
+			in:   `<button type="button" class="bot-button" value="javascript:alert(1)">next</button>`,
+			want: `<button type="button" class="bot-button">next</button>`,
+		},
+		{
+			name: "repeated space",
+			in:   `<button type="button" class="bot-button" value="/search  --next">next</button>`,
+			want: `<button type="button" class="bot-button">next</button>`,
+		},
+		{
+			name: "newline in value",
+			in:   "<button type=\"button\" class=\"bot-button\" value=\"/search\n--next\">next</button>",
+			want: `<button type="button" class="bot-button">next</button>`,
+		},
+		{
+			name: "leading space in value",
+			in:   `<button type="button" class="bot-button" value=" /search --next">next</button>`,
+			want: `<button type="button" class="bot-button">next</button>`,
+		},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := Sanitize(tt.in); got != tt.want {
+				t.Fatalf("❌ Sanitize = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

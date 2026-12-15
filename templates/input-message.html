@@ -139,6 +139,14 @@
     </div>
   </form>
 
+  <!-- Bot HTML buttons send through their own hidden form, so a click does not
+       touch the composer draft. botCommand is the first token of msgText. -->
+  <form id="bot-button-form" x-ref="botButtonForm" hidden hx-post="/send-bot" hx-swap="none" hx-trigger="confirmed">
+    <input type="hidden" name="targetID" />
+    <input type="hidden" name="botCommand" />
+    <input type="hidden" name="msgText" />
+  </form>
+
   <input type="file" x-ref="fileInput" class="hidden" @change="handleFileSelect" />
 </section>
 {{end}}
