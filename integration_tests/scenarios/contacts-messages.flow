@@ -1,0 +1,68 @@
+# Two accounts share invites, add a contact and exchange messages.
+account alice
+open /
+click button:has-text("Create new account")
+expect-reloaded
+expect-url /#roster
+expect-visible #section-roster
+expect-visible #peer-list
+
+account bobby
+open /
+click button:has-text("Create new account")
+expect-reloaded
+expect-url /#roster
+expect-visible #section-roster
+expect-visible #peer-list
+
+# Bobby shares his invite through Settings.
+open-settings
+expect-visible #section-settings
+click #section-settings button[aria-label="Share my contact"]
+expect-visible #share-dialog[open]
+value #share-dialog>input bobbyLink
+expect-prefix $bobbyLink ghost://add/
+click #share-dialog>div>button[aria-label="Close share dialog"]
+expect-absent #share-dialog[open]
+
+# Alice adds Bobby from the invite.
+account alice
+open-settings
+expect-visible #section-settings
+fill form[hx-post="/contact"]>div>input $bobbyLink
+click #section-settings button[aria-label="Add contact"]
+expect-visible #invite-status:has-text("Contact added")
+click #nav-roster
+expect-visible #peer-list>.peer-id-box:has-text("Bobby")
+
+# Bobby accepts the meet request from the prompt.
+account bobby
+expect-visible #meet-request button:has-text("accept")
+click #meet-request button:has-text("accept")
+expect-absent #meet-request>div
+click #nav-roster
+expect-visible #peer-list>.peer-id-box:has-text("Alice")
+
+# Alice writes to Bobby and waits for delivery confirmation.
+account alice
+click #peer-list>.peer-id-box:has-text("Bobby")
+expect-visible #msgText
+expect-absent #chat-history:has-text("LOADING_HISTORY")
+type #msgText hello
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("hello")
+
+# Bobby sees the message and answers.
+account bobby
+click #nav-roster
+expect-visible #peer-list>.peer-id-box:has-text("Alice")
+click #peer-list>.peer-id-box:has-text("Alice")
+expect-visible #msgText
+expect-visible #chat-messages .msg-chat.is-in:has-text("hello")
+type #msgText ehlo
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("ehlo")
+
+# Alice receives the answer live.
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("ehlo")

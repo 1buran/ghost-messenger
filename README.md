@@ -38,6 +38,69 @@ published APK inside the upload limit of the app's F-Droid repository.
 The phone release — this repository, the Android app and the F-Droid publish —
 is a step-by-step runbook in [RELEASING.md](RELEASING.md).
 
+## Integration tests
+
+Browser scenarios live in `integration_tests/scenarios/*.flow`. They drive the
+real web client, handlers, templates and built static bundle against two
+in-memory fake nodes (Alice and Bobby) without starting libp2p or a DHT. The
+scenarios are behind the `integration` build tag, so a regular `go test ./...`
+stays fast and does not need a browser.
+
+Install Chromium for Playwright Go once:
+
+```sh
+go run github.com/mxschmitt/playwright-go/cmd/playwright@v0.6401.0 install chromium
+```
+
+Then build the web client and run the scenarios headless:
+
+```sh
+npm run build
+go test -tags integration ./integration_tests
+```
+
+Use `-v` to see the scenario names, and `-run` to pick one:
+
+```sh
+go test -tags integration -v ./integration_tests
+go test -tags integration -v ./integration_tests -run 'TestScenarios/contacts-messages'
+```
+
+To watch the scenario in visible browser windows, add `-headed` and `-slow`
+(milliseconds per browser action and per typed character). Values around
+`300`–`500` make clicks and typing visible without making the run too long:
+
+```sh
+go test -tags integration -v ./integration_tests \
+  -run 'TestScenarios/contacts-messages' -headed -slow 500
+```
+
+The `xc browser-tests` task builds the web client and runs all scenarios in
+visible slowed Chromium windows:
+
+```sh
+xc browser-tests
+```
+
+In headed mode the two account windows open side by side — Alice on the left and
+Bobby right next to it with a small gap — each about a third of the display
+width and slightly below the available height. Switching `account` brings that
+window to the front without moving it. The outer size comes from the work area
+divided by the display scale (`GDK_SCALE`, XFCE's `/Gdk/WindowScalingFactor`, or
+GNOME's `scaling-factor`) with room for the frame, browser chrome and desktop
+panel. Headed pages use the real window viewport (`noViewport`) instead of a
+fixed Playwright viewport, so browser decorations and HiDPI scaling on a 2x XFCE
+setup cannot clip the chat input at the bottom.
+
+Scenario files use one command per line: `account <alice|bobby>`, `open <path>`,
+`click <selector>`, `open-settings`, `fill <selector> <text>`,
+`type <selector> <text>`,
+`value <selector> <var>`, `expect-prefix <$var> <prefix>`, `expect-reloaded`,
+`expect-url <suffix>`, `expect-visible <selector>` and
+`expect-absent <selector>`. `fill` pastes a value in one step; `type` presses
+characters one by one, so it is visible in headed mode. Variables are expanded
+as `$name` in `fill` and `type` arguments.
+
 ## Tasks
 
 These are tasks of [xc](https://github.com/joerdav/xc) runner.
@@ -157,6 +220,15 @@ Run second web client
 
 ```
 GHOST_MESSENGER_STORAGE_PATH=.ghost-messenger2 go run ./cmd/web
+```
+
+### browser-tests
+req:  build-css
+
+Run browser integration scenarios in visible browser windows
+
+```
+go test -tags integration -v ./integration_tests -headed -slow 1000
 ```
 
 ## SDK
@@ -564,13 +636,10 @@ Known gaps as they are found. The Android app keeps its own list in
   while the old one is still closing — no longer loses what was sent in between.
   The roster is no longer at the mercy of this: the client asks for the list on
   load. The messages and the log tab still are.
-- **The front end has no tests.** Only the Go side is covered: `package.json`
-  still has the stub `test` script, and CI filters on `*.go` alone, so a change
-  under `static/` runs nothing at all. Three pieces, cheapest first: unit tests
-  for `static/src/modules/route.js` (pure functions, Vitest with jsdom);
-  component tests that mount the Alpine data on a DOM fixture, which wants the
-  factory moved out of `main.js` into a module of its own so htmx and the SSE
-  stream stay out of the tests; and one smoke test in a real headless browser
-  against the built bundle, because `hashchange` and Back are exactly where jsdom
-  and Chromium are known to part ways. The CI side is a `static/.*` path filter
-  and a `npm ci && npm test` job.
+- **The front end has integration tests but no unit tests or CI job.** Browser
+  scenarios live in `integration_tests/scenarios` behind the `integration` build
+  tag; they cover onboarding, sharing, contacts and messaging through the real
+  handlers and built bundle. Still missing: unit tests for
+  `static/src/modules/route.js` and `scroll.js` (pure functions), component tests
+  for the Alpine model (which wants the factory moved out of `main.js` into a
+  module of its own), and a CI job with a `static/.*` path filter.

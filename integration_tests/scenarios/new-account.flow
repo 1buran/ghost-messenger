@@ -1,0 +1,8 @@
+# Creates a new local account and lands on Connections.
+open /
+expect-visible #onboarding
+click button:has-text("Create new account")
+expect-reloaded
+expect-url /#roster
+expect-absent #onboarding
+expect-visible #section-roster

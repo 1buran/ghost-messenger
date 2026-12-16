@@ -70,6 +70,19 @@ The `.golangci.yml` at the repository root applies to the module there.
 
 CI runs the same lint on pushes and pull requests via CircleCI (`.circleci/config.yml`).
 
+Browser integration scenarios live behind the `integration` build tag and need
+Chromium for Playwright plus the built web client (see README):
+
+```sh
+go test -tags integration ./integration_tests   # headless
+xc browser-tests                                # visible browser windows, slowed
+```
+
+Before tagging a release, run all tests, including the browser integration
+scenarios: `go build ./...`, `go test ./...`, `golangci-lint run --fix`, and
+`xc browser-tests` (or `go test -tags integration ./integration_tests` for a
+headless run).
+
 CSS/JS build:
 
 ```sh
