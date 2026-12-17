@@ -156,6 +156,22 @@ func screenWorkArea(ctx context.Context) (int, int, int, int) {
 	return x, y, width, height
 }
 
+var (
+	defaultAccounts = []string{"alice", "bobby"}
+	accountAliases  = map[string]string{
+		"alice": "Alice",
+		"bobby": "Bobby",
+		"denny": "Denny",
+		"frank": "Frank",
+	}
+)
+
+type flowOptions struct {
+	demoDir  string
+	viewport *playwright.Size
+	accounts []string
+}
+
 func TestScenarios(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration scenarios in short mode")
@@ -168,6 +184,11 @@ func TestScenarios(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("no scenarios found in scenarios/*.flow")
 	}
+	runFlowFiles(t, files, flowOptions{})
+}
+
+func runFlowFiles(t *testing.T, files []string, run flowOptions) {
+	t.Helper()
 
 	pw, err := playwright.Run()
 	if err != nil {
@@ -202,28 +223,37 @@ func TestScenarios(t *testing.T) {
 				t.Fatalf("failed to parse scenario: %v", err)
 			}
 
+			accounts := run.accounts
+			if len(accounts) == 0 {
+				accounts = defaultAccounts
+			}
 			world := newWorld()
-			alice := world.addAccount(t, "Alice")
-			bobby := world.addAccount(t, "Bobby")
+			urls := make(map[string]string, len(accounts))
+			for _, name := range accounts {
+				alias, ok := accountAliases[name]
+				if !ok {
+					t.Fatalf("unknown account %q", name)
+				}
+				acc := world.addAccount(t, alias)
+				urls[name] = acc.start(t)
+			}
 			env := &scenarioEnv{
-				urls: map[string]string{
-					"alice": alice.start(t),
-					"bobby": bobby.start(t),
-				},
+				urls:      urls,
 				vars:      make(map[string]string),
 				typeDelay: float64(*slowMo),
+				demoDir:   run.demoDir,
 			}
-			for i, name := range []string{"alice", "bobby"} {
-				if _, ok := env.urls[name]; !ok {
-					continue
-				}
+			for i, name := range accounts {
 				options := playwright.BrowserNewPageOptions{}
-				if headedMode {
+				switch {
+				case headedMode:
 					// Let the page lay out into the real client area: a fixed
 					// emulated viewport can be taller than the window once browser
 					// chrome and window decorations are accounted for, which hides
 					// the bottom composer.
 					options.NoViewport = new(true)
+				case run.viewport != nil:
+					options.Viewport = run.viewport
 				}
 				page, err := browser.NewPage(options)
 				if err != nil {
@@ -243,8 +273,16 @@ func TestScenarios(t *testing.T) {
 				env.pages[name] = page
 			}
 
+			t.Cleanup(func() {
+				if env.recording != nil {
+					_ = env.stopRecording()
+				}
+			})
 			if err := runScenario(env, steps); err != nil {
 				t.Fatalf("scenario failed: %v", err)
+			}
+			if env.recording != nil {
+				t.Fatalf("scenario ended with active recording %q", env.recording.name)
 			}
 		})
 	}

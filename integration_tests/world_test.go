@@ -3,29 +3,29 @@
 package integration
 
 import (
+	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	"github.com/libp2p/go-libp2p/core/crypto"
 
 	"github.com/1buran/ghost-messenger/core"
-	"github.com/1buran/ghost-messenger/htmlpart"
 	"github.com/1buran/ghost-messenger/identity"
-	"github.com/1buran/ghost-messenger/messages"
+	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/sse"
 	"github.com/1buran/ghost-messenger/types"
 )
 
-// world is the in-memory network behind the fake nodes: accounts exchange
-// contacts and messages directly, without libp2p or a DHT.
+// world is the in-memory network behind the test accounts: protocol payloads
+// are delivered directly to the target account without libp2p or a DHT. Every
+// account runs the real storage, contacts, handshake, chat, messages and SSE
+// services; only the transport and onboarding switch are fake.
 type world struct {
 	accounts []*account
-	seq      atomic.Uint64
 }
 
 func newWorld() *world {
@@ -59,26 +59,10 @@ func (w *world) addAccount(t *testing.T, alias string) *account {
 		node:       node,
 		pub:        pub,
 		onboarding: newFakeOnboarding(),
-		contacts: newContactsBook(contact{
-			id:    id,
-			alias: alias,
-			node:  node,
-		}, pub),
-		messages: newMessageStore(),
-		events:   newEventHub(),
-		inbox:    newMeetInbox(),
+		events:     newEventHub(),
 	}
 	w.accounts = append(w.accounts, a)
 	return a
-}
-
-func (w *world) byID(id types.GhostID) *account {
-	for _, a := range w.accounts {
-		if a.id == id {
-			return a
-		}
-	}
-	return nil
 }
 
 func (w *world) byNode(node types.PeerID) *account {
@@ -90,75 +74,64 @@ func (w *world) byNode(node types.PeerID) *account {
 	return nil
 }
 
-func (w *world) nextMessageID() string {
-	return fmt.Sprintf("00000000-0000-4000-8000-%012x", w.seq.Add(1))
-}
-
-func (w *world) send(from *account, toID types.GhostID, text string) {
-	to := w.byID(toID)
-	if to == nil {
-		return
-	}
-
-	now := time.Now()
-	id := w.nextMessageID()
-	from.messages.add(id, toID, messages.Outgoing, messages.WaitForAck, from.id, text, now)
-	to.messages.add(id, from.id, messages.Incoming, messages.Received, from.id, text, now)
-
-	from.events.publish(sse.SSEMessage{
-		Type: sse.SendMsg,
-		Text: htmlpart.MessageTo(
-			id, htmlpart.TextHTML(text), toID, from.contacts.Alias(toID), now, false, false, "",
-		),
-	}.Bytes())
-	to.events.publish(sse.SSEMessage{
-		Type: sse.RecvMsg,
-		Text: htmlpart.MessageFrom(
-			id, htmlpart.TextHTML(text), from.id, to.contacts.Alias(from.id), now, "",
-		),
-	}.Bytes())
-
-	from.messages.markDelivered(id)
-	from.events.publish(sse.SSEMessage{Type: sse.AcknMsg, Text: []byte(id)}.Bytes())
-}
-
-// meetRequester simulates the peer accepting an add-contact MEET: the target
-// gets the sender in its roster and refreshes the contact list.
-type meetRequester struct {
-	from *account
-}
-
-func (m meetRequester) Request(node types.PeerID) error {
-	target := m.from.world.byNode(node)
+// deliver hands one protocol payload to the account at node. It mirrors the
+// real stream handler's output: the recipient dispatcher gets the same
+// *protocol.Incoming the router, save model, reaction model and ACK model
+// consume in production.
+func (w *world) deliver(from *account, payload []byte, to types.PeerID) error {
+	target := w.byNode(to)
 	if target == nil {
-		return errors.New("node is not a test account")
+		return fmt.Errorf("unknown peer %q", to)
 	}
-	target.inbox.add(incomingMeet{
-		id:    m.from.id,
-		alias: m.from.alias,
-		node:  m.from.node,
-		pub:   append([]byte(nil), m.from.pub...),
+	if target.dispatcher == nil {
+		return fmt.Errorf("peer %q is not started", to)
+	}
+	fromPeer, err := from.node.Decode()
+	if err != nil {
+		return fmt.Errorf("failed to decode sender peer: %w", err)
+	}
+
+	msg := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(payload, msg); err != nil {
+		return fmt.Errorf("failed to decode protocol message: %w", err)
+	}
+	target.dispatcher.Dispatch(&protocol.Incoming{
+		Message: msg,
+		Payload: append([]byte(nil), payload...),
+		Peer:    fromPeer,
 	})
-	target.events.publish(sse.SSEMessage{
-		Type: sse.PromptMeetMsg,
-		Text: htmlpart.MeetRequest(m.from.id, m.from.alias),
-	}.Bytes())
 	return nil
 }
 
-type sendModel struct {
+// worldChannel is the fake chat.Channel: it delivers protocol payloads to the
+// target account instead of opening libp2p streams.
+type worldChannel struct {
 	from *account
 }
 
-func (m sendModel) Update(msg core.Msg) core.Effect {
-	out, ok := msg.(messages.OutgoingText)
-	if !ok {
-		return nil
+func (c worldChannel) Send(_ context.Context, payload []byte, to types.PeerID) error {
+	return c.from.world.deliver(c.from, payload, to)
+}
+
+func (c worldChannel) SendSigned(_ context.Context, payload, _ []byte, to types.PeerID) error {
+	return c.from.world.deliver(c.from, payload, to)
+}
+
+func (c worldChannel) Sign([]byte) ([]byte, error) {
+	return nil, nil
+}
+
+// worldConnector is the fake handshake.Connector: every test account is
+// reachable, so Connect only verifies that the peer exists in the world.
+type worldConnector struct {
+	from *account
+}
+
+func (c worldConnector) Connect(_ context.Context, node types.PeerID) error {
+	if c.from.world.byNode(node) == nil {
+		return fmt.Errorf("unknown peer %q", node)
 	}
-	return func() core.Msg {
-		m.from.world.send(m.from, out.To, out.Text)
-		return nil
-	}
+	return nil
 }
 
 // eventHub fans one account's SSE frames out to its open browser pages.
@@ -193,5 +166,23 @@ func (h *eventHub) publish(frame []byte) {
 		case ch <- frame:
 		default:
 		}
+	}
+}
+
+// sseFrames is the per-account replacement for sse.SSEMessage: production
+// forwards frames to the global SSE channel, while the integration accounts
+// publish them to their own browser event hub.
+type sseFrames struct {
+	hub *eventHub
+}
+
+func (m sseFrames) Update(msg core.Msg) core.Effect {
+	frame, ok := msg.(sse.SSEMessage)
+	if !ok {
+		return nil
+	}
+	return func() core.Msg {
+		m.hub.publish(frame.Bytes())
+		return nil
 	}
 }

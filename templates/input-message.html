@@ -1,6 +1,6 @@
 {{define "input-message"}}
 <section x-show="!readOnly" x-cloak class="bg-black/40 relative" @click.outside="showCommands = false; quickReplyOpen = false">
-  <!-- IRC Mode: the next message is aimed at this peer without opening a DM. -->
+  <!-- All Chats: the next message is aimed at this peer without opening a DM. -->
   <div x-show="!direct && peer.id" x-cloak class="flex items-center justify-between gap-2 border-b border-ghost-purple/20 bg-ghost-purple/10 px-2 py-1.5">
     <div class="flex items-center gap-1">
       <button

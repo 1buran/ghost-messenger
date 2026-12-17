@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Demo recording flow (`demo/demo.flow`) recorded by `xc demo` into
+  `demo/output/demo.webm` and screenshots: onboarding, invite sharing, contacts
+  with local tags, All Chats quick replies, message edits and deletions,
+  reactions and direct chats; `xc imgur` publishes the reviewed files and
+  updates the README links.
+- Browser integration scenarios can record demo clips and screenshots, and now
+  drive the real core services over an in-memory transport instead of fakes.
+
+### Changed
+
+- The global chat view is now called All Chats everywhere; the README explains
+  that it is the local unified feed of the account's direct conversations, not a
+  group chat or broadcast.
+- Integration scenarios support four accounts with aliases and the `screenshot`,
+  `record-start`, `record-stop` and `wait` commands.
+
 ## [v0.38.0] - 2026-12-15
 
 ### Added
@@ -472,7 +490,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Message search: an inline search in the chat header finds literal,
-  case-insensitive text in the open conversation or, in IRC Mode, in all
+  case-insensitive text in the open conversation or, in All Chats, in all
   stored messages. More pages older matches, and a click opens the history
   around the found message.
 
@@ -816,14 +834,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- IRC Mode starts read-only: the composer is hidden until a message name is
+- All Chats starts read-only: the composer is hidden until a message name is
   clicked. That opens Quick Reply, where a `To:` badge shows the target, opens
   the peer picker, has a DM shortcut, and can be closed with `×` to return to
   read-only.
 
 ### Changed
 
-- IRC Mode now names itself in the header instead of showing the last selected
+- All Chats now names itself in the header instead of showing the last selected
   peer as if it were the open conversation.
 
 ## [v0.11.0] - 2026-10-23

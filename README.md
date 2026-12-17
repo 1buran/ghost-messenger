@@ -3,6 +3,17 @@
 [![CircleCI](https://dl.circleci.com/status-badge/img/gh/1buran/ghost-messenger/tree/main.svg?style=svg&circle-token=CCIPRJ_FSPgSxkkHkLhnnCEtxForZ_1e85a42fafd56984890c09f27dae2bbd5a914283)](https://dl.circleci.com/status-badge/redirect/gh/1buran/ghost-messenger/tree/main)
 [![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2F1buran%2Fe9f9868f91c063a811182e7183b307a0%2Fraw%2Fcoverage.json)](https://app.circleci.com/pipelines/github/1buran/ghost-messenger?branch=main)
 
+## Demo
+
+<video title="Demo" src="https://i.imgur.com/sd5qTPk.mp4" controls loop muted playsinline></video>
+![Onboarding](https://i.imgur.com/zuAoh5m.png)
+![Connections](https://i.imgur.com/LLRzR9g.png)
+![Share invite](https://i.imgur.com/NeTauAI.png)
+![Direct chat](https://i.imgur.com/j9uMUkA.png)
+![Message actions](https://i.imgur.com/gOTR432.png)
+![Reactions](https://i.imgur.com/CkqJFbs.png)
+![All Chats feed](https://i.imgur.com/p0vbTWe.png)
+
 # Build
 
 Requirements:
@@ -41,10 +52,11 @@ is a step-by-step runbook in [RELEASING.md](RELEASING.md).
 ## Integration tests
 
 Browser scenarios live in `integration_tests/scenarios/*.flow`. They drive the
-real web client, handlers, templates and built static bundle against two
-in-memory fake nodes (Alice and Bobby) without starting libp2p or a DHT. The
-scenarios are behind the `integration` build tag, so a regular `go test ./...`
-stays fast and does not need a browser.
+real web client, handlers, templates, built static bundle and core services
+(storage, contacts, handshake, chat, messages and SSE) against two accounts
+(Alice and Bobby) connected by an in-memory transport, without starting libp2p
+or a DHT. The scenarios are behind the `integration` build tag, so a regular
+`go test ./...` stays fast and does not need a browser.
 
 Install Chromium for Playwright Go once:
 
@@ -96,10 +108,17 @@ Scenario files use one command per line: `account <alice|bobby>`, `open <path>`,
 `click <selector>`, `open-settings`, `fill <selector> <text>`,
 `type <selector> <text>`,
 `value <selector> <var>`, `expect-prefix <$var> <prefix>`, `expect-reloaded`,
-`expect-url <suffix>`, `expect-visible <selector>` and
-`expect-absent <selector>`. `fill` pastes a value in one step; `type` presses
+`expect-url <suffix>`, `expect-visible <selector>`,
+`expect-absent <selector>`, `screenshot <name>`, `record-start <name>`,
+`record-stop` and `wait <ms>`. `fill` pastes a value in one step; `type` presses
 characters one by one, so it is visible in headed mode. Variables are expanded
 as `$name` in `fill` and `type` arguments.
+
+The `xc demo` task records the flow in `demo/demo.flow` into
+`demo/output/demo.webm` and `demo/output/*.png` screenshots with a fixed portrait
+viewport. `xc imgur` uploads the reviewed files from `demo/output/` to Imgur and
+replaces the video source and screenshot links in the Demo section; the whole
+`demo/output/` directory is gitignored.
 
 ## Tasks
 
@@ -231,6 +250,45 @@ Run browser integration scenarios in visible browser windows
 go test -tags integration -v ./integration_tests -headed -slow 1000
 ```
 
+### demo
+req:  build-css
+
+Record the demo flow into screenshots and a WebM clip in demo/output/
+
+```
+go test -tags integration -v ./integration_tests -run '^TestDemo$' -demo ../demo -slow 50
+```
+
+### imgur
+
+Upload the reviewed demo files from demo/output/ to Imgur and update the README links
+
+```
+declare -A demo=()
+demo["onboarding.png"]="Onboarding"
+demo["connections.png"]="Connections"
+demo["share.png"]="Share invite"
+demo["chat.png"]="Direct chat"
+demo["message-menu.png"]="Message actions"
+demo["reactions.png"]="Reactions"
+demo["demo.webm"]="Demo"
+demo["demo.png"]="All Chats feed"
+
+for i in "${!demo[@]}"; do
+    . .env && url=$(curl --location https://api.imgur.com/3/image \
+        --header "Authorization: Client-ID ${clientId}" \
+        --form image=@demo/output/$i \
+        --form type=image \
+        --form title=GhostMessenger \
+        --form description=Demo | jq -r '.data.link')
+    if [[ "$i" == *.webm ]]; then
+        sed -i "s#^<video title=\"${demo[$i]}\".*#<video title=\"${demo[$i]}\" src=\"$url\" controls loop muted playsinline></video>#" README.md
+    else
+        sed -i "s#^\!\[${demo[$i]}\].*#![${demo[$i]}]($url)#" README.md
+    fi
+done
+```
+
 ## SDK
 
 The SDK for bots and other clients is a separate module,
@@ -305,24 +363,26 @@ UI, while `storage/msglog` stores immutable signed events that replicas exchange
 
 ## Chat modes
 
-The client has two chat modes. They share one message screen and one composer;
-the mode decides where the stream comes from and what the composer sends to.
+The client has two chat views. They share one message screen and one composer;
+the view decides where the stream comes from and what the composer sends to.
 
-- **IRC Mode** (`#chat`) — one global, IRC-like stream of every incoming and
-  outgoing message. It starts **read-only**: there is no composer until a
-  message name is clicked. That opens **Quick Reply**, which aims the next
-  message at that peer without opening a DM. The `To:` badge can change the
-  peer, open the DM, or be closed with `×` to return to read-only. The badge
-  holds one recipient today; the same control can grow into multi-recipient
-  send later.
+- **All Chats** (`#chat`) — the local unified feed of this account's direct
+  conversations: every incoming message and every outgoing message sent by this
+  account, in chronological order. It is not a group chat or a broadcast, and
+  messages between other contacts never appear here. The feed starts
+  **read-only**: there is no composer until a sender's name is clicked. That
+  opens **Quick Reply**, which aims the next outgoing message at that contact
+  without opening their DM. The `To:` badge can change the contact, open the DM,
+  or be closed with `×` to return to read-only. The badge holds one recipient
+  today; the same control can grow into multi-recipient send later.
 - **DM (Direct Messaging)** (`#chat/<peer>`) — one conversation with one peer:
   the stored history of that peer and only its live message frames. The header
   names the peer; the `To:` badge is hidden because the recipient is fixed.
 
-These are the shared terms for the code and issues: `IRC Mode` is not a room or
-a group, `DM` is a direct conversation, `read-only` is IRC Mode without a
-composer, and `Quick Reply` is the IRC Mode target badge, not a separate
-conversation.
+These are the shared terms for the code and issues: `All Chats` is a local feed
+of this account's direct conversations, not a room, group or broadcast; `DM` is
+a direct conversation, `read-only` is All Chats without a composer, and
+`Quick Reply` is the All Chats target badge, not a separate conversation.
 
 ## Message deletion
 
@@ -606,7 +666,7 @@ job. The contract is this short:
   message sanitizer, which keeps frames, forms and non-standard schemes out of
   the page.
 - **The screen is in the URL fragment** — `#roster`, `#logs`, `#settings`, or
-  `#chat` for IRC Mode and `#chat/<peer>` for DM. The client owns it: it mirrors
+  `#chat` for All Chats and `#chat/<peer>` for DM. The client owns it: it mirrors
   the mode and the peer there and restores them on load, so the host may remember
   the fragment and load the page with it to put the user back where they were.
 
@@ -615,7 +675,7 @@ job. The contract is this short:
 The chat follows new messages only while the user is already at the bottom. A
 user who has scrolled up keeps the position; incoming messages are counted by
 the `message-square` button, which jumps to the first unread one when tapped.
-Messages that arrive while another screen is open are counted too. IRC Mode also
+Messages that arrive while another screen is open are counted too. All Chats also
 shows a per-peer unread badge in the roster and a total on the chat tab. A DM
 opens only the history and live frames of its peer.
 

@@ -29,6 +29,8 @@ type scenarioEnv struct {
 	urls      map[string]string
 	vars      map[string]string
 	typeDelay float64
+	demoDir   string
+	recording *activeRecording
 }
 
 func parseScenario(data []byte) ([]step, error) {
@@ -163,6 +165,14 @@ func runScenario(env *scenarioEnv, steps []step) error {
 				State:   playwright.WaitForSelectorStateDetached,
 				Timeout: timeout,
 			})
+		case "screenshot":
+			err = env.takeScreenshot(page, s.arg)
+		case "record-start":
+			err = env.startRecording(current, s.arg)
+		case "record-stop":
+			err = env.stopRecording()
+		case "wait":
+			err = env.waitStep(s.arg)
 		default:
 			return fmt.Errorf("line %d: unknown command %q", s.line, s.cmd)
 		}

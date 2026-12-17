@@ -759,7 +759,7 @@
   padding-right: 4px;
 }
 
-.irc-mode {
+.all-chats {
   color: var(--color-rose-400);
   text-shadow: 0 0 6px currentColor;
 }

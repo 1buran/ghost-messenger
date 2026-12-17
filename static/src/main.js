@@ -537,7 +537,7 @@ document.addEventListener("alpine:init", () => {
     // The last file selection/upload error shown above the composer.
     fileError: "",
 
-    // IRC Mode quick reply: the next message is aimed at this peer without
+    // All Chats quick reply: the next message is aimed at this peer without
     // leaving the global feed.
     quickReplyOpen: false,
     targetPeers: [],
@@ -627,7 +627,7 @@ document.addEventListener("alpine:init", () => {
       return Object.values(this.unreadPeers).reduce((total, count) => total + count, 0);
     },
 
-    // IRC Mode without a Quick Reply target is read-only: the composer is
+    // All Chats without a Quick Reply target is read-only: the composer is
     // hidden and the feed is just watched, not written to.
     get readOnly() {
       return !this.direct && !this.peer.id;
@@ -998,7 +998,7 @@ document.addEventListener("alpine:init", () => {
       this.loadHistory(peerID, { at: cursor, target: id });
     },
 
-    /** Opens IRC Mode in its read-only state. */
+    /** Opens All Chats in its read-only state. */
     openFeed() {
       this.closeSearch(false);
       this.pendingPeer = "";
@@ -1250,7 +1250,7 @@ document.addEventListener("alpine:init", () => {
       };
     },
 
-    /** Chooses the Quick Reply recipient in IRC Mode. */
+    /** Chooses the Quick Reply recipient in All Chats. */
     selectTarget(id, name) {
       const peer = this.peerData(id, name);
       if (!peer) return;
@@ -1268,7 +1268,7 @@ document.addEventListener("alpine:init", () => {
       if (this.section != "chat") this.section = "chat";
     },
 
-    /** Leaves Quick Reply and returns IRC Mode to its read-only state. */
+    /** Leaves Quick Reply and returns All Chats to its read-only state. */
     clearTarget() {
       this.closeMessageMenu();
       this.clearForward();
@@ -1747,7 +1747,7 @@ document.addEventListener("alpine:init", () => {
       this.selectTarget(el.dataset.peer, el.dataset.name || "");
     },
 
-    /** A name click enters DM inside a direct chat, but only picks a target in IRC Mode. */
+    /** A name click enters DM inside a direct chat, but only picks a target in All Chats. */
     pickMessagePeer(event) {
       const el = event.target.closest(".name");
       // A name inside the rendered body belongs to bot HTML, not to the

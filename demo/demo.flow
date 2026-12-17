@@ -1,0 +1,556 @@
+# Launch, record Alice, create her account and show her invite.
+account alice
+open /
+expect-visible #onboarding
+wait 500
+screenshot onboarding
+
+record-start demo
+wait 300
+click button:has-text("Create new account")
+expect-reloaded
+expect-url /#roster
+expect-visible #section-roster
+expect-visible #peer-list
+wait 600
+
+open-settings
+expect-visible #section-settings
+click #section-settings button[aria-label="Share my contact"]
+expect-visible #share-dialog[open]
+value #share-dialog>input aliceLink
+expect-prefix $aliceLink ghost://add/
+wait 500
+screenshot share
+wait 300
+click #share-dialog>div>button[aria-label="Close share dialog"]
+expect-absent #share-dialog[open]
+
+# Bobby creates his account and adds Alice from her invite.
+account bobby
+open /
+click button:has-text("Create new account")
+expect-reloaded
+expect-url /#roster
+expect-visible #peer-list
+open-settings
+expect-visible #section-settings
+fill form[hx-post="/contact"]>div>input $aliceLink
+click #section-settings button[aria-label="Add contact"]
+expect-visible #invite-status:has-text("Contact added")
+wait 200
+account alice
+expect-visible #meet-request button:has-text("accept")
+wait 300
+click #meet-request button:has-text("accept")
+expect-absent #meet-request>div
+wait 300
+
+# Denny creates his account and adds Alice from her invite.
+account denny
+open /
+click button:has-text("Create new account")
+expect-reloaded
+expect-url /#roster
+expect-visible #peer-list
+open-settings
+expect-visible #section-settings
+fill form[hx-post="/contact"]>div>input $aliceLink
+click #section-settings button[aria-label="Add contact"]
+expect-visible #invite-status:has-text("Contact added")
+wait 200
+account alice
+expect-visible #meet-request button:has-text("accept")
+wait 300
+click #meet-request button:has-text("accept")
+expect-absent #meet-request>div
+wait 300
+
+# Frank creates his account and adds Alice from her invite.
+account frank
+open /
+click button:has-text("Create new account")
+expect-reloaded
+expect-url /#roster
+expect-visible #peer-list
+open-settings
+expect-visible #section-settings
+fill form[hx-post="/contact"]>div>input $aliceLink
+click #section-settings button[aria-label="Add contact"]
+expect-visible #invite-status:has-text("Contact added")
+wait 200
+account alice
+expect-visible #meet-request button:has-text("accept")
+wait 300
+click #meet-request button:has-text("accept")
+expect-absent #meet-request>div
+wait 300
+
+# Show all contacts and label them with local tags.
+account alice
+click #nav-roster
+expect-visible #section-roster
+expect-visible #peer-list>.peer-id-box:has-text("Bobby")
+expect-visible #peer-list>.peer-id-box:has-text("Denny")
+expect-visible #peer-list>.peer-id-box:has-text("Frank")
+wait 500
+
+click #peer-list>.peer-id-box:has-text("Bobby") button[aria-label="Contact actions"]
+expect-visible #peer-list>.peer-id-box:has-text("Bobby") button[role="menuitem"]:has-text("Tag")
+click #peer-list>.peer-id-box:has-text("Bobby") button[role="menuitem"]:has-text("Tag")
+expect-visible #tags-dialog[open]
+expect-visible #contact-tags-panel:has-text("Bobby")
+fill #contact-tags-panel>form>input work
+click #contact-tags-panel button[type="submit"]
+expect-visible #contact-tags-panel span.truncate:has-text("work")
+fill #contact-tags-panel>form>input developer
+click #contact-tags-panel button[type="submit"]
+expect-visible #contact-tags-panel span.truncate:has-text("developer")
+wait 300
+click #tags-dialog button[aria-label="Close tags dialog"]
+expect-absent #tags-dialog[open]
+expect-visible #peer-list>.peer-id-box:has-text("Bobby") .peer-tags:has-text("developer work")
+
+click #peer-list>.peer-id-box:has-text("Denny") button[aria-label="Contact actions"]
+expect-visible #peer-list>.peer-id-box:has-text("Denny") button[role="menuitem"]:has-text("Tag")
+click #peer-list>.peer-id-box:has-text("Denny") button[role="menuitem"]:has-text("Tag")
+expect-visible #tags-dialog[open]
+expect-visible #contact-tags-panel:has-text("Denny")
+fill #contact-tags-panel>form>input GYM
+click #contact-tags-panel button[type="submit"]
+expect-visible #contact-tags-panel span.truncate:has-text("GYM")
+fill #contact-tags-panel>form>input KFC
+click #contact-tags-panel button[type="submit"]
+expect-visible #contact-tags-panel span.truncate:has-text("KFC")
+wait 300
+click #tags-dialog button[aria-label="Close tags dialog"]
+expect-absent #tags-dialog[open]
+expect-visible #peer-list>.peer-id-box:has-text("Denny") .peer-tags:has-text("GYM KFC")
+
+click #peer-list>.peer-id-box:has-text("Frank") button[aria-label="Contact actions"]
+expect-visible #peer-list>.peer-id-box:has-text("Frank") button[role="menuitem"]:has-text("Tag")
+click #peer-list>.peer-id-box:has-text("Frank") button[role="menuitem"]:has-text("Tag")
+expect-visible #tags-dialog[open]
+expect-visible #contact-tags-panel:has-text("Frank")
+fill #contact-tags-panel>form>input cafe
+click #contact-tags-panel button[type="submit"]
+expect-visible #contact-tags-panel span.truncate:has-text("cafe")
+fill #contact-tags-panel>form>input designer
+click #contact-tags-panel button[type="submit"]
+expect-visible #contact-tags-panel span.truncate:has-text("designer")
+wait 300
+click #tags-dialog button[aria-label="Close tags dialog"]
+expect-absent #tags-dialog[open]
+expect-visible #peer-list>.peer-id-box:has-text("Frank") .peer-tags:has-text("cafe designer")
+wait 500
+screenshot connections
+wait 500
+
+# Open the direct chat with Alice on each participant's page.
+account bobby
+click #nav-roster
+expect-visible #peer-list>.peer-id-box:has-text("Alice")
+click #peer-list>.peer-id-box:has-text("Alice")
+expect-visible #msgText
+expect-absent #chat-history:has-text("LOADING_HISTORY")
+
+account denny
+click #nav-roster
+expect-visible #peer-list>.peer-id-box:has-text("Alice")
+click #peer-list>.peer-id-box:has-text("Alice")
+expect-visible #msgText
+expect-absent #chat-history:has-text("LOADING_HISTORY")
+
+account frank
+click #nav-roster
+expect-visible #peer-list>.peer-id-box:has-text("Alice")
+click #peer-list>.peer-id-box:has-text("Alice")
+expect-visible #msgText
+expect-absent #chat-history:has-text("LOADING_HISTORY")
+
+# All Chats gathers every conversation into one local feed.
+account alice
+click #nav-chat
+expect-visible h2.all-chats
+expect-visible #chat-messages
+expect-absent #chat-history:has-text("LOADING_HISTORY")
+wait 700
+
+# Talk to Bobby for a while: one Quick Reply target, several replies in a row.
+account bobby
+fill #msgText Morning Alice! Bobby here, feed is alive.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Morning Alice! Bobby here, feed is alive.")
+fill #msgText Morning status: all services are stable.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Morning status: all services are stable.")
+wait 100
+
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("Morning Alice! Bobby here, feed is alive.")
+expect-visible #chat-messages .msg-chat.is-in:has-text("Morning status: all services are stable.")
+click #chat-messages .msg-chat.is-in:has-text("Morning Alice! Bobby here, feed is alive.") .name
+expect-visible button[aria-label="Open direct chat"]
+expect-visible button[aria-label="Choose Quick Reply recipient"]:has-text("Bobby")
+wait 200
+type #msgText Morning Bobby! Good to se you here.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Good to se you here.")
+
+# Fix the typo in place and keep the same Quick Reply target.
+click #chat-messages .msg-chat.is-out:has-text("Good to se you here.") .txt
+expect-visible #msg-menu button[aria-label="Edit"]
+click #msg-menu button[aria-label="Edit"]
+expect-visible #msg-edit-form #edit-input
+fill #edit-input Morning Bobby! Good to see you here.
+click #msg-edit-form button[aria-label="Save edit"]
+expect-visible #chat-messages .msg-chat.is-out:has-text("Good to see you here.") .note[aria-label="edited"]
+expect-visible button[aria-label="Choose Quick Reply recipient"]:has-text("Bobby")
+wait 350
+
+# Two accidental messages are deleted right from the feed.
+type #msgText Dinner at eight?
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Dinner at eight?")
+type #msgText I booked the table.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("I booked the table.")
+wait 200
+
+account bobby
+fill #msgText I think those were meant for Denny.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("I think those were meant for Denny.")
+wait 100
+
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("I think those were meant for Denny.")
+type #msgText Oops, wrong chat. Deleting both.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Oops, wrong chat. Deleting both.")
+wait 350
+
+click #chat-messages .msg-chat.is-out:has-text("Dinner at eight?") .txt
+expect-visible #msg-menu button[aria-label="Delete"]
+click #msg-menu button[aria-label="Delete"]
+expect-visible #delete-confirm[open]
+wait 300
+click #delete-confirm button[type="submit"]
+expect-visible #chat-messages .msg-chat.deleted:has-text("This message was deleted")
+expect-absent #chat-messages .msg-chat.is-out:has-text("Dinner at eight?")
+wait 300
+
+click #chat-messages .msg-chat.is-out:has-text("I booked the table.") .txt
+expect-visible #msg-menu button[aria-label="Delete"]
+click #msg-menu button[aria-label="Delete"]
+expect-visible #delete-confirm[open]
+click #delete-confirm button[type="submit"]
+expect-absent #chat-messages .msg-chat.is-out:has-text("I booked the table.")
+expect-visible button[aria-label="Choose Quick Reply recipient"]:has-text("Bobby")
+wait 300
+
+account bobby
+expect-visible #chat-messages .msg-chat.is-in:has-text("Morning Bobby! Good to see you here.")
+click #chat-messages .msg-chat.is-in:has-text("Morning Bobby! Good to see you here.") .txt
+expect-visible #msg-menu button[aria-label="React with thumbs up"]
+click #msg-menu button[aria-label="React with thumbs up"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("Morning Bobby! Good to see you here.") .reaction[data-code="thumbsup"]
+wait 200
+fill #msgText Will do. The new layout is easy to scan.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Will do. The new layout is easy to scan.")
+wait 100
+
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("Will do. The new layout is easy to scan.")
+expect-visible #chat-messages .msg-chat.is-out:has-text("Morning Bobby! Good to see you here.") .reaction[data-code="thumbsup"]
+type #msgText Glad you like it. Keep the updates coming.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Glad you like it. Keep the updates coming.")
+wait 300
+
+account bobby
+fill #msgText I will keep an eye on the feed for today.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("I will keep an eye on the feed for today.")
+wait 100
+
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("I will keep an eye on the feed for today.")
+type #msgText Thanks, Bobby. See you at four.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Thanks, Bobby. See you at four.")
+wait 350
+
+# Switch the target to Denny once and talk to him for a while.
+account denny
+fill #msgText Hi! Denny checking in from his chat.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Hi! Denny checking in from his chat.")
+fill #msgText Same here, no connection issues today.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Same here, no connection issues today.")
+wait 100
+
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("Hi! Denny checking in from his chat.")
+expect-visible #chat-messages .msg-chat.is-in:has-text("Same here, no connection issues today.")
+click #chat-messages .msg-chat.is-in:has-text("Hi! Denny checking in from his chat.") .name
+expect-visible button[aria-label="Choose Quick Reply recipient"]:has-text("Denny")
+wait 200
+type #msgText Welcome aboard, Denny! Good to see you.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Welcome aboard, Denny! Good to see you.")
+wait 300
+
+account denny
+expect-visible #chat-messages .msg-chat.is-in:has-text("Welcome aboard, Denny! Good to see you.")
+click #chat-messages .msg-chat.is-in:has-text("Welcome aboard, Denny! Good to see you.") .txt
+expect-visible #msg-menu button[aria-label="React with red heart"]
+click #msg-menu button[aria-label="React with red heart"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("Welcome aboard, Denny! Good to see you.") .reaction[data-code="heart"]
+wait 200
+fill #msgText Agreed, replying takes one click.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Agreed, replying takes one click.")
+wait 100
+
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("Agreed, replying takes one click.")
+expect-visible #chat-messages .msg-chat.is-out:has-text("Welcome aboard, Denny! Good to see you.") .reaction[data-code="heart"]
+type #msgText Exactly, the reply goes to the right chat.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Exactly, the reply goes to the right chat.")
+wait 300
+
+account denny
+fill #msgText The afternoon sync moved to four o'clock.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("The afternoon sync moved to four o'clock.")
+wait 100
+
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("The afternoon sync moved to four o'clock.")
+type #msgText Noted, I will be there on time.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Noted, I will be there on time.")
+wait 350
+
+# Switch the target to Frank once and talk to him for a while.
+account frank
+fill #msgText Frank here. The feed already looks busy.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Frank here. The feed already looks busy.")
+fill #msgText I can see everyone's messages in one place.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("I can see everyone's messages in one place.")
+wait 100
+
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("Frank here. The feed already looks busy.")
+expect-visible #chat-messages .msg-chat.is-in:has-text("I can see everyone's messages in one place.")
+click #chat-messages .msg-chat.is-in:has-text("Frank here. The feed already looks busy.") .name
+expect-visible button[aria-label="Choose Quick Reply recipient"]:has-text("Frank")
+wait 200
+type #msgText Good to hear from you to, Frank.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Good to hear from you to, Frank.")
+
+# Fix the second typo in place without changing the target.
+click #chat-messages .msg-chat.is-out:has-text("Good to hear from you to, Frank.") .txt
+expect-visible #msg-menu button[aria-label="Edit"]
+click #msg-menu button[aria-label="Edit"]
+expect-visible #msg-edit-form #edit-input
+fill #edit-input Good to hear from you too, Frank.
+click #msg-edit-form button[aria-label="Save edit"]
+expect-visible #chat-messages .msg-chat.is-out:has-text("Good to hear from you too, Frank.") .note[aria-label="edited"]
+expect-visible button[aria-label="Choose Quick Reply recipient"]:has-text("Frank")
+wait 350
+
+account frank
+expect-visible #chat-messages .msg-chat.is-in:has-text("Good to hear from you too, Frank.")
+click #chat-messages .msg-chat.is-in:has-text("Good to hear from you too, Frank.") .txt
+expect-visible #msg-menu button[aria-label="React with thumbs up"]
+click #msg-menu button[aria-label="React with thumbs up"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("Good to hear from you too, Frank.") .reaction[data-code="thumbsup"]
+wait 200
+fill #msgText I will send the updated schedule later today.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("I will send the updated schedule later today.")
+wait 100
+
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("I will send the updated schedule later today.")
+expect-visible #chat-messages .msg-chat.is-out:has-text("Good to hear from you too, Frank.") .reaction[data-code="thumbsup"]
+type #msgText Perfect, I will look for it there.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Perfect, I will look for it there.")
+wait 300
+
+account frank
+fill #msgText And I will share the updated schedule.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("And I will share the updated schedule.")
+wait 100
+
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("And I will share the updated schedule.")
+type #msgText Thanks, Frank. That covers everything.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Thanks, Frank. That covers everything.")
+wait 350
+
+# Fill the feed with the final incoming messages before the direct chats.
+account bobby
+expect-visible #chat-messages .msg-chat.is-in:has-text("Thanks, Bobby. See you at four.")
+click #chat-messages .msg-chat.is-in:has-text("Thanks, Bobby. See you at four.") .txt
+expect-visible #msg-menu button[aria-label="React with red heart"]
+click #msg-menu button[aria-label="React with red heart"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("Thanks, Bobby. See you at four.") .reaction[data-code="heart"]
+wait 200
+fill #msgText Great, talk to you all at four!
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Great, talk to you all at four!")
+wait 100
+
+account denny
+fill #msgText I will bring the notes from the call.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("I will bring the notes from the call.")
+wait 100
+
+account frank
+fill #msgText Thanks, I will add it to the calendar.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Thanks, I will add it to the calendar.")
+wait 100
+
+account bobby
+fill #msgText I will bring coffee, someone remind me!
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("I will bring coffee, someone remind me!")
+wait 100
+
+account denny
+fill #msgText I will also send the calendar invite.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("I will also send the calendar invite.")
+wait 100
+
+account frank
+fill #msgText And I will upload the final notes.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("And I will upload the final notes.")
+wait 100
+
+account bobby
+fill #msgText Perfect, that covers everything today.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Perfect, that covers everything today.")
+wait 150
+
+# Alice reacts to the latest messages in the feed.
+account alice
+expect-visible #chat-messages .msg-chat.is-in:has-text("Perfect, that covers everything today.")
+expect-visible #chat-messages .msg-chat.is-out:has-text("Thanks, Bobby. See you at four.") .reaction[data-code="heart"]
+wait 400
+
+click #chat-messages .msg-chat.is-in:has-text("I will bring coffee, someone remind me!") .txt
+expect-visible #msg-menu button[aria-label="More reactions"]
+wait 300
+screenshot message-menu
+click #msg-menu button[aria-label="More reactions"]
+expect-visible #emoji-picker[open]
+wait 300
+screenshot reactions
+click #emoji-picker button[value="joy"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("I will bring coffee, someone remind me!") .reaction[data-code="joy"]
+expect-absent #emoji-picker[open]
+wait 300
+
+click #chat-messages .msg-chat.is-in:has-text("I will also send the calendar invite.") .txt
+expect-visible #msg-menu button[aria-label="React with thumbs up"]
+wait 200
+click #msg-menu button[aria-label="React with thumbs up"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("I will also send the calendar invite.") .reaction[data-code="thumbsup"]
+wait 300
+
+click #chat-messages .msg-chat.is-in:has-text("And I will upload the final notes.") .txt
+click #msg-menu button[aria-label="React with red heart"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("And I will upload the final notes.") .reaction[data-code="heart"]
+wait 300
+
+click #chat-messages .msg-chat.is-in:has-text("Perfect, that covers everything today.") .txt
+click #msg-menu button[aria-label="React with thumbs up"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("Perfect, that covers everything today.") .reaction[data-code="thumbsup"]
+wait 500
+
+# Open Bobby's direct chat, answer there and return to All Chats.
+click #chat-messages .msg-chat.is-in:has-text("Perfect, that covers everything today.") .name
+expect-visible button[aria-label="Choose Quick Reply recipient"]:has-text("Bobby")
+wait 500
+screenshot demo
+click button[aria-label="Open direct chat"]
+expect-visible #chat-messages.mode-dm
+expect-absent #chat-history:has-text("LOADING_HISTORY")
+expect-visible #chat-messages .msg-chat.is-in:has-text("Perfect, that covers everything today.")
+wait 400
+type #msgText Thanks, Bobby. I will be there.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Thanks, Bobby. I will be there.")
+wait 500
+
+account bobby
+expect-visible #chat-messages .msg-chat.is-in:has-text("Thanks, Bobby. I will be there.")
+click #chat-messages .msg-chat.is-in:has-text("Thanks, Bobby. I will be there.") .txt
+expect-visible #msg-menu button[aria-label="React with red heart"]
+click #msg-menu button[aria-label="React with red heart"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("Thanks, Bobby. I will be there.") .reaction[data-code="heart"]
+wait 200
+
+account alice
+expect-visible #chat-messages .msg-chat.is-out:has-text("Thanks, Bobby. I will be there.") .reaction[data-code="heart"]
+wait 400
+screenshot chat
+wait 200
+
+click #nav-chat
+expect-visible h2.all-chats
+expect-visible #chat-messages .msg-chat.is-out:has-text("Thanks, Bobby. I will be there.") .reaction[data-code="heart"]
+wait 400
+
+# Open Frank's direct chat, answer there and return to All Chats again.
+click #chat-messages .msg-chat.is-in:has-text("And I will upload the final notes.") .name
+expect-visible button[aria-label="Choose Quick Reply recipient"]:has-text("Frank")
+click button[aria-label="Open direct chat"]
+expect-visible #chat-messages.mode-dm
+expect-absent #chat-history:has-text("LOADING_HISTORY")
+expect-visible #chat-messages .msg-chat.is-in:has-text("And I will upload the final notes.")
+wait 400
+type #msgText Looking forward to the schedule, Frank.
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.ack:has-text("Looking forward to the schedule, Frank.")
+wait 500
+
+account frank
+expect-visible #chat-messages .msg-chat.is-in:has-text("Looking forward to the schedule, Frank.")
+click #chat-messages .msg-chat.is-in:has-text("Looking forward to the schedule, Frank.") .txt
+expect-visible #msg-menu button[aria-label="React with thumbs up"]
+click #msg-menu button[aria-label="React with thumbs up"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("Looking forward to the schedule, Frank.") .reaction[data-code="thumbsup"]
+wait 200
+
+account alice
+expect-visible #chat-messages .msg-chat.is-out:has-text("Looking forward to the schedule, Frank.") .reaction[data-code="thumbsup"]
+wait 400
+
+click #nav-chat
+expect-visible h2.all-chats
+expect-visible #chat-messages .msg-chat.is-in:has-text("I will bring coffee, someone remind me!") .reaction[data-code="joy"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("I will also send the calendar invite.") .reaction[data-code="thumbsup"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("And I will upload the final notes.") .reaction[data-code="heart"]
+expect-visible #chat-messages .msg-chat.is-in:has-text("Perfect, that covers everything today.") .reaction[data-code="thumbsup"]
+expect-visible #chat-messages .msg-chat.is-out:has-text("Thanks, Bobby. I will be there.") .reaction[data-code="heart"]
+expect-visible #chat-messages .msg-chat.is-out:has-text("Looking forward to the schedule, Frank.") .reaction[data-code="thumbsup"]
+wait 1000
+record-stop

@@ -47,3 +47,6 @@ static/dist
 
 # logs
 **/*.log
+
+# demo output (recorded with `xc demo`, published to Imgur with `xc imgur`):
+demo/output/
