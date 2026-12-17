@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   group chat or broadcast.
 - Integration scenarios support four accounts with aliases and the `screenshot`,
   `record-start`, `record-stop` and `wait` commands.
+- The Demo section links the video instead of embedding an external `<video>`
+  tag, which GitHub strips, and arranges the screenshots in a compact thumbnail
+  grid; `xc imgur` updates the new markup.
 
 ## [v0.38.0] - 2026-12-15
 

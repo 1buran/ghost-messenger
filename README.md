@@ -5,14 +5,42 @@
 
 ## Demo
 
-<video title="Demo" src="https://i.imgur.com/sd5qTPk.mp4" controls loop muted playsinline></video>
-![Onboarding](https://i.imgur.com/zuAoh5m.png)
-![Connections](https://i.imgur.com/LLRzR9g.png)
-![Share invite](https://i.imgur.com/NeTauAI.png)
-![Direct chat](https://i.imgur.com/j9uMUkA.png)
-![Message actions](https://i.imgur.com/gOTR432.png)
-![Reactions](https://i.imgur.com/CkqJFbs.png)
-![All Chats feed](https://i.imgur.com/p0vbTWe.png)
+[Demo video](https://i.imgur.com/sd5qTPk.mp4)
+
+<table>
+  <tr>
+    <td align="center">
+      <img alt="Onboarding" src="https://i.imgur.com/zuAoh5m.png" width="170" />
+      <br><sub>Onboarding</sub>
+    </td>
+    <td align="center">
+      <img alt="Connections" src="https://i.imgur.com/LLRzR9g.png" width="170" />
+      <br><sub>Connections</sub>
+    </td>
+    <td align="center">
+      <img alt="Share invite" src="https://i.imgur.com/NeTauAI.png" width="170" />
+      <br><sub>Share invite</sub>
+    </td>
+    <td align="center">
+      <img alt="Direct chat" src="https://i.imgur.com/j9uMUkA.png" width="170" />
+      <br><sub>Direct chat</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img alt="Message actions" src="https://i.imgur.com/gOTR432.png" width="170" />
+      <br><sub>Message actions</sub>
+    </td>
+    <td align="center">
+      <img alt="Reactions" src="https://i.imgur.com/CkqJFbs.png" width="170" />
+      <br><sub>Reactions</sub>
+    </td>
+    <td align="center">
+      <img alt="All Chats feed" src="https://i.imgur.com/p0vbTWe.png" width="170" />
+      <br><sub>All Chats feed</sub>
+    </td>
+  </tr>
+</table>
 
 # Build
 
@@ -117,8 +145,8 @@ as `$name` in `fill` and `type` arguments.
 The `xc demo` task records the flow in `demo/demo.flow` into
 `demo/output/demo.webm` and `demo/output/*.png` screenshots with a fixed portrait
 viewport. `xc imgur` uploads the reviewed files from `demo/output/` to Imgur and
-replaces the video source and screenshot links in the Demo section; the whole
-`demo/output/` directory is gitignored.
+replaces the demo video link and screenshot image URLs in the Demo section; the
+whole `demo/output/` directory is gitignored.
 
 ## Tasks
 
@@ -271,7 +299,7 @@ demo["share.png"]="Share invite"
 demo["chat.png"]="Direct chat"
 demo["message-menu.png"]="Message actions"
 demo["reactions.png"]="Reactions"
-demo["demo.webm"]="Demo"
+demo["demo.webm"]="Demo video"
 demo["demo.png"]="All Chats feed"
 
 for i in "${!demo[@]}"; do
@@ -282,9 +310,9 @@ for i in "${!demo[@]}"; do
         --form title=GhostMessenger \
         --form description=Demo | jq -r '.data.link')
     if [[ "$i" == *.webm ]]; then
-        sed -i "s#^<video title=\"${demo[$i]}\".*#<video title=\"${demo[$i]}\" src=\"$url\" controls loop muted playsinline></video>#" README.md
+        sed -i "s#^\[${demo[$i]}\].*#[${demo[$i]}]($url)#" README.md
     else
-        sed -i "s#^\!\[${demo[$i]}\].*#![${demo[$i]}]($url)#" README.md
+        sed -i "s#^ *<img alt=\"${demo[$i]}\".*#      <img alt=\"${demo[$i]}\" src=\"$url\" width=\"170\" />#" README.md
     fi
 done
 ```
