@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The README lists download clients as a bullet list: Android APK and F-Droid
-  repository, stable-named latest desktop assets and local web client build
-  instructions.
+  repository with its QR code and fingerprint, stable-named latest desktop
+  assets and local web client build instructions.
 
 ## [v0.39.0] - 2026-12-17
 

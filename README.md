@@ -10,10 +10,13 @@ messages travel directly between peers.
 
 **Download clients:**
 
-- Android: [APK](https://ghost-fdroid-public.buran.workers.dev/repo/app-release.apk) or via [F-Droid](https://ghost-fdroid-public.buran.workers.dev/repo)
+- Android: [APK](https://ghost-fdroid-public.buran.workers.dev/repo/app-release.apk) or via F-Droid:
+  `https://ghost-fdroid-public.buran.workers.dev/repo` — scan the QR code below
 - Desktop: [Linux](https://github.com/1buran/ghost-messenger-desktop/releases/latest/download/ghost-messenger-desktop-linux-amd64.tar.gz), [Windows](https://github.com/1buran/ghost-messenger-desktop/releases/latest/download/ghost-messenger-desktop-windows-amd64.zip)
 - Web (local development/testing): clone the repository, run `npm ci && npm run build`,
   then `go run ./cmd/web` or `go install ./cmd/web`
+
+<img src="https://raw.githubusercontent.com/1buran/ghost-messenger-android/main/fdroid/repo-public-qr.png" alt="F-Droid repository QR code" width="180" height="180" />
 
 Public F-Droid repository fingerprint:
 `8F9356E32B6E36EC20E202C74209E7DCE1AEC51209A67E942B2CE19B825ADD4F`
