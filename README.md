@@ -8,8 +8,13 @@ has no central servers, no sign-up service and no phone number or email: the
 account is a cryptographic identity created and stored on your devices, and
 messages travel directly between peers.
 
-**Clients:** [Android](https://github.com/1buran/ghost-messenger-android) ·
-[Desktop](https://github.com/1buran/ghost-messenger-desktop)
+**Download:** Android — [APK](https://ghost-fdroid-public.buran.workers.dev/repo/app-release.apk)
+or add the [F-Droid repository](https://ghost-fdroid-public.buran.workers.dev/repo); desktop
+— [Linux](https://github.com/1buran/ghost-messenger-desktop/releases/download/v0.10.0/ghost-messenger-desktop-v0.10.0-linux-amd64.tar.gz)
+and [Windows](https://github.com/1buran/ghost-messenger-desktop/releases/download/v0.10.0/ghost-messenger-desktop-v0.10.0-windows-amd64.zip).
+
+Public F-Droid repository fingerprint:
+`8F9356E32B6E36EC20E202C74209E7DCE1AEC51209A67E942B2CE19B825ADD4F`
 
 ## Features
 
@@ -83,6 +88,8 @@ https://github.com/user-attachments/assets/76ad15d4-97fd-435b-bb74-51f56ad784d0
 Requirements:
 - Go 1.27
 - Tailwind CSS cli (and node) for the web client
+- ffmpeg and an authenticated GitHub CLI (`gh`), only to convert and upload the
+  demo clip with `xc gh-upload-demo`
 - Android SDK 11 (api version 30) with the NDK and `gomobile`, only to build the
   Android library `ghost-vX.Y.Z.aar`
 - Java OpenJDK 17 (jdk17-openjdk)
@@ -180,10 +187,11 @@ as `$name` in `fill` and `type` arguments.
 
 The `xc demo` task records the flow in `demo/demo.flow` into
 `demo/output/demo.webm` and `demo/output/*.png` screenshots with a fixed portrait
-viewport. `xc imgur` uploads the reviewed screenshots from `demo/output/` to
-Imgur and replaces their image URLs in the Demo section; the whole
-`demo/output/` directory is gitignored. The demo video is attached through
-GitHub user attachments so GitHub renders it inline.
+viewport. `xc gh-upload-demo` converts the clip to MP4, uploads it as a GitHub
+user attachment and replaces its URL in the Demo section; `xc imgur` uploads the
+reviewed screenshots from `demo/output/` to Imgur and replaces their image URLs.
+The whole `demo/output/` directory is gitignored. GitHub renders the bare
+attachment URL as an inline video player.
 
 ## Tasks
 
@@ -322,6 +330,32 @@ Record the demo flow into screenshots and a WebM clip in demo/output/
 
 ```
 go test -tags integration -v ./integration_tests -run '^TestDemo$' -demo ../demo -slow 50
+```
+
+### gh-upload-demo
+
+Convert the demo clip to MP4, upload it to GitHub user attachments and update the README link
+
+```
+set -euo pipefail
+set +x
+ffmpeg -y -loglevel error -i demo/output/demo.webm \
+    -c:v libx264 -pix_fmt yuv420p -crf 24 -preset medium -movflags +faststart -an \
+    demo/output/demo.mp4
+repo_id=$(gh api repos/{owner}/{repo} --jq .id)
+token=$(gh auth token)
+url=$(curl --silent --show-error --fail-with-body \
+    --request POST \
+    --header "Authorization: Bearer $token" \
+    --header 'Accept: application/json' \
+    --url-query "name=demo.mp4" \
+    --url-query "content_type=video/mp4" \
+    --url-query "repository_id=$repo_id" \
+    --data-binary @demo/output/demo.mp4 \
+    'https://uploads.github.com/user-attachments/assets' | jq -r '.url')
+[[ "$url" == https://github.com/user-attachments/assets/* ]]
+sed -i "s#^https://github.com/user-attachments/assets/.*#$url#" README.md
+printf 'Uploaded %s\n' "$url"
 ```
 
 ### imgur

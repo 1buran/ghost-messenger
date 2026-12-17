@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   updates the README links.
 - Browser integration scenarios can record demo clips and screenshots, and now
   drive the real core services over an in-memory transport instead of fakes.
+- `xc gh-upload-demo` converts the recorded demo clip to MP4, uploads it as a
+  GitHub user attachment and updates its link in the README Demo section.
 
 ### Changed
 
@@ -25,9 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Integration scenarios support four accounts with aliases and the `screenshot`,
   `record-start`, `record-stop` and `wait` commands.
 - The README leads with a Ghost Messenger overview and feature highlights,
-  links the Android and desktop clients, embeds the demo video through GitHub
-  user attachments and shows six screenshots in a linked 2x3 thumbnail grid;
-  `xc imgur` updates the new markup.
+  links the direct Android APK, the public F-Droid repository with its
+  fingerprint and the latest Linux and Windows desktop binaries, embeds the demo
+  video through GitHub user attachments and shows six screenshots in a linked
+  2x3 thumbnail grid; `xc imgur` updates the new markup.
 
 ## [v0.38.0] - 2026-12-15
 
