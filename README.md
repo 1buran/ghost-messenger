@@ -8,10 +8,12 @@ has no central servers, no sign-up service and no phone number or email: the
 account is a cryptographic identity created and stored on your devices, and
 messages travel directly between peers.
 
-**Download:** Android — [APK](https://ghost-fdroid-public.buran.workers.dev/repo/app-release.apk)
-or add the [F-Droid repository](https://ghost-fdroid-public.buran.workers.dev/repo); desktop
-— [Linux](https://github.com/1buran/ghost-messenger-desktop/releases/latest/download/ghost-messenger-desktop-linux-amd64.tar.gz)
-and [Windows](https://github.com/1buran/ghost-messenger-desktop/releases/latest/download/ghost-messenger-desktop-windows-amd64.zip).
+**Download clients:**
+
+- Android: [APK](https://ghost-fdroid-public.buran.workers.dev/repo/app-release.apk) or via [F-Droid](https://ghost-fdroid-public.buran.workers.dev/repo)
+- Desktop: [Linux](https://github.com/1buran/ghost-messenger-desktop/releases/latest/download/ghost-messenger-desktop-linux-amd64.tar.gz), [Windows](https://github.com/1buran/ghost-messenger-desktop/releases/latest/download/ghost-messenger-desktop-windows-amd64.zip)
+- Web (local development/testing): clone the repository, run `npm ci && npm run build`,
+  then `go run ./cmd/web` or `go install ./cmd/web`
 
 Public F-Droid repository fingerprint:
 `8F9356E32B6E36EC20E202C74209E7DCE1AEC51209A67E942B2CE19B825ADD4F`
