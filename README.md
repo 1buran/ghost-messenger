@@ -1,43 +1,79 @@
-# P2P Messenger
+# Ghost Messenger
 
 [![CircleCI](https://dl.circleci.com/status-badge/img/gh/1buran/ghost-messenger/tree/main.svg?style=svg&circle-token=CCIPRJ_FSPgSxkkHkLhnnCEtxForZ_1e85a42fafd56984890c09f27dae2bbd5a914283)](https://dl.circleci.com/status-badge/redirect/gh/1buran/ghost-messenger/tree/main)
 [![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2F1buran%2Fe9f9868f91c063a811182e7183b307a0%2Fraw%2Fcoverage.json)](https://app.circleci.com/pipelines/github/1buran/ghost-messenger?branch=main)
 
+Ghost Messenger is a decentralized peer-to-peer messenger built on libp2p. It
+has no central servers, no sign-up service and no phone number or email: the
+account is a cryptographic identity created and stored on your devices, and
+messages travel directly between peers.
+
+**Clients:** [Android](https://github.com/1buran/ghost-messenger-android) ·
+[Desktop](https://github.com/1buran/ghost-messenger-desktop)
+
+## Features
+
+- **Decentralized** — libp2p transport, DHT peer discovery and direct
+  peer-to-peer connections without a backend or account server.
+- **Cryptographic identity** — Ed25519 keys, account-signed device certificates,
+  signed messages and files, and encrypted, authenticated libp2p streams.
+- **Multi-device accounts** — pair additional devices with a one-time link and
+  sync contacts and message history between them.
+- **Offline-friendly** — a durable outbox delivers queued messages, edits,
+  deletions and reactions when a peer comes back online.
+- **Rich chats** — direct messages, the All Chats unified feed with Quick
+  Reply, reactions, edits, deletion, forwarding, search and file transfer.
+- **Contacts with context** — QR/link invites with explicit MEET consent and
+  local tags for people, places and roles.
+- **Cross-platform** — native Android and desktop clients share the same Go
+  core and web client.
+
 ## Demo
 
-[Demo video](https://i.imgur.com/sd5qTPk.mp4)
+A short walkthrough from onboarding and contacts to All Chats, message actions
+and direct chats:
+
+https://github.com/user-attachments/assets/76ad15d4-97fd-435b-bb74-51f56ad784d0
 
 <table>
   <tr>
     <td align="center">
-      <img alt="Onboarding" src="https://i.imgur.com/zuAoh5m.png" width="170" />
-      <br><sub>Onboarding</sub>
+      <a href="https://i.imgur.com/p0vbTWe.png" title="All Chats feed">
+        <img alt="All Chats feed" src="https://i.imgur.com/p0vbTWe.png" width="260" />
+      </a>
+      <br><sub>All Chats feed</sub>
     </td>
     <td align="center">
-      <img alt="Connections" src="https://i.imgur.com/LLRzR9g.png" width="170" />
-      <br><sub>Connections</sub>
-    </td>
-    <td align="center">
-      <img alt="Share invite" src="https://i.imgur.com/NeTauAI.png" width="170" />
-      <br><sub>Share invite</sub>
-    </td>
-    <td align="center">
-      <img alt="Direct chat" src="https://i.imgur.com/j9uMUkA.png" width="170" />
+      <a href="https://i.imgur.com/j9uMUkA.png" title="Direct chat">
+        <img alt="Direct chat" src="https://i.imgur.com/j9uMUkA.png" width="260" />
+      </a>
       <br><sub>Direct chat</sub>
+    </td>
+    <td align="center">
+      <a href="https://i.imgur.com/LLRzR9g.png" title="Connections">
+        <img alt="Connections" src="https://i.imgur.com/LLRzR9g.png" width="260" />
+      </a>
+      <br><sub>Connections</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img alt="Message actions" src="https://i.imgur.com/gOTR432.png" width="170" />
+      <a href="https://i.imgur.com/NeTauAI.png" title="Share invite">
+        <img alt="Share invite" src="https://i.imgur.com/NeTauAI.png" width="260" />
+      </a>
+      <br><sub>Share invite</sub>
+    </td>
+    <td align="center">
+      <a href="https://i.imgur.com/gOTR432.png" title="Message actions">
+        <img alt="Message actions" src="https://i.imgur.com/gOTR432.png" width="260" />
+      </a>
       <br><sub>Message actions</sub>
     </td>
     <td align="center">
-      <img alt="Reactions" src="https://i.imgur.com/CkqJFbs.png" width="170" />
+      <a href="https://i.imgur.com/CkqJFbs.png" title="Reactions">
+        <img alt="Reactions" src="https://i.imgur.com/CkqJFbs.png" width="260" />
+      </a>
       <br><sub>Reactions</sub>
-    </td>
-    <td align="center">
-      <img alt="All Chats feed" src="https://i.imgur.com/p0vbTWe.png" width="170" />
-      <br><sub>All Chats feed</sub>
     </td>
   </tr>
 </table>
@@ -144,9 +180,10 @@ as `$name` in `fill` and `type` arguments.
 
 The `xc demo` task records the flow in `demo/demo.flow` into
 `demo/output/demo.webm` and `demo/output/*.png` screenshots with a fixed portrait
-viewport. `xc imgur` uploads the reviewed files from `demo/output/` to Imgur and
-replaces the demo video link and screenshot image URLs in the Demo section; the
-whole `demo/output/` directory is gitignored.
+viewport. `xc imgur` uploads the reviewed screenshots from `demo/output/` to
+Imgur and replaces their image URLs in the Demo section; the whole
+`demo/output/` directory is gitignored. The demo video is attached through
+GitHub user attachments so GitHub renders it inline.
 
 ## Tasks
 
@@ -289,17 +326,15 @@ go test -tags integration -v ./integration_tests -run '^TestDemo$' -demo ../demo
 
 ### imgur
 
-Upload the reviewed demo files from demo/output/ to Imgur and update the README links
+Upload the reviewed demo screenshots from demo/output/ to Imgur and update the README links
 
 ```
 declare -A demo=()
-demo["onboarding.png"]="Onboarding"
 demo["connections.png"]="Connections"
 demo["share.png"]="Share invite"
 demo["chat.png"]="Direct chat"
 demo["message-menu.png"]="Message actions"
 demo["reactions.png"]="Reactions"
-demo["demo.webm"]="Demo video"
 demo["demo.png"]="All Chats feed"
 
 for i in "${!demo[@]}"; do
@@ -309,11 +344,8 @@ for i in "${!demo[@]}"; do
         --form type=image \
         --form title=GhostMessenger \
         --form description=Demo | jq -r '.data.link')
-    if [[ "$i" == *.webm ]]; then
-        sed -i "s#^\[${demo[$i]}\].*#[${demo[$i]}]($url)#" README.md
-    else
-        sed -i "s#^ *<img alt=\"${demo[$i]}\".*#      <img alt=\"${demo[$i]}\" src=\"$url\" width=\"170\" />#" README.md
-    fi
+    sed -i "s#^ *<a href=\"[^\"]*\" title=\"${demo[$i]}\".*#      <a href=\"$url\" title=\"${demo[$i]}\">#" README.md
+    sed -i "s#^ *<img alt=\"${demo[$i]}\".*#        <img alt=\"${demo[$i]}\" src=\"$url\" width=\"260\" />#" README.md
 done
 ```
 

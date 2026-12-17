@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Demo recording flow (`demo/demo.flow`) recorded by `xc demo` into
   `demo/output/demo.webm` and screenshots: onboarding, invite sharing, contacts
   with local tags, All Chats quick replies, message edits and deletions,
-  reactions and direct chats; `xc imgur` publishes the reviewed files and
+  reactions and direct chats; `xc imgur` publishes the reviewed screenshots and
   updates the README links.
 - Browser integration scenarios can record demo clips and screenshots, and now
   drive the real core services over an in-memory transport instead of fakes.
@@ -24,9 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   group chat or broadcast.
 - Integration scenarios support four accounts with aliases and the `screenshot`,
   `record-start`, `record-stop` and `wait` commands.
-- The Demo section links the video instead of embedding an external `<video>`
-  tag, which GitHub strips, and arranges the screenshots in a compact thumbnail
-  grid; `xc imgur` updates the new markup.
+- The README leads with a Ghost Messenger overview and feature highlights,
+  links the Android and desktop clients, embeds the demo video through GitHub
+  user attachments and shows six screenshots in a linked 2x3 thumbnail grid;
+  `xc imgur` updates the new markup.
 
 ## [v0.38.0] - 2026-12-15
 
