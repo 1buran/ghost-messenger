@@ -316,11 +316,12 @@ Linux with cgo disabled because Wails' Windows backend is pure Go; no mingw is
 needed, but the exe has to be smoke-tested on Windows before the release is
 announced. macOS is not built yet.
 
-The finished release carries:
+The finished release carries three stable-named assets, so
+`/releases/latest/download/<name>` always resolves to the latest release:
 
-- `ghost-messenger-desktop-vA.B.C-linux-amd64.tar.gz` — binary and `LICENSE`.
-- `ghost-messenger-desktop-vA.B.C-windows-amd64.zip` — exe and `LICENSE`.
-- `ghost-messenger-desktop-vA.B.C-SHA256SUMS` — digests of both archives.
+- `ghost-messenger-desktop-linux-amd64.tar.gz` — binary and `LICENSE`.
+- `ghost-messenger-desktop-windows-amd64.zip` — exe and `LICENSE`.
+- `ghost-messenger-desktop-SHA256SUMS` — digests of both archives.
 
 Check it:
 

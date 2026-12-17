@@ -10,8 +10,8 @@ messages travel directly between peers.
 
 **Download:** Android — [APK](https://ghost-fdroid-public.buran.workers.dev/repo/app-release.apk)
 or add the [F-Droid repository](https://ghost-fdroid-public.buran.workers.dev/repo); desktop
-— [Linux](https://github.com/1buran/ghost-messenger-desktop/releases/download/v0.10.0/ghost-messenger-desktop-v0.10.0-linux-amd64.tar.gz)
-and [Windows](https://github.com/1buran/ghost-messenger-desktop/releases/download/v0.10.0/ghost-messenger-desktop-v0.10.0-windows-amd64.zip).
+— [Linux](https://github.com/1buran/ghost-messenger-desktop/releases/latest/download/ghost-messenger-desktop-linux-amd64.tar.gz)
+and [Windows](https://github.com/1buran/ghost-messenger-desktop/releases/latest/download/ghost-messenger-desktop-windows-amd64.zip).
 
 Public F-Droid repository fingerprint:
 `8F9356E32B6E36EC20E202C74209E7DCE1AEC51209A67E942B2CE19B825ADD4F`
