@@ -163,7 +163,7 @@ func TestQuickReactions(t *testing.T) {
 		"heart",
 		"heart_on_fire",
 		"hundred",
-		"poop",
+		"rocket",
 	}
 	if len(QuickReactions) != len(want) {
 		t.Fatalf("❌ QuickReactions has %d items, want %d", len(QuickReactions), len(want))

@@ -240,6 +240,7 @@ var ReactionGroups = []ReactionGroup{
 	{Name: "Event", Items: []Reaction{
 		{Code: "tada", Emoji: "🎉", Hint: "party popper"},
 		{Code: "sparkles", Emoji: "✨", Hint: "sparkles"},
+		{Code: "rocket", Emoji: "🚀", Hint: "rocket"},
 		{Code: "christmas_tree", Emoji: "🎄", Hint: "christmas tree"},
 		{Code: "jack_o_lantern", Emoji: "🎃", Hint: "jack-o-lantern"},
 	}},
@@ -301,7 +302,7 @@ var quickCodes = []string{
 	"heart",
 	"heart_on_fire",
 	"hundred",
-	"poop",
+	"rocket",
 }
 
 // QuickReactions is the default quick row used when no preference is stored.
