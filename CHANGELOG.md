@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Settings shows a copy button next to each paired device peer ID; the
+  confirmation fades out after a few seconds.
+
+### Changed
+
+- Settings → Network checkboxes use the violet-400 fill with a black ✓, and the
+  hint explains that the listen port range is used regardless of NATPortMap.
+- Startup network logs use the ⣾ prefix and group configured relay addresses in
+  one record.
+
 ## [v0.40.0] - 2026-12-18
 
 ### Added

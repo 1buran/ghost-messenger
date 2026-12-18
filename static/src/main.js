@@ -582,6 +582,10 @@ document.addEventListener("alpine:init", () => {
     // The paired device whose revoke confirmation is open.
     deviceRevoke: { id: "" },
 
+    // The paired device whose peer ID was just copied, with the copy outcome.
+    deviceCopyID: "",
+    deviceCopyError: false,
+
     // Identity sharing: /share returns the invite link and /share/qr its PNG.
     // The title names what is being shared; an empty id is this node.
     share: { title: "", link: "", qr: "" },
@@ -2129,6 +2133,12 @@ document.addEventListener("alpine:init", () => {
       const ok = await this.copyText(id);
       this.identityError = !ok;
       this.identityStatus = ok ? "ID copied" : "Copy failed";
+    },
+
+    async copyDeviceID(id) {
+      const ok = await this.copyText(id);
+      this.deviceCopyID = id;
+      this.deviceCopyError = !ok;
     },
 
     async copyShare() {

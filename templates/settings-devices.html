@@ -12,6 +12,23 @@
     <div class="min-w-0 flex-1">
       <div class="flex min-w-0 flex-wrap items-center gap-1.5">
         <span class="break-all font-mono text-[0.6rem] text-cyan-300">{{.ID}}</span>
+        <button
+          type="button"
+          @click="copyDeviceID('{{.ID}}')"
+          class="flex-none cursor-pointer p-0.5 text-cyan-500/60 transition-colors hover:text-ghost-neon"
+          aria-label="Copy peer ID"
+          title="Copy peer ID"
+        >
+          <i data-lucide="copy" class="h-3 w-3"></i>
+        </button>
+        <span
+          x-show="deviceCopyID === '{{.ID}}'"
+          x-text="deviceCopyError ? 'Copy failed' : 'ID copied'"
+          @animationend="deviceCopyID = ''"
+          x-cloak
+          class="dismiss text-[0.55rem]"
+          :class="deviceCopyError ? 'text-red-500' : 'text-green-500'"
+        ></span>
         {{if .Master}}
         <span class="rounded border border-amber-700/40 px-1 text-[0.5rem] uppercase tracking-wider text-amber-400">Master</span>
         {{end}}

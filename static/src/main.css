@@ -105,6 +105,22 @@
   font-size: 0.8rem;
 }
 
+/* Checkboxes keep the violet-400 fill in both states and show the classic
+   check mark when on. */
+.ghost-checkbox {
+  @apply relative h-3.5 w-3.5 flex-none cursor-pointer appearance-none rounded-[3px] bg-violet-400 transition-colors;
+}
+
+.ghost-checkbox:checked::after {
+  content: "✓";
+  @apply absolute inset-0 flex items-center justify-center text-[0.75rem] leading-none text-black;
+}
+
+.ghost-checkbox:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-ghost-neon) 70%, transparent);
+  outline-offset: 2px;
+}
+
 .status {
   @apply rounded bg-cyan-900/10 px-2 py-1 text-[0.65rem] text-cyan-300;
 }

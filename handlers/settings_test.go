@@ -196,6 +196,7 @@ func TestNetworkSettingSavesAndAsksRestart(t *testing.T) {
 		`hx-post="/settings/network"`,
 		`name="ipv6"`,
 		`name="nat_port_map"`,
+		`class="ghost-checkbox"`,
 		`name="port_start"`,
 		`value="4100"`,
 		`name="port_count"`,

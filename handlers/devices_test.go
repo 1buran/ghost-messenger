@@ -115,6 +115,9 @@ func TestSettingsDevicesForMaster(t *testing.T) {
 	if got := strings.Count(rr.Body.String(), `openDeviceRevoke(`); got != 2 {
 		t.Fatalf("❌ revoke buttons = %d, want 2", got)
 	}
+	if got := strings.Count(rr.Body.String(), `copyDeviceID(`); got != 3 {
+		t.Fatalf("❌ copy buttons = %d, want 3", got)
+	}
 }
 
 func TestSettingsDevicesForSecondary(t *testing.T) {
@@ -134,7 +137,7 @@ func TestSettingsDevicesForSecondary(t *testing.T) {
 	}
 	for _, want := range []string{
 		"master-peer", ">Master</span>", `data-lucide="tablet-smartphone"`,
-		`title="Online"`,
+		`title="Online"`, `copyDeviceID(`,
 	} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ body does not contain %q: %s", want, rr.Body.String())

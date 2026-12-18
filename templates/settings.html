@@ -11,7 +11,7 @@
           <button type="button" @click="copyID('ghost-{{.PeerID}}')" class="cursor-pointer p-0.5 transition-colors hover:text-ghost-neon" aria-label="Copy Ghost ID" title="Copy Ghost ID">
             <i data-lucide="copy" class="h-3 w-3"></i>
           </button>
-          <span x-show="identityStatus" x-text="identityStatus" x-cloak class="ml-1" :class="identityError ? 'text-red-500' : 'text-green-500'"></span>
+          <span x-show="identityStatus" x-text="identityStatus" @animationend="identityStatus = ''" x-cloak class="dismiss ml-1" :class="identityError ? 'text-red-500' : 'text-green-500'"></span>
         </div>
 
         <button
@@ -174,11 +174,11 @@
   <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
     <label class="flex cursor-pointer items-center gap-2 text-[0.7rem] text-amber-700 sm:col-start-1 sm:row-start-1">
       <span>IPv6 Enabled</span>
-      <input type="checkbox" name="ipv6" value="1" {{if .IPv6Enabled}}checked{{end}} class="h-3.5 w-3.5 flex-none accent-ghost-neon" />
+      <input type="checkbox" name="ipv6" value="1" {{if .IPv6Enabled}}checked{{end}} class="ghost-checkbox" />
     </label>
     <label class="flex cursor-pointer items-center gap-2 text-[0.7rem] text-amber-700 sm:col-start-1 sm:row-start-2">
       <span>NATPortMap (UPnP/NAT-PMP)</span>
-      <input type="checkbox" name="nat_port_map" value="1" {{if .NATPortMap}}checked{{end}} class="h-3.5 w-3.5 flex-none accent-ghost-neon" />
+      <input type="checkbox" name="nat_port_map" value="1" {{if .NATPortMap}}checked{{end}} class="ghost-checkbox" />
     </label>
     <div
       class="flex min-w-0 flex-wrap items-center gap-1 text-[0.7rem] text-amber-700 sm:col-start-2 sm:row-start-1"
@@ -288,7 +288,7 @@
     </div>
   </dialog>
   <p class="min-w-0 text-[0.55rem] leading-relaxed ghost-hint-color">
-    Port start must be {{.MinPort}}–{{.MaxPort}}, count 1–{{.MaxPortCount}}, and start + count − 1 ≤ {{.MaxPort}}. The same TCP/UDP port is selected from the range; NATPortMap opens it via UPnP/NAT-PMP when the router allows it. Relay is optional: paste all dial multiaddrs from the relay in the editor; they are grouped by peer ID and enable AutoRelay, the circuit relay and automatic hole punching when set.
+    Port start must be {{.MinPort}}–{{.MaxPort}}, count 1–{{.MaxPortCount}}, and start + count − 1 ≤ {{.MaxPort}}. The node listens on the first free TCP/UDP port in this range regardless of NATPortMap (use it for manual port forwarding); when NATPortMap is enabled, the router maps that selected port via UPnP/NAT-PMP. Relay is optional: paste all dial multiaddrs from the relay in the editor; they are grouped by peer ID and enable AutoRelay, the circuit relay and automatic hole punching when set.
   </p>
   {{if .Error}}
   <p class="text-[0.6rem] leading-relaxed text-red-400/80">{{.Error}}</p>

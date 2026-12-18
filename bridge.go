@@ -267,22 +267,21 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	networkSettings := preferences.Network()
 	relayLines := networkSettings.RelayLines()
-	logger.WithPrefix("🖧").Info("Network settings",
+	logger.WithPrefix("⣾").Info("Network settings",
 		"ipv6", networkSettings.IPv6Enabled,
 		"nat_port_map", networkSettings.NATPortMap,
 		"port_start", networkSettings.PortStart,
 		"port_count", networkSettings.PortCount,
 		"relays", len(networkSettings.Relays),
 		"relay_addresses", len(relayLines))
-	for i, relay := range relayLines {
-		logger.Info("Relay address configured", "index", i+1, "address", relay)
-	}
+
 	if len(relayLines) > 0 {
-		logger.Success("Static relay enabled (AutoRelay, circuit relay and hole punching are automatic)",
+		logger.Success("Static relay enabled",
 			"auto_relay", true,
 			"circuit_relay", true,
 			"hole_punching", true,
 			"force_private_reachability", true)
+		logger.WithPrefix("⣫").Info("Statis relay", "addresses", relayLines)
 	} else {
 		logger.WithPrefix("⊘").Info("Static relay disabled")
 	}
