@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repository with its QR code and fingerprint, stable-named latest desktop
   assets and local web client build instructions.
 
+### Fixed
+
+- Peer connections and MEET delivery try known peerstore addresses before
+  falling back to DHT peer lookup instead of failing with `routing: not found`;
+  room discovery caches announced addresses, and failed connections log the
+  underlying dial error.
+
 ## [v0.39.0] - 2026-12-17
 
 ### Added

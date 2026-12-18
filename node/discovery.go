@@ -14,6 +14,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/peerstore"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
 	"github.com/libp2p/go-libp2p/p2p/discovery/util"
 	"github.com/multiformats/go-multiaddr"
@@ -118,6 +119,9 @@ func (d *Discovery) Scan(ctx context.Context) (ScanResult, error) {
 			isNotLoopback,
 			isNotUnreachable(networks),
 			isNotUnreachableIPv6(networks6))
+		if len(p.Addrs) > 0 {
+			d.host.Peerstore().AddAddrs(p.ID, p.Addrs, peerstore.TempAddrTTL)
+		}
 
 		node := types.PeerID(p.ID.String())
 		if seen[node] {
@@ -195,7 +199,7 @@ func (d *Discovery) ConnectPeers(ctx context.Context, peers []peer.AddrInfo) {
 		err := d.host.Connect(connectCtx, p)
 		cancel()
 		if err != nil {
-			logger.Fail("Connect to", alias, p.Addrs)
+			logger.Fail("Connect to", alias, p.Addrs, "error", err)
 		} else {
 			logger.Success("Connect to", alias, p.Addrs)
 		}
@@ -246,20 +250,37 @@ func (d *Discovery) Connected(id types.PeerID) bool {
 	return err == nil && d.host.Network().Connectedness(peerID) == network.Connected
 }
 
-// Connect resolves the peer through the DHT and dials it. It is the on-demand
-// path for a MEET to a peer outside contacts: no address is kept for a peer that the user
-// has not asked to meet.
+// Connect dials the peer using known peerstore addresses before falling back to
+// DHT peer routing. It is the on-demand path for a MEET to a peer outside
+// contacts: no address is stored in the contact repository for such a peer.
 func (d *Discovery) Connect(ctx context.Context, node types.PeerID) error {
-	if d.dht == nil {
-		return errors.New("dht is not ready")
-	}
-
 	pid, err := node.Decode()
 	if err != nil {
 		return fmt.Errorf("failed to decode peer id: %w", err)
 	}
+	if d.host.Network().Connectedness(pid) == network.Connected {
+		return nil
+	}
+
+	var dialErr error
+	if addrs := d.host.Peerstore().Addrs(pid); len(addrs) > 0 {
+		dialErr = d.host.Connect(ctx, peer.AddrInfo{ID: pid, Addrs: addrs})
+		if dialErr == nil {
+			return nil
+		}
+	}
+
+	if d.dht == nil {
+		if dialErr != nil {
+			return fmt.Errorf("failed to connect to peer: %w", dialErr)
+		}
+		return errors.New("dht is not ready")
+	}
 	info, err := d.dht.FindPeer(ctx, pid)
 	if err != nil {
+		if dialErr != nil {
+			return fmt.Errorf("failed to connect to peer: %w", dialErr)
+		}
 		return fmt.Errorf("failed to find peer: %w", err)
 	}
 	if err := d.host.Connect(ctx, info); err != nil {

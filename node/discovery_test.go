@@ -1,9 +1,13 @@
 package node
 
 import (
+	"context"
 	"testing"
+	"time"
 
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/peerstore"
 	p2pprotocol "github.com/libp2p/go-libp2p/core/protocol"
 
 	"github.com/1buran/ghost-messenger/protocol"
@@ -33,5 +37,28 @@ func TestDiscoverySupportsBot(t *testing.T) {
 	}
 	if discovery.SupportsBot("not-a-peer-id") {
 		t.Fatal("❌ malformed peer id reported as a bot")
+	}
+}
+
+func TestDiscoveryConnectUsesKnownAddrs(t *testing.T) {
+	t.Parallel()
+
+	from := newTestHost(t, newTestKey(t))
+	to := newTestHost(t, newTestKey(t))
+	from.Peerstore().AddAddrs(to.ID(), to.Addrs(), peerstore.TempAddrTTL)
+
+	discovery := &Discovery{host: from}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	node := types.PeerID(to.ID().String())
+	if err := discovery.Connect(ctx, node); err != nil {
+		t.Fatalf("❌ Connect() error = %v", err)
+	}
+	if got := from.Network().Connectedness(to.ID()); got != network.Connected {
+		t.Fatalf("❌ Connectedness() = %v, want Connected", got)
+	}
+	if err := discovery.Connect(ctx, node); err != nil {
+		t.Fatalf("❌ repeated Connect() error = %v", err)
 	}
 }
