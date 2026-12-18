@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The node requests UPnP/NAT-PMP port mappings and advertises explicit IPv6
+  listen addresses, improving direct connectivity for peers behind NAT and on
+  IPv6 networks.
+
 ### Changed
 
 - The README lists download clients as a bullet list: Android APK and F-Droid

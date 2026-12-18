@@ -54,7 +54,10 @@ func deviceIPs(ctx context.Context, probes []string) []net.IP {
 		}
 
 		ip := localAddr.IP
-		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+		// The swarm rejects IPv6 link-local addresses, which also need a zone
+		// to dial; IPv4 link-local addresses can still work on a shared link.
+		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() ||
+			(ip.To4() == nil && ip.IsLinkLocalUnicast()) {
 			continue
 		}
 		if seen[ip.String()] {
@@ -95,18 +98,28 @@ func DeviceNetworksIPv6(ctx context.Context) []*net.IPNet {
 	return networks
 }
 
-// deviceListenAddrs returns explicit listen addresses for the local IPv4
-// interfaces. The wildcard listeners already bind every interface, but libp2p
-// reports only loopback for them on Android; an explicit address is advertised
-// as is, so peers can find the node over the LAN.
-func deviceListenAddrs(ctx context.Context) []string {
-	ips := deviceIPs(ctx, ipv4Probes)
+// listenAddrsForIPs formats explicit listen addresses for deviceIPs results.
+func listenAddrsForIPs(ips []net.IP) []string {
 	addrs := make([]string, 0, len(ips)*2)
 	for _, ip := range ips {
+		prefix := "ip4"
+		if ip.To4() == nil {
+			prefix = "ip6"
+		}
 		addrs = append(addrs,
-			"/ip4/"+ip.String()+"/tcp/0",
-			"/ip4/"+ip.String()+"/udp/0/quic-v1",
+			"/"+prefix+"/"+ip.String()+"/tcp/0",
+			"/"+prefix+"/"+ip.String()+"/udp/0/quic-v1",
 		)
 	}
 	return addrs
+}
+
+// deviceListenAddrs returns explicit listen addresses for the local IPv4 and
+// IPv6 interfaces. The wildcard listeners already bind every interface, but
+// libp2p reports only loopback for them on Android; an explicit address is
+// advertised as is, so peers can find the node over the LAN or public IPv6.
+func deviceListenAddrs(ctx context.Context) []string {
+	ips := deviceIPs(ctx, ipv4Probes)
+	ips = append(ips, deviceIPs(ctx, ipv6Probes)...)
+	return listenAddrsForIPs(ips)
 }
