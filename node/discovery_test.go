@@ -9,6 +9,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/peerstore"
 	p2pprotocol "github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/multiformats/go-multiaddr"
 
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
@@ -60,5 +61,23 @@ func TestDiscoveryConnectUsesKnownAddrs(t *testing.T) {
 	}
 	if err := discovery.Connect(ctx, node); err != nil {
 		t.Fatalf("❌ repeated Connect() error = %v", err)
+	}
+}
+
+func TestFilterDialAddrs(t *testing.T) {
+	t.Parallel()
+
+	public := multiaddr.StringCast("/ip4/84.42.94.7/tcp/1025")
+	loopback4 := multiaddr.StringCast("/ip4/127.0.0.1/tcp/43597")
+	loopback6 := multiaddr.StringCast("/ip6/::1/udp/45347/quic-v1")
+
+	got := filterDialAddrs(context.Background(), []multiaddr.Multiaddr{loopback4, public, loopback6})
+	if len(got) != 1 || !got[0].Equal(public) {
+		t.Fatalf("❌ filterDialAddrs() = %v, want [%s]", got, public)
+	}
+
+	onlyLoopback := filterDialAddrs(context.Background(), []multiaddr.Multiaddr{loopback4, loopback6})
+	if len(onlyLoopback) != 2 {
+		t.Fatalf("❌ filterDialAddrs(loopback only) = %v, want both loopback addresses", onlyLoopback)
 	}
 }

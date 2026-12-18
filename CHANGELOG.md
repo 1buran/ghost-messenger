@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Peer connections filter out loopback, unspecified, link-local and private
+  addresses outside the local networks before dialling, while keeping
+  loopback-only sets for nodes on the same machine; this prevents noisy failed
+  dials to stale or unreachable addresses.
+
 ## [v0.39.1] - 2026-12-18
 
 ### Added

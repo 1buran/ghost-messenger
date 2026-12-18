@@ -18,6 +18,7 @@ import (
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
 	"github.com/libp2p/go-libp2p/p2p/discovery/util"
 	"github.com/multiformats/go-multiaddr"
+	manet "github.com/multiformats/go-multiaddr/net"
 
 	"github.com/1buran/ghost-messenger/protocol"
 	"github.com/1buran/ghost-messenger/types"
@@ -263,7 +264,7 @@ func (d *Discovery) Connect(ctx context.Context, node types.PeerID) error {
 	}
 
 	var dialErr error
-	if addrs := d.host.Peerstore().Addrs(pid); len(addrs) > 0 {
+	if addrs := filterDialAddrs(ctx, d.host.Peerstore().Addrs(pid)); len(addrs) > 0 {
 		dialErr = d.host.Connect(ctx, peer.AddrInfo{ID: pid, Addrs: addrs})
 		if dialErr == nil {
 			return nil
@@ -283,15 +284,33 @@ func (d *Discovery) Connect(ctx context.Context, node types.PeerID) error {
 		}
 		return fmt.Errorf("failed to find peer: %w", err)
 	}
+	info.Addrs = filterDialAddrs(ctx, info.Addrs)
 	if err := d.host.Connect(ctx, info); err != nil {
 		return fmt.Errorf("failed to connect to peer: %w", err)
 	}
 	return nil
 }
 
+// filterDialAddrs drops addresses this host cannot use to dial a peer:
+// loopback, unspecified, link-local and private addresses outside the local
+// networks. A loopback-only set is kept so two nodes on the same machine still
+// connect.
+func filterDialAddrs(ctx context.Context, addrs []multiaddr.Multiaddr) []multiaddr.Multiaddr {
+	reachable := multiaddr.FilterAddrs(addrs,
+		isNotLoopback,
+		isNotUnreachable(DeviceNetworks(ctx)),
+		isNotUnreachableIPv6(DeviceNetworksIPv6(ctx)))
+	if len(reachable) > 0 {
+		return reachable
+	}
+	if len(multiaddr.FilterAddrs(addrs, isNotLoopback)) == 0 {
+		return addrs
+	}
+	return reachable
+}
+
 func isNotLoopback(addr multiaddr.Multiaddr) bool {
-	s := addr.String()
-	return !strings.Contains(s, "/127.0.0.1/") && !strings.Contains(s, "/::1/")
+	return !manet.IsIPLoopback(addr) && !manet.IsIPUnspecified(addr)
 }
 
 func isNotUnreachable(networks []*net.IPNet) func(addrs multiaddr.Multiaddr) bool {
