@@ -167,9 +167,10 @@ var (
 )
 
 type flowOptions struct {
-	demoDir  string
-	viewport *playwright.Size
-	accounts []string
+	demoDir    string
+	viewport   *playwright.Size
+	stylesheet string
+	accounts   []string
 }
 
 func TestScenarios(t *testing.T) {
@@ -258,6 +259,11 @@ func runFlowFiles(t *testing.T, files []string, run flowOptions) {
 				page, err := browser.NewPage(options)
 				if err != nil {
 					t.Fatalf("failed to open page for %s: %v", name, err)
+				}
+				if run.stylesheet != "" {
+					if err := page.AddInitScript(playwright.Script{Content: new(styleScript(run.stylesheet))}); err != nil {
+						t.Fatalf("failed to add stylesheet for %s: %v", name, err)
+					}
 				}
 				if headedMode {
 					left := layout.left + i*(layout.width+layout.gap)

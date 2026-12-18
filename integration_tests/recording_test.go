@@ -19,7 +19,33 @@ import (
 const (
 	demoWidth  = 430
 	demoHeight = 860
+	// demoZoom doubles the recorded pixels while keeping the 430x860 layout:
+	// Chromium's screencast captures at viewport CSS size, not DPR, so the
+	// viewport is enlarged and CSS zoom restores the narrow layout.
+	demoZoom = 2
 )
+
+// demoStylesheet renders the 430x860 layout at zoom and undoes the sm: and
+// viewport-unit classes that the wider emulated viewport would otherwise
+// activate. The x-pw-glass rule keeps the Playwright action cursor aligned.
+func demoStylesheet(zoom int) string {
+	scale := float64(zoom)
+	return fmt.Sprintf(`
+html { zoom: %g; }
+x-pw-glass { zoom: %g !important; width: %g%% !important; height: %g%% !important; }
+[class~="w-[92vw]"] { width: %gvw; }
+[class~="max-h-[85vh]"] { max-height: %gvh; }
+[class~="sm:block"] { display: none; }
+[class~="sm:hidden"] { display: block; }
+[class~="sm:gap-4"] { gap: 0.75rem; }
+[class~="sm:items-center"] { align-items: flex-end; }
+[class~="sm:rounded-xl"] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+[class~="sm:grid-cols-[12rem_minmax(0,1fr)]"] { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+[class~="sm:col-start-1"], [class~="sm:col-start-2"] { grid-column-start: auto; }
+[class~="sm:row-start-1"], [class~="sm:row-start-2"], [class~="sm:row-start-3"] { grid-row-start: auto; }
+[class~="sm:col-span-2"] { grid-column: auto; }
+`, scale, 1/scale, scale*100, scale*100, 92/scale, 85/scale)
+}
 
 var demoDir = flag.String("demo", "", "record demo flows from DIR into screenshots and clips")
 
@@ -58,10 +84,11 @@ func TestDemo(t *testing.T) {
 	runFlowFiles(t, files, flowOptions{
 		demoDir: outputDir,
 		viewport: &playwright.Size{
-			Width:  demoWidth,
-			Height: demoHeight,
+			Width:  demoWidth * demoZoom,
+			Height: demoHeight * demoZoom,
 		},
-		accounts: []string{"alice", "bobby", "denny", "frank"},
+		stylesheet: demoStylesheet(demoZoom),
+		accounts:   []string{"alice", "bobby", "denny", "frank"},
 	})
 }
 
@@ -115,6 +142,10 @@ func (e *scenarioEnv) startRecording(account, name string) error {
 	if err := cast.Start(playwright.ScreencastStartOptions{
 		Path: new(path),
 		Fps:  new(25),
+		Size: &playwright.Size{
+			Width:  demoWidth * demoZoom,
+			Height: demoHeight * demoZoom,
+		},
 	}); err != nil {
 		return fmt.Errorf("failed to start recording: %w", err)
 	}
@@ -142,6 +173,25 @@ func (e *scenarioEnv) waitStep(arg string) error {
 	}
 	time.Sleep(time.Duration(ms) * time.Millisecond)
 	return nil
+}
+
+func styleScript(stylesheet string) string {
+	return fmt.Sprintf(`(() => {
+  const add = () => {
+    const style = document.createElement("style");
+    style.textContent = %s;
+    document.documentElement.appendChild(style);
+  };
+  if (document.documentElement) {
+    add();
+    return;
+  }
+  new MutationObserver((_, observer) => {
+    if (!document.documentElement) return;
+    observer.disconnect();
+    add();
+  }).observe(document, { childList: true });
+})()`, strconv.Quote(stylesheet))
 }
 
 func demoPath(dir, name, ext string) (string, error) {

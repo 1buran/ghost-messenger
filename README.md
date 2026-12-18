@@ -43,45 +43,45 @@ Public F-Droid repository fingerprint:
 A short walkthrough from onboarding and contacts to All Chats, message actions
 and direct chats:
 
-https://github.com/user-attachments/assets/76ad15d4-97fd-435b-bb74-51f56ad784d0
+https://github.com/user-attachments/assets/eeadce41-1d37-45ab-aaca-7c92d206a5b5
 
 <table>
   <tr>
     <td align="center">
-      <a href="https://i.imgur.com/p0vbTWe.png" title="All Chats feed">
-        <img alt="All Chats feed" src="https://i.imgur.com/p0vbTWe.png" width="260" />
+      <a href="https://i.imgur.com/8qTPCG6.png" title="All Chats feed">
+        <img alt="All Chats feed" src="https://i.imgur.com/8qTPCG6.png" width="260" />
       </a>
       <br><sub>All Chats feed</sub>
     </td>
     <td align="center">
-      <a href="https://i.imgur.com/j9uMUkA.png" title="Direct chat">
-        <img alt="Direct chat" src="https://i.imgur.com/j9uMUkA.png" width="260" />
+      <a href="https://i.imgur.com/tixemmT.png" title="Direct chat">
+        <img alt="Direct chat" src="https://i.imgur.com/tixemmT.png" width="260" />
       </a>
       <br><sub>Direct chat</sub>
     </td>
     <td align="center">
-      <a href="https://i.imgur.com/LLRzR9g.png" title="Connections">
-        <img alt="Connections" src="https://i.imgur.com/LLRzR9g.png" width="260" />
+      <a href="https://i.imgur.com/bmpFYSO.png" title="Connections">
+        <img alt="Connections" src="https://i.imgur.com/bmpFYSO.png" width="260" />
       </a>
       <br><sub>Connections</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <a href="https://i.imgur.com/NeTauAI.png" title="Share invite">
-        <img alt="Share invite" src="https://i.imgur.com/NeTauAI.png" width="260" />
+      <a href="https://i.imgur.com/QdtSMfX.png" title="Share invite">
+        <img alt="Share invite" src="https://i.imgur.com/QdtSMfX.png" width="260" />
       </a>
       <br><sub>Share invite</sub>
     </td>
     <td align="center">
-      <a href="https://i.imgur.com/gOTR432.png" title="Message actions">
-        <img alt="Message actions" src="https://i.imgur.com/gOTR432.png" width="260" />
+      <a href="https://i.imgur.com/tXvXaXe.png" title="Message actions">
+        <img alt="Message actions" src="https://i.imgur.com/tXvXaXe.png" width="260" />
       </a>
       <br><sub>Message actions</sub>
     </td>
     <td align="center">
-      <a href="https://i.imgur.com/CkqJFbs.png" title="Reactions">
-        <img alt="Reactions" src="https://i.imgur.com/CkqJFbs.png" width="260" />
+      <a href="https://i.imgur.com/OF3lZfG.png" title="Reactions">
+        <img alt="Reactions" src="https://i.imgur.com/OF3lZfG.png" width="260" />
       </a>
       <br><sub>Reactions</sub>
     </td>
@@ -605,7 +605,7 @@ Convert the demo clip to MP4, upload it to GitHub user attachments and update th
 set -euo pipefail
 set +x
 ffmpeg -y -loglevel error -i demo/output/demo.webm \
-    -c:v libx264 -pix_fmt yuv420p -crf 24 -preset medium -movflags +faststart -an \
+    -c:v libx264 -pix_fmt yuv420p -crf 18 -preset slow -movflags +faststart -an \
     demo/output/demo.mp4
 repo_id=$(gh api repos/{owner}/{repo} --jq .id)
 token=$(gh auth token)

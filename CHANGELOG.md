@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The reaction palette includes the 🚀 rocket in the Event group.
+
+### Changed
+
+- The default quick reaction row uses 🚀 instead of 💩; the pile of poo
+  remains available in the full reaction palette.
+- The demo recording captures the 430×860 layout at 2× resolution (860×1720),
+  and `xc gh-upload-demo` encodes the MP4 at CRF 18 with the slow preset; the
+  README demo clip and screenshots are refreshed.
+
 ## [v0.41.0] - 2026-12-18
 
 ### Added
