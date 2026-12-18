@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"strconv"
 
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/multiformats/go-multiaddr"
@@ -99,27 +100,76 @@ func DeviceNetworksIPv6(ctx context.Context) []*net.IPNet {
 }
 
 // listenAddrsForIPs formats explicit listen addresses for deviceIPs results.
-func listenAddrsForIPs(ips []net.IP) []string {
+func listenAddrsForIPs(ips []net.IP, port int) []string {
 	addrs := make([]string, 0, len(ips)*2)
+	p := strconv.Itoa(port)
 	for _, ip := range ips {
 		prefix := "ip4"
 		if ip.To4() == nil {
 			prefix = "ip6"
 		}
 		addrs = append(addrs,
-			"/"+prefix+"/"+ip.String()+"/tcp/0",
-			"/"+prefix+"/"+ip.String()+"/udp/0/quic-v1",
+			"/"+prefix+"/"+ip.String()+"/tcp/"+p,
+			"/"+prefix+"/"+ip.String()+"/udp/"+p+"/quic-v1",
 		)
 	}
 	return addrs
 }
 
-// deviceListenAddrs returns explicit listen addresses for the local IPv4 and
-// IPv6 interfaces. The wildcard listeners already bind every interface, but
+// hostListenAddrs returns the wildcard and explicit listen addresses for the
+// local interfaces. The wildcard listeners already bind every interface, but
 // libp2p reports only loopback for them on Android; an explicit address is
 // advertised as is, so peers can find the node over the LAN or public IPv6.
-func deviceListenAddrs(ctx context.Context) []string {
+// IPv6 addresses are included only when ipv6 is true.
+func hostListenAddrs(ctx context.Context, ipv6 bool, port int) []string {
+	p := strconv.Itoa(port)
+	addrs := []string{
+		"/ip4/0.0.0.0/tcp/" + p,
+		"/ip4/0.0.0.0/udp/" + p + "/quic-v1",
+	}
+	if ipv6 {
+		addrs = append(addrs,
+			"/ip6/::/tcp/"+p,
+			"/ip6/::/udp/"+p+"/quic-v1",
+		)
+	}
 	ips := deviceIPs(ctx, ipv4Probes)
-	ips = append(ips, deviceIPs(ctx, ipv6Probes)...)
-	return listenAddrsForIPs(ips)
+	if ipv6 {
+		ips = append(ips, deviceIPs(ctx, ipv6Probes)...)
+	}
+	return append(addrs, listenAddrsForIPs(ips, port)...)
+}
+
+// freeListenPort returns the first port in the range starting at start with
+// count consecutive ports that is free for both TCP and UDP, or 0 when the
+// range is invalid or exhausted.
+func freeListenPort(start, count int) int {
+	if start < 1 || count < 1 {
+		return 0
+	}
+	end := min(start+count-1, 65535)
+	for port := start; port <= end; port++ {
+		if portAvailable(port) {
+			return port
+		}
+	}
+	logger.Warn("no free port in configured range, using ephemeral ports",
+		"from", start, "to", end)
+	return 0
+}
+
+func portAvailable(port int) bool {
+	addr := ":" + strconv.Itoa(port)
+	var lc net.ListenConfig
+	tcp, err := lc.Listen(context.Background(), "tcp", addr)
+	if err != nil {
+		return false
+	}
+	_ = tcp.Close()
+	udp, err := lc.ListenPacket(context.Background(), "udp", addr)
+	if err != nil {
+		return false
+	}
+	_ = udp.Close()
+	return true
 }

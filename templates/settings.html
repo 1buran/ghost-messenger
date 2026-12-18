@@ -141,5 +141,162 @@
     <p class="mt-2 text-[0.55rem] leading-relaxed ghost-hint-color">Tap an emoji to replace it in the quick row.</p>
   </div>
 </section>
+
+<section class="mb-6">
+  <div id="settings-network" class="rounded border border-purple-900/40 bg-black/30 p-3">
+    {{template "settings-network" .Network}}
+  </div>
+</section>
 {{template "device-revoke-dialog" .}}
+{{end}}
+
+{{define "settings-network"}}
+<form
+  hx-post="/settings/network"
+  hx-target="#settings-network"
+  hx-target-error="#settings-network"
+  hx-swap="innerHTML"
+  hx-sync="this:replace"
+  hx-disabled-elt="find button"
+  class="space-y-3"
+>
+  <div class="grid grid-cols-3 items-center gap-2">
+    <div class="col-start-2 justify-self-center border-b border-amber-700/40 px-1 pb-0.5 text-center text-[0.65rem] font-bold uppercase tracking-[0.15em] text-amber-700">Network Settings</div>
+    <button
+      type="submit"
+      class="col-start-3 flex h-[30px] w-[79px] flex-none cursor-pointer items-center justify-center justify-self-end rounded border border-ghost-purple/40 px-2 py-1.5 text-[0.65rem] uppercase tracking-[0.15em] text-ghost-neon transition-colors hover:bg-ghost-purple/30"
+      aria-label="Save network settings"
+      title="Save network settings"
+    >
+      Save
+    </button>
+  </div>
+  <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
+    <label class="flex cursor-pointer items-center gap-2 text-[0.7rem] text-amber-700 sm:col-start-1 sm:row-start-1">
+      <span>IPv6 Enabled</span>
+      <input type="checkbox" name="ipv6" value="1" {{if .IPv6Enabled}}checked{{end}} class="h-3.5 w-3.5 flex-none accent-ghost-neon" />
+    </label>
+    <label class="flex cursor-pointer items-center gap-2 text-[0.7rem] text-amber-700 sm:col-start-1 sm:row-start-2">
+      <span>NATPortMap (UPnP/NAT-PMP)</span>
+      <input type="checkbox" name="nat_port_map" value="1" {{if .NATPortMap}}checked{{end}} class="h-3.5 w-3.5 flex-none accent-ghost-neon" />
+    </label>
+    <div
+      class="flex min-w-0 flex-wrap items-center gap-1 text-[0.7rem] text-amber-700 sm:col-start-2 sm:row-start-1"
+      x-data="{
+        start: {{.PortStart}},
+        count: {{.PortCount}},
+        stepStart(d) {
+          this.start = Math.min({{.MaxPort}}, Math.max({{.MinPort}}, (Number(this.start) || 0) + d));
+          this.clampCount();
+        },
+        stepCount(d) {
+          this.count = Math.min({{.MaxPortCount}}, Math.max(1, (Number(this.count) || 0) + d));
+          this.clampCount();
+        },
+        clampCount() {
+          const max = Math.min({{.MaxPortCount}}, {{.MaxPort}} - (Number(this.start) || {{.MinPort}}) + 1);
+          if ((Number(this.count) || 0) > max) this.count = max;
+        }
+      }"
+    >
+      <span class="whitespace-nowrap">Port range</span>
+      <span class="relative inline-flex w-14 items-center">
+        <input type="number" name="port_start" value="{{.PortStart}}" x-model.number="start" @input="clampCount()" min="{{.MinPort}}" max="{{.MaxPort}}" step="1" required inputmode="numeric" aria-label="Port range start" class="ghost-number w-full min-w-0 rounded bg-black/40 py-0.5 pl-1 pr-3 text-center text-[0.7rem] text-rose-300 outline-none" />
+        <span class="absolute inset-y-0 right-0.5 flex flex-col justify-center">
+          <button type="button" @click="stepStart(1)" class="ghost-step flex h-2.5 w-2.5 cursor-pointer items-center justify-center text-[#bc13fe]" aria-label="Increase port start" title="Increase port start">
+            <i data-lucide="chevron-up" class="h-2 w-2" stroke-width="1.5"></i>
+          </button>
+          <button type="button" @click="stepStart(-1)" class="ghost-step flex h-2.5 w-2.5 cursor-pointer items-center justify-center text-[#bc13fe]" aria-label="Decrease port start" title="Decrease port start">
+            <i data-lucide="chevron-down" class="h-2 w-2" stroke-width="1.5"></i>
+          </button>
+        </span>
+      </span>
+      <span class="opacity-40">×</span>
+      <span class="relative inline-flex w-14 items-center">
+        <input type="number" name="port_count" value="{{.PortCount}}" x-model.number="count" min="1" max="{{.MaxPortCount}}" :max="start ? Math.min({{.MaxPortCount}}, {{.MaxPort}} - start + 1) : {{.MaxPortCount}}" step="1" required inputmode="numeric" aria-label="Port count" class="ghost-number w-full min-w-0 rounded bg-black/40 py-0.5 pl-1 pr-3 text-center text-[0.7rem] text-rose-300 outline-none" />
+        <span class="absolute inset-y-0 right-0.5 flex flex-col justify-center">
+          <button type="button" @click="stepCount(1)" class="ghost-step flex h-2.5 w-2.5 cursor-pointer items-center justify-center text-[#bc13fe]" aria-label="Increase port count" title="Increase port count">
+            <i data-lucide="chevron-up" class="h-2 w-2" stroke-width="1.5"></i>
+          </button>
+          <button type="button" @click="stepCount(-1)" class="ghost-step flex h-2.5 w-2.5 cursor-pointer items-center justify-center text-[#bc13fe]" aria-label="Decrease port count" title="Decrease port count">
+            <i data-lucide="chevron-down" class="h-2 w-2" stroke-width="1.5"></i>
+          </button>
+        </span>
+      </span>
+      <span class="text-cyan-300/40">=</span>
+      <span class="whitespace-nowrap font-mono text-[0.6rem] font-light text-rose-400" x-text="start && count ? start + '–' + (Number(start) + Number(count) - 1) : '—'">{{.PortStart}}–{{.PortEnd}}</span>
+    </div>
+    <div class="flex min-w-0 items-start gap-1.5 text-[0.7rem] text-amber-700 sm:col-span-2 sm:col-start-1 sm:row-start-3">
+      <span class="flex-none whitespace-nowrap pt-0.5">Relay</span>
+      <div class="min-w-0 flex-1 space-y-0.5">
+        {{range .RelayLines}}
+        <div class="break-words font-mono text-[0.6rem] leading-snug text-cyan-300">{{.}}</div>
+        {{else}}
+        <span class="text-[0.6rem] text-cyan-300/70">Not set</span>
+        {{end}}
+      </div>
+      <button
+        type="button"
+        @click="$refs.relayDialog.showModal(); $nextTick(() => $refs.relayText.focus())"
+        class="flex-none cursor-pointer self-center p-0.5 text-rose-400 transition-colors hover:text-rose-300"
+        aria-label="Edit relay addresses"
+        title="Edit relay addresses"
+      >
+        <i data-lucide="pencil-line" class="h-3.5 w-3.5"></i>
+      </button>
+    </div>
+  </div>
+  <dialog
+    x-ref="relayDialog"
+    @click.self="$refs.relayDialog.close()"
+    class="m-auto w-[92vw] max-w-[30rem] rounded-lg border border-ghost-purple/50 bg-[#1a0a2e] p-4 text-ghost-neon shadow-[0_0_30px_rgba(188,19,254,0.35)] backdrop:bg-black/80"
+  >
+    <div class="flex items-center justify-between gap-2">
+      <div class="min-w-0 truncate text-[0.85rem] font-bold text-cyan-300">Relay</div>
+      <button
+        type="button"
+        @click="$refs.relayDialog.close()"
+        class="flex-none cursor-pointer p-1 text-purple-300/70 transition-colors hover:text-rose-400"
+        aria-label="Close relay dialog"
+        title="Close"
+      >
+        ×
+      </button>
+    </div>
+    <textarea
+      name="relay"
+      x-ref="relayText"
+      rows="7"
+      maxlength="4096"
+      autocomplete="off"
+      spellcheck="false"
+      aria-label="Relay multiaddrs"
+      placeholder="/dns4/relay.example/tcp/4001/p2p/12D3KooW...&#10;/dns4/relay.example/udp/4001/quic-v1/p2p/12D3KooW..."
+      class="mt-3 w-full resize-y rounded bg-black/40 px-2 py-1 font-mono text-[0.6rem] leading-relaxed text-cyan-300 outline-none placeholder:opacity-30"
+    >{{.Relay}}</textarea>
+    <p class="mt-2 text-[0.55rem] leading-relaxed opacity-40">
+      Paste the relay's dial multiaddrs, one per line. They are grouped by relay peer ID when saved. Close this dialog and press Save to apply.
+    </p>
+    <div class="mt-3 flex justify-end">
+      <button
+        type="button"
+        @click="$refs.relayDialog.close()"
+        class="cursor-pointer rounded border border-ghost-purple/40 px-3 py-1.5 text-[0.65rem] uppercase tracking-[0.15em] text-ghost-neon transition-colors hover:bg-ghost-purple/30"
+      >
+        Close
+      </button>
+    </div>
+  </dialog>
+  <p class="min-w-0 text-[0.55rem] leading-relaxed ghost-hint-color">
+    Port start must be {{.MinPort}}–{{.MaxPort}}, count 1–{{.MaxPortCount}}, and start + count − 1 ≤ {{.MaxPort}}. The same TCP/UDP port is selected from the range; NATPortMap opens it via UPnP/NAT-PMP when the router allows it. Relay is optional: paste all dial multiaddrs from the relay in the editor; they are grouped by peer ID and enable AutoRelay, the circuit relay and automatic hole punching when set.
+  </p>
+  {{if .Error}}
+  <p class="text-[0.6rem] leading-relaxed text-red-400/80">{{.Error}}</p>
+  {{end}}
+  {{if .Restart}}
+  <p class="text-[0.6rem] leading-relaxed text-amber-400/80">
+    Quit and start Ghost Messenger again to apply these settings.
+  </p>
+  {{end}}
+</form>
 {{end}}

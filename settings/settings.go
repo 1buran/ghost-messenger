@@ -13,20 +13,30 @@ import (
 
 var logger = logging.New("settings")
 
+var defaultNetwork = domain.Network{
+	NATPortMap: true,
+	PortStart:  domain.DefaultPortStart,
+	PortCount:  domain.DefaultPortCount,
+}
+
 // Store persists user preferences.
 type Store interface {
 	LoadQuickReactionCodes() ([]string, bool, error)
 	SaveQuickReactionCodes([]string) error
+	LoadNetwork() (domain.Network, bool, error)
+	SaveNetwork(domain.Network) error
 }
 
 // Service keeps the current preferences in memory and persists changes.
 type Service struct {
-	mu    sync.RWMutex
-	store Store
-	quick []domain.Reaction
+	mu      sync.RWMutex
+	store   Store
+	quick   []domain.Reaction
+	network domain.Network
 }
 
-// NewService loads the quick reaction row, saving the defaults on first start.
+// NewService loads the preferences, saving the quick reaction defaults on first
+// start.
 func NewService(store Store) (*Service, error) {
 	if store == nil {
 		return nil, errors.New("settings store is nil")
@@ -52,7 +62,20 @@ func NewService(store Store) (*Service, error) {
 		}
 	}
 
-	return &Service{store: store, quick: quick}, nil
+	network, ok, err := store.LoadNetwork()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load network settings: %w", err)
+	}
+	if !ok {
+		network = defaultNetwork
+	}
+	if err := domain.ValidateNetwork(network); err != nil {
+		logger.Warn("stored network settings are invalid, using default port range", "error", err)
+		network.PortStart = domain.DefaultPortStart
+		network.PortCount = domain.DefaultPortCount
+	}
+
+	return &Service{store: store, quick: quick, network: network}, nil
 }
 
 // QuickReactions returns a copy of the current quick reaction row.
@@ -98,5 +121,31 @@ func (s *Service) SetQuickReaction(slot int, code string) error {
 		return fmt.Errorf("failed to save quick reactions: %w", err)
 	}
 	s.quick = next
+	return nil
+}
+
+// Network returns the current network preferences.
+func (s *Service) Network() domain.Network {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.network
+}
+
+// SetNetwork validates and persists the network preferences.
+func (s *Service) SetNetwork(network domain.Network) error {
+	if err := domain.ValidateNetwork(network); err != nil {
+		return fmt.Errorf("failed to set network settings: %w", err)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.network.Equal(network) {
+		return nil
+	}
+	if err := s.store.SaveNetwork(network); err != nil {
+		return fmt.Errorf("failed to save network settings: %w", err)
+	}
+	s.network = network
 	return nil
 }

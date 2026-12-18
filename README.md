@@ -88,6 +88,266 @@ https://github.com/user-attachments/assets/76ad15d4-97fd-435b-bb74-51f56ad784d0
   </tr>
 </table>
 
+## Network Connectivity
+
+Ghost Messenger connects peers with libp2p and no central server. A connection
+uses the best route both sides can reach: a direct LAN socket when the peers
+share a network, a direct internet socket when at least one side is reachable,
+a hole-punched direct path when both are behind friendly NATs, or an encrypted
+circuit through a relay when no direct path exists. Discovery, bootstrap and
+the core listen setup stay independent of any single server.
+
+### 1. Same local network (LAN/Wi-Fi)
+
+The simplest and preferred path: two devices in the same Wi-Fi or Ethernet
+network, with no router configuration, internet access or relay.
+
+- The node listens on TCP and QUIC/UDP using the same port number for both
+  transports. The port is taken from the configured range: by default it starts
+  at `4000` and scans `100` consecutive ports (`4000–4099`). IPv4 is always
+  enabled; IPv6 listeners are added only when `IPv6 Enabled` is on.
+- On Android the OS restricts interface enumeration, so the node discovers its
+  LAN address with a UDP route probe and advertises it explicitly in addition
+  to the wildcard listener. Peers therefore receive a usable LAN address even
+  when the platform reports loopback for wildcard sockets.
+- A pairing link/QR carries the joining device's listen addresses, so pairing
+  can finish over the LAN without DHT. A direct multiaddr, for example one
+  resolved by Android NSD, can also be dialled through the host bridge.
+- Before dialling, addresses this host cannot use are filtered out: loopback,
+  unspecified, link-local and private addresses outside the local subnets are
+  dropped. A loopback-only set is kept for two nodes on one machine (tests and
+  local development).
+- A contact invite carries no network addresses: the peer is found through DHT
+  discovery in the global room and then dialled directly over the LAN.
+
+Caveat: guest Wi-Fi, access-point client isolation and some corporate Wi-Fi
+networks block client-to-client traffic even inside one subnet. In that case
+the connection falls through to the next stage.
+
+### 2. Internet with a direct endpoint: discovery, NAT mapping, IPv6
+
+When the peers are not on the same LAN, they first find each other and then
+need at least one endpoint the other side can dial.
+
+**Peer discovery over the internet**
+
+- Each node joins the DHT as a client and advertises itself in
+  `ghost-messenger-global-room`. A scan every minute finds peers in that room,
+  splits saved contacts and account devices from unconnected peers shown in
+  NEARBY, filters unreachable addresses and dials the contacts. On-demand
+  connects (for example a pending MEET to a peer that is not a contact yet)
+  first use addresses already in the peerstore and then fall back to DHT
+  `FindPeer`.
+- The bootstrap list combines libp2p's default peers with IPNI mirrors:
+  `dnsaddr` entries first, explicit IPv4 TCP and QUIC fallbacks for broken DNS
+  or DNSAddr resolution, and WebSocket+TLS entries with an explicit SNI host.
+  If one bootstrap entry is blocked or its DNS fails, the node keeps retrying
+  the others until the routing table is non-empty.
+- The address filter on both the scanner and `Discovery.Connect` prevents dial
+  storms to stale loopback, old LAN and unrelated private addresses published
+  by the DHT or left in the peerstore.
+
+**Direct paths**
+
+- **NATPortMap (UPnP/NAT-PMP)** — on by default. At startup libp2p asks the
+  local router to map the selected TCP/UDP port and advertises the mapped
+  external address. This is best effort: routers may disable UPnP/NAT-PMP,
+  ignore discovery or map only some ports. When it works, no user action is
+  needed.
+- **Manual port forwarding** — the fixed port range exists so a user can
+  forward one predictable port through the router. Because TCP and QUIC/UDP
+  share the same number, forward both protocols for that port. Validation keeps
+  the range start at `1024–65535`, the count at `1–1000`, and the computed end
+  at or below `65535`; the form shows the end (`start–end`) while editing.
+- **IPv6** — off by default and enabled in Settings. When the ISP provides a
+  global IPv6 address, the node binds IPv6 TCP/QUIC listeners and advertises
+  its global IPv6 endpoints. Inbound IPv6 often bypasses IPv4 NAT, provided
+  the router firewall allows the traffic. Link-local addresses are filtered;
+  unique-local addresses are usable only inside the local network.
+
+The startup log prints the active network settings (`ipv6`, `nat_port_map`,
+`port_start`, `port_count`, `relay`) to make this stage easy to diagnose.
+
+Caveat: a router behind carrier-grade NAT (CGNAT) cannot forward an IPv4 port
+even when its local UPnP works, and the ISP may not delegate IPv6. Then neither
+side has a direct endpoint and the next stage is required.
+
+### 3. Both peers behind NAT: relay and hole punching
+
+When neither side has a directly reachable address, the connection needs a
+relay to establish a path and, when the NATs allow it, DCUtR hole punching to
+upgrade to a direct connection.
+
+- **Static relay.** The optional `Relay` field in Settings takes one or more
+  relay multiaddrs, normally all dial addresses printed by the relay, one per
+  line: for example TCP `/dns4/relay.example/tcp/4001/p2p/12D3KooW...`, QUIC
+  `/dns4/relay.example/udp/4001/quic-v1/p2p/12D3KooW...` and TLS WebSocket
+  `/dns4/relay.example/tcp/8443/tls/ws/p2p/12D3KooW...`. Addresses are grouped
+  by relay peer ID and stored as `"<peer-id>": ["addr1", "addr2"]`; all
+  transports of one relay go to libp2p as one candidate, and libp2p picks a
+  reachable transport. When set, the node enables the circuit relay transport,
+  forced private reachability and `EnableAutoRelayWithStaticRelays` with that
+  relay, reserves a slot on it immediately at startup without waiting for
+  AutoNAT, and advertises `/p2p-circuit` addresses.
+- **Relayed path.** Both peers connect outbound to the relay; the relay forwards
+  encrypted libp2p streams between them, so neither side needs an inbound port.
+  Without `Relay` set, the node does not reserve a relay slot itself, though it
+  can still dial a peer that already advertises a `/p2p-circuit` address.
+- **Hole punching (DCUtR) is automatic.** There is no separate hole-punching
+  setting: the node keeps DCUtR support enabled, and when a relayed connection
+  exists (from a configured relay or a peer's circuit address) libp2p
+  automatically coordinates a direct path between the two NATed peers and
+  switches traffic to it when successful. This works on many home NATs and
+  fails on symmetric NAT or CGNAT; in that case the encrypted relayed
+  connection remains in use.
+
+Hole punching is an optimization, not a guarantee: it reduces relay load and
+latency when routers allow it, while the relayed route stays the fallback.
+
+### 4. Mobile internet + corporate VPN / strict firewall: relay only
+
+The hardest supported case is one peer on mobile carrier CGNAT (no inbound
+IPv4, often no usable IPv6) and the other behind a corporate VPN or strict
+firewall that blocks inbound connections and may allow only outbound traffic;
+both sides may also block non-standard ports or UDP. There is no direct path
+to punch and hole punching cannot help, so the only reliable route is a
+self-hosted relay reachable from both peers.
+
+- Both peers set the same relay in Settings → Network (`Relay` field). The
+  node validates the multiaddr, logs it at startup and reserves its circuit on
+  the relay immediately.
+- The restricted network only needs an **outbound** path to the relay. If the
+  firewall allows only specific ports, the relay must listen on an allowed
+  endpoint (commonly TCP 443 with TLS/WebSocket); otherwise no relay can help
+  from inside that network.
+- The relay forwards encrypted libp2p streams and sees peer IDs, addresses and
+  traffic volume, but not message content: streams remain end-to-end encrypted
+  and authenticated between the peers (see [SECURITY.md](SECURITY.md)).
+- A relay adds bandwidth and latency overhead. DCUtR still tries to upgrade to
+  a direct route when the network permits it; the relay remains the fallback.
+- The relay server itself is a separate repository,
+  [ghost-messenger-relay](https://github.com/1buran/ghost-messenger-relay); no
+  public relay is run by the project. This core already accepts its multiaddr
+  in Settings → Network → Relay.
+
+### Settings → Network options
+
+All network options live in one form on the Settings screen, are persisted as
+one `settings:network` record and are read once at startup. The form validates
+the values before saving and keeps the entered values with an inline error if
+something is rejected. A change takes effect after a restart; after saving the
+form shows the restart notice, and the startup log prints the active values
+(`Network settings ipv6=... nat_port_map=... port_start=... port_count=...
+relays=... relay_addresses=...`; `relays` counts unique relay peer IDs and
+`relay_addresses` counts all their dial addresses), one `Relay address
+configured` line per address, and a `Static relay enabled` line with the
+automatic `auto_relay`, `circuit_relay`, `hole_punching` and
+`force_private_reachability` flags only when relays are configured.
+
+#### IPv6 Enabled
+
+- **Default:** off.
+- **What it does:** adds IPv6 listeners (`/ip6/::/tcp/<port>` and
+  `/ip6/::/udp/<port>/quic-v1`) and advertises the host's global IPv6
+  addresses next to IPv4. IPv4 stays enabled.
+- **When to enable:** when the ISP provides a global IPv6 address and the
+  router firewall allows inbound IPv6. A direct IPv6 path bypasses IPv4 NAT
+  and CGNAT, so it is especially useful when IPv4 is behind CGNAT or when port
+  forwarding is not possible.
+- **When to leave off:** on IPv4-only networks, or when IPv6 is broken or
+  blackholed by the local network: enabling it only adds unusable listen and
+  dial addresses. Link-local addresses are always filtered; unique-local
+  addresses work only inside the local network.
+
+#### NATPortMap (UPnP/NAT-PMP)
+
+- **Default:** on.
+- **What it does:** at startup libp2p asks the local router, via UPnP or
+  NAT-PMP, to map the selected TCP/UDP port to this device and advertises the
+  mapped external endpoint. It is best effort: a router that disables
+  UPnP/NAT-PMP or ignores discovery leaves the node with its private
+  addresses.
+- **When to keep enabled:** on a home or small-office router that supports
+  UPnP/NAT-PMP — it provides an automatic direct connection without manual
+  port forwarding.
+- **When to disable:** when the router has no working UPnP/NAT-PMP, when
+  network policy forbids UPnP, when manual port forwarding is already used, or
+  when debugging unwanted router mappings. Disabling it does not affect LAN
+  connections, outbound connections, hole punching or a configured relay.
+
+#### Port range
+
+- **Default:** start `4000`, count `100`, i.e. `4000–4099`.
+- **What it does:** sets the first port (`Port start`) and the number of
+  consecutive ports (`Count`); the form displays the computed end
+  (`start + count - 1`). TCP and QUIC/UDP use the same port number. On startup
+  the node picks the first port in the range free for both TCP and UDP; if no
+  port is free, it logs a warning and falls back to ephemeral ports.
+- **Validation:** start `1024–65535` (above privileged ports), count `1–1000`,
+  and the computed end at most `65535`.
+- **When to change:** for manual port forwarding, set `Port start` to the port
+  forwarded in the router and `Count` to `1` so the node always binds that
+  single port; use a larger count when several Ghost nodes run on one machine
+  (the next node takes the next free port) or when the lower ports are already
+  occupied. With the defaults free, there is no reason to change anything.
+- **Caveat:** after changing the range, restart the node and update the router
+  forwarding rule to match the new port. The form and the server reject
+  privileged ports and ranges that would exceed `65535`.
+
+#### Relay
+
+- **Default:** empty (no relay reservation).
+- **What it does:** accepts one or more relay multiaddrs, normally the complete
+  list printed by the relay, one per line: for example
+  `/dns4/relay.example/tcp/4001/p2p/12D3KooW...`,
+  `/dns4/relay.example/udp/4001/quic-v1/p2p/12D3KooW...` and
+  `/dns4/relay.example/tcp/8443/tls/ws/p2p/12D3KooW...`. Each line must
+  contain an IP or domain and `/p2p/<peer-id>`. On save the addresses are
+  normalized and grouped by relay peer ID in `settings:network` as
+  `"<peer-id>": ["addr1", "addr2"]`; the form shows a compact monospace list
+  and an Edit dialog that replaces the whole list in place. With a relay set,
+  the node enables the circuit relay transport, reserves a slot immediately at
+  startup (forced private reachability with static AutoRelay), advertises
+  `/p2p-circuit` addresses and exchanges encrypted streams through the relay
+  when neither side has an inbound port. All transports of one relay are
+  passed to libp2p as one candidate, so the swarm dials them and selects a
+  reachable one (TCP, QUIC or TLS/WebSocket). Hole punching (DCUtR) is
+  automatic, not a separate setting: the node keeps DCUtR support enabled and,
+  with a relay set, uses the relayed connection to try to upgrade to a direct
+  path when the network permits it. The startup log shows `hole_punching=true`
+  in the `Static relay enabled` line only when relays are configured.
+- **When to set:** when direct connectivity is impossible or unreliable:
+  mobile CGNAT, symmetric NAT, corporate VPN, a firewall that blocks inbound
+  connections, or a strict network that allows only outbound traffic. Set the
+  same relay on both peers when possible; both peers need an outbound path to
+  it. The restricted network must allow a port/protocol to the relay (commonly
+  TCP 443 with TLS/WebSocket).
+- **When to leave empty:** on a LAN, with working NATPortMap/port forwarding,
+  or with a public IPv6 address — a direct route is faster and does not depend
+  on relay bandwidth. Leaving the field empty does not prevent dialling a peer
+  that already advertises a `/p2p-circuit` address.
+- **Validation and trust:** the form rejects any line that is not a multiaddr
+  with an IP or domain and `/p2p/<peer-id>`, and caps the list at 16 addresses.
+  The relay forwards encrypted libp2p streams and sees peer IDs, addresses and
+  traffic volume, but cannot read message content. The self-hosted allowlisted
+  relay server lives in
+  [ghost-messenger-relay](https://github.com/1buran/ghost-messenger-relay).
+
+### Summary
+
+| Environment | Typical route | Main mechanism |
+| --- | --- | --- |
+| Two devices on the same Wi-Fi/LAN | Direct LAN TCP or QUIC | Explicit LAN listen addresses, pairing token, global room |
+| Home NAT with UPnP/NAT-PMP | Direct via mapped port | `NATPortMap` |
+| Router without UPnP | Direct via forwarded port | Fixed port range, manual TCP+UDP forward |
+| ISP provides global IPv6 | Direct IPv6 TCP or QUIC | `IPv6 Enabled` |
+| Both peers behind NAT, friendly NAT | Hole-punched direct path, relay fallback | Static `Relay` + DCUtR |
+| Mobile CGNAT + corporate VPN / strict firewall | Encrypted circuit via relay | Static `Relay` reachable outbound |
+
+Changes to these options apply on the next restart: the form shows a restart
+notice after saving and the startup log prints the effective values. Invalid
+input is rejected with an inline error in the form and is not saved.
+
 # Build
 
 Requirements:
@@ -413,6 +673,18 @@ Go + Wails shell that starts the node and loads the web client in a native
 window with the system WebView. It consumes the core as a Go module pinned to a
 release tag; its release task builds the core's web assets from a checkout at
 that tag and publishes Linux and Windows archives.
+
+## The relay
+
+The self-hosted circuit relay for Ghost Messenger is a separate repository,
+[ghost-messenger-relay](https://github.com/1buran/ghost-messenger-relay): a
+libp2p circuit relay v2 with a peer allowlist for cases where direct
+connections and hole punching are impossible (mobile CGNAT, corporate VPN,
+strict firewall). Its multiaddr is entered in Settings → Network → Relay; when
+set, the core enables static AutoRelay and the circuit relay transport, and
+automatic DCUtR hole punching then tries to upgrade the relayed path to a
+direct connection. The implementation plan is tracked in that repository's
+`todo.md`; no public relay is run by the project.
 
 ## Glossary
 

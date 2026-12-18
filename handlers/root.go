@@ -19,9 +19,10 @@ type PendingMeetSource interface {
 	NextIncoming() (id types.GhostID, alias string, ok bool)
 }
 
-// QuickReactionSource provides the current quick reaction row.
-type QuickReactionSource interface {
+// SettingsSource provides the preferences rendered on the settings screen.
+type SettingsSource interface {
 	QuickReactions() []domain.Reaction
+	Network() domain.Network
 }
 
 // ContactsSyncer requests the initial contact snapshot and reports whether it
@@ -41,7 +42,7 @@ func Root(
 	myPeerID types.GhostID,
 	alias Aliaser,
 	meet PendingMeetSource,
-	quick QuickReactionSource,
+	prefs SettingsSource,
 	onboarding OnboardingSource,
 	syncContacts ContactsSyncer,
 	revoked func() bool,
@@ -56,6 +57,7 @@ func Root(
 			}
 			return
 		}
+		network := prefs.Network()
 		data := struct {
 			PeerID         types.GhostID
 			Meet           string
@@ -63,6 +65,7 @@ func Root(
 			QuickReactions []domain.Reaction
 			QuickPalette   []domain.ReactionGroup
 			ReactionGroups []domain.ReactionGroup
+			Network        NetworkView
 			Onboarding     bool
 			JoinLink       string
 			Syncing        bool
@@ -70,9 +73,10 @@ func Root(
 		}{
 			PeerID:         myPeerID,
 			Meet:           alias.Alias(myPeerID),
-			QuickReactions: quick.QuickReactions(),
+			QuickReactions: prefs.QuickReactions(),
 			QuickPalette:   domain.QuickPaletteGroups(),
 			ReactionGroups: domain.ReactionGroups,
+			Network:        networkView(network, false, ""),
 		}
 
 		if onboarding != nil && onboarding.Active() {

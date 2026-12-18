@@ -265,13 +265,44 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 	logger.Success("DHT enabled")
 
-	h, err := node.NewHost(deviceKey, true)
+	networkSettings := preferences.Network()
+	relayLines := networkSettings.RelayLines()
+	logger.WithPrefix("🖧").Info("Network settings",
+		"ipv6", networkSettings.IPv6Enabled,
+		"nat_port_map", networkSettings.NATPortMap,
+		"port_start", networkSettings.PortStart,
+		"port_count", networkSettings.PortCount,
+		"relays", len(networkSettings.Relays),
+		"relay_addresses", len(relayLines))
+	for i, relay := range relayLines {
+		logger.Info("Relay address configured", "index", i+1, "address", relay)
+	}
+	if len(relayLines) > 0 {
+		logger.Success("Static relay enabled (AutoRelay, circuit relay and hole punching are automatic)",
+			"auto_relay", true,
+			"circuit_relay", true,
+			"hole_punching", true,
+			"force_private_reachability", true)
+	} else {
+		logger.WithPrefix("⊘").Info("Static relay disabled")
+	}
+
+	h, err := node.NewHostWithOptions(deviceKey, true, node.HostOptions{
+		IPv6:       networkSettings.IPv6Enabled,
+		NATPortMap: networkSettings.NATPortMap,
+		PortStart:  networkSettings.PortStart,
+		PortCount:  networkSettings.PortCount,
+		Relays:     networkSettings.Relays,
+	})
 	if err != nil {
 		logger.Error("create new host failed", "error", err)
 		return
 	} else {
 		nodeHost = h
 		logger.WithPrefix("⣟").Info("Node started", "addresses", h.Addrs())
+		if len(networkSettings.Relays) > 0 {
+			node.WatchStaticRelay(ctx, h)
+		}
 	}
 
 	getP2PPort = func() int { return node.ExtractPort(h) }
@@ -619,6 +650,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	mux.HandleFunc("POST /delete", handlers.Delete(dispatcher, roster))
 	mux.HandleFunc("POST /edit", handlers.Edit(dispatcher, roster))
 	mux.HandleFunc("POST /settings/quick", handlers.QuickReaction(preferences))
+	mux.HandleFunc("POST /settings/network", handlers.NetworkSetting(preferences, node.ParseRelays))
 	mux.HandleFunc("POST /settings/pairing", handlers.PairDevice(pairingService))
 	mux.HandleFunc("GET /settings/devices", handlers.SettingsDevices(store, id, deviceID, masterID, desktop, dis))
 	mux.HandleFunc("POST /settings/devices/revoke", handlers.RevokeDevice(deviceLists, deviceID, masterID))

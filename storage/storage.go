@@ -12,6 +12,7 @@ import (
 
 	"github.com/1buran/ghost-messenger/cache"
 	"github.com/1buran/ghost-messenger/contacts"
+	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/identity"
 	msg "github.com/1buran/ghost-messenger/messages"
 	"github.com/1buran/ghost-messenger/protocol"
@@ -752,6 +753,16 @@ func (s Storage) LoadQuickReactionCodes() ([]string, bool, error) {
 // SaveQuickReactionCodes stores the quick reaction codes.
 func (s Storage) SaveQuickReactionCodes(codes []string) error {
 	return s.settings.SaveQuickReactionCodes(codes)
+}
+
+// LoadNetwork returns the stored network preferences.
+func (s Storage) LoadNetwork() (domain.Network, bool, error) {
+	return s.settings.LoadNetwork()
+}
+
+// SaveNetwork stores the network preferences.
+func (s Storage) SaveNetwork(network domain.Network) error {
+	return s.settings.SaveNetwork(network)
 }
 
 // Database returns the underlying BadgerDB.

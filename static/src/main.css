@@ -841,6 +841,31 @@
   }
 }
 
+/* Compact number inputs hide the native spinner; the form draws thin neon
+   step arrows matching the custom scrollbars instead. */
+.ghost-number {
+  -moz-appearance: textfield;
+  appearance: textfield;
+
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+  }
+}
+
+.ghost-step {
+  filter: drop-shadow(0 0 2px rgba(188, 19, 254, 0.85));
+  transition: color 0.15s ease, filter 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--color-ghost-neon);
+    filter: drop-shadow(0 0 4px var(--color-ghost-neon));
+  }
+}
+
 #msgText {
   @apply pr-2;
   scrollbar-gutter: stable;
