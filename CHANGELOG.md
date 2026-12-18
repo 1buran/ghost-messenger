@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.40.0] - 2026-12-18
+
+### Added
+
+- Network settings are persisted as one `settings:network` JSON record and
+  editable in Settings → Network: IPv6 Enabled, NATPortMap (UPnP/NAT-PMP), a
+  listen port range given as start port and port count with a computed end, and
+  optional static relay multiaddrs grouped by relay peer ID. Defaults are IPv6
+  off, NATPortMap on, ports 4000–4099 and no relay; changes apply after restart.
+- Static relay support with static AutoRelay, circuit relay transport, forced
+  private reachability and automatic DCUtR hole punching over relayed
+  connections. Startup logs count unique relay peer IDs and all their dial
+  addresses, list each address, and report whether a relay reservation is
+  acquired, not established within 20 seconds, or lost.
+- The README documents connectivity stages (LAN, direct internet, relay and
+  hole punching, relay-only networks), Settings → Network options and the
+  separate self-hosted relay repository.
+
+### Changed
+
+- The node selects one free TCP/UDP port from the configured range and uses it
+  for wildcard and explicit interface listeners, keeping advertised addresses
+  and NAT port mappings on a stable port instead of independent ephemeral
+  ports.
+- The Settings → Network form provides compact port range inputs with step
+  arrows and a relay address editor with a fully wrapping address list.
+
 ### Fixed
 
 - Peer connections filter out loopback, unspecified, link-local and private
