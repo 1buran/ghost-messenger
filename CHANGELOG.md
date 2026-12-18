@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.39.1] - 2026-12-18
+
 ### Added
 
 - The node requests UPnP/NAT-PMP port mappings and advertises explicit IPv6
