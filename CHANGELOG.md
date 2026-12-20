@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Clicking log lines on the System Logs screen copies them to the clipboard as one
+  newline-separated block and shows a green Copied confirmation that fades out
+  after three seconds.
+
 ### Fixed
 
 - Pending MEET requests and accepts are retried in the background with a

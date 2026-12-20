@@ -106,6 +106,18 @@
           ></div>
         </div>
 
+        <!-- Copied log confirmation: visible for 3 seconds, then fades out -->
+        <div
+          x-show="logCopied"
+          x-transition.opacity.duration.200ms
+          x-text="logCopyError ? 'Copy failed' : 'Copied'"
+          x-cloak
+          role="status"
+          aria-live="polite"
+          class="log-copy-toast"
+          :class="logCopyError ? 'text-red-400' : 'text-green-400'"
+        ></div>
+
         <!-- New log counter: jumps to the newest log that arrived while scrolled up -->
         <button
           id="logs-unread"

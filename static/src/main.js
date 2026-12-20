@@ -247,6 +247,11 @@ const logsScroll = {
   atBottom: true,
 };
 
+// The clipboard API cannot append, so clicked log lines are accumulated while
+// the System Logs screen is open and rewritten as one block on each click.
+let copiedLogLines = [];
+let logCopiedTimer = 0;
+
 // The bot button form is shared by every button, and htmx reads its fields
 // again when a queued rerun starts. One request at a time keeps each click
 // bound to the command it set before the trigger.
@@ -639,6 +644,10 @@ document.addEventListener("alpine:init", () => {
     // was open). The scroll position lives in `logsScroll`.
     logsUnread: 0,
 
+    // Confirmation after a log line was copied; hidden after 3 seconds.
+    logCopied: false,
+    logCopyError: false,
+
     // Incoming messages not seen in their conversation yet. The nav badge shows
     // their sum, the roster shows the count next to each peer.
     unreadPeers: {},
@@ -780,6 +789,26 @@ document.addEventListener("alpine:init", () => {
 
       logsScroll.atBottom = false;
       this.logsUnread += 1;
+    },
+
+    /**
+     * Copies a clicked log entry. The clipboard API replaces text instead of
+     * appending, so lines clicked on the log screen are written as one block.
+     */
+    async copyLogLine(text) {
+      const line = text?.trim();
+      if (!line) return;
+
+      copiedLogLines.push(line);
+      const ok = await this.copyText(copiedLogLines.join("\n"));
+      if (!ok) copiedLogLines.pop();
+
+      this.logCopyError = !ok;
+      this.logCopied = true;
+      clearTimeout(logCopiedTimer);
+      logCopiedTimer = setTimeout(() => {
+        this.logCopied = false;
+      }, 3000);
     },
 
     unreadFor(peer) {
@@ -2424,7 +2453,11 @@ document.addEventListener("alpine:init", () => {
       // The measurement waits for the frame: `x-show` has just been applied,
       // and a hidden section reports a zero-sized layout that would look like
       // the bottom.
-      this.$watch("section", () => {
+      this.$watch("section", (section) => {
+        // A copy block belongs to one visit to the log screen: leaving it starts
+        // a new block on the next visit while the clipboard keeps the copied text.
+        if (section !== "logs") copiedLogLines = [];
+
         this.$nextTick(() => {
           requestAnimationFrame(() => {
             if (this.section === "logs") {
@@ -2479,6 +2512,18 @@ Alpine.start();
 // stream handlers below can reuse the data object instead of looking it up on
 // every frame.
 const ghost = Alpine.$data?.(document.body);
+
+// SSE appends log rows without Alpine scanning them, so copy clicks are
+// delegated from the console container.
+document.getElementById("global-logs")?.addEventListener("click", (event) => {
+  const entry = event.target?.closest?.("[data-log-entry]");
+  if (entry) ghost?.copyLogLine?.(entry.textContent);
+});
+
+// Hiding the page also ends the block: the next click after returning starts fresh.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) copiedLogLines = [];
+});
 
 // The direct chat shows the local alias on outgoing messages: the frame names
 // the recipient, which is the useful name in the global feed. The alias comes

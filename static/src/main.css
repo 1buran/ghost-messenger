@@ -715,8 +715,16 @@
   @apply space-y-1 text-red-400;
 
   & > div {
-    @apply font-mono leading-tight border-l-2;
+    @apply cursor-pointer font-mono leading-tight border-l-2;
     animation: logEnter 0.3s ease;
+
+    &:hover {
+      background-color: rgb(255 255 255 / 0.05);
+    }
+
+    &:active {
+      background-color: rgb(255 255 255 / 0.1);
+    }
 
     &.msg-tech {
       @apply border-transparent;
@@ -801,6 +809,14 @@
   &:hover {
     border-color: var(--color-ghost-neon);
   }
+}
+
+.log-copy-toast {
+  @apply pointer-events-none absolute bottom-3 left-1/2 z-30 -translate-x-1/2 rounded border px-2.5 py-1 text-[0.65rem] uppercase tracking-[0.15em];
+
+  border-color: color-mix(in oklab, currentColor 45%, transparent);
+  background: rgb(13 2 33 / 0.95);
+  box-shadow: 0 0 12px color-mix(in oklab, currentColor 35%, transparent);
 }
 
 .command-item.command-selected {
