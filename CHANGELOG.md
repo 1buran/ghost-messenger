@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.42.1] - 2026-12-20
+
 ### Fixed
 
 - Message history sync ignores connections from unknown peers instead of
