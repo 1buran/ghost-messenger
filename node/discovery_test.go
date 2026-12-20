@@ -128,6 +128,59 @@ func TestDiscoveryDialReplacesPeerstore(t *testing.T) {
 	}
 }
 
+func TestIsDirectDialAddr(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		addr string
+		want bool
+	}{
+		{addr: "/ip4/192.168.4.18/tcp/4000", want: true},
+		{addr: "/ip4/100.64.1.2/udp/4000/quic-v1", want: true},
+		{addr: "/ip4/127.0.0.1/tcp/4000", want: false},
+		{addr: "/ip4/203.0.113.10/tcp/4000", want: false},
+		{addr: "/dns4/relay.example/tcp/4001/p2p/12D3KooWJsbLH3y5Mgz861ZBv4tFLbGnxcWE1M6SJXZPjTFJgoSi/p2p-circuit", want: false},
+		{addr: "/ip4/192.168.4.1/tcp/4001/p2p/12D3KooWJsbLH3y5Mgz861ZBv4tFLbGnxcWE1M6SJXZPjTFJgoSi/p2p-circuit", want: false},
+	} {
+		if got := isDirectDialAddr(multiaddr.StringCast(tc.addr)); got != tc.want {
+			t.Fatalf("❌ isDirectDialAddr(%s) = %v, want %v", tc.addr, got, tc.want)
+		}
+	}
+}
+
+func TestDiscoveryDialAddrsKeepsKnownDirect(t *testing.T) {
+	t.Parallel()
+
+	from := newTestHost(t, newTestKey(t))
+	to := newTestHost(t, newTestKey(t))
+	known := multiaddr.StringCast("/ip4/100.64.1.2/tcp/4000")
+	stalePublic := multiaddr.StringCast("/ip4/203.0.113.10/tcp/4000")
+	staleLoopback := multiaddr.StringCast("/ip4/127.0.0.1/tcp/1")
+	from.Peerstore().AddAddrs(
+		to.ID(),
+		[]multiaddr.Multiaddr{known, stalePublic, staleLoopback},
+		peerstore.TempAddrTTL,
+	)
+
+	discovery := &Discovery{host: from}
+	relay := multiaddr.StringCast(
+		"/dns4/relay.example/tcp/4001/p2p/12D3KooWJsbLH3y5Mgz861ZBv4tFLbGnxcWE1M6SJXZPjTFJgoSi/p2p-circuit",
+	)
+	got := discovery.dialAddrs(context.Background(), to.ID(), []multiaddr.Multiaddr{relay})
+	if !slices.ContainsFunc(got, known.Equal) {
+		t.Fatalf("❌ dialAddrs() = %v, want known direct address %s", got, known)
+	}
+	if !slices.ContainsFunc(got, relay.Equal) {
+		t.Fatalf("❌ dialAddrs() = %v, want scan address %s", got, relay)
+	}
+	if slices.ContainsFunc(got, stalePublic.Equal) {
+		t.Fatalf("❌ dialAddrs() = %v, stale public address %s survived", got, stalePublic)
+	}
+	if slices.ContainsFunc(got, staleLoopback.Equal) {
+		t.Fatalf("❌ dialAddrs() = %v, stale loopback address %s survived", got, staleLoopback)
+	}
+}
+
 type testDiscoveryRepo struct{}
 
 func (testDiscoveryRepo) LoadRooms() ([]string, error)    { return nil, nil }

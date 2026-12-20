@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Message history sync ignores connections from unknown peers instead of
   queueing a pass for every libp2p connection, so a burst of DHT peer
   connections no longer fills the trigger queue and logs warnings.
+- Discovery keeps direct local-network addresses already learned from a peer
+  when the DHT provider record carries only relay or public addresses, so a
+  contact with a configured relay is still reachable directly on the same LAN.
 
 ## [v0.42.0] - 2026-12-20
 

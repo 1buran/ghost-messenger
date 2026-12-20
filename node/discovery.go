@@ -213,7 +213,7 @@ func (d *Discovery) ConnectPeers(ctx context.Context, peers []peer.AddrInfo) {
 		if alias == "" {
 			alias = string(node)
 		}
-		addrs := filterDialAddrs(ctx, p.Addrs)
+		addrs := d.dialAddrs(ctx, p.ID, p.Addrs)
 		if len(addrs) == 0 {
 			logger.WithPrefix("◯").Info(alias, "status", "offline")
 			continue
@@ -325,17 +325,47 @@ func (d *Discovery) Connect(ctx context.Context, node types.PeerID) error {
 	return nil
 }
 
-// dial connects to pid using only addrs. BasicHost.Connect dials every address
-// known in the peerstore for the peer, including stale addresses from DHT
-// lookups and previous sessions, so replace the peerstore set before dialling.
+// dial connects to pid using addrs and known direct addresses. BasicHost.Connect
+// dials every address known in the peerstore for the peer, including stale
+// addresses from DHT lookups and previous sessions, so replace the peerstore set
+// before dialling.
 func (d *Discovery) dial(ctx context.Context, pid peer.ID, addrs []multiaddr.Multiaddr) error {
 	if len(addrs) == 0 {
 		return errors.New("no dial addresses")
 	}
+	merged := d.dialAddrs(ctx, pid, addrs)
 	ps := d.host.Peerstore()
 	ps.ClearAddrs(pid)
-	ps.AddAddrs(pid, addrs, peerstore.TempAddrTTL)
-	return d.host.Connect(ctx, peer.AddrInfo{ID: pid, Addrs: addrs})
+	ps.AddAddrs(pid, merged, peerstore.TempAddrTTL)
+	return d.host.Connect(ctx, peer.AddrInfo{ID: pid, Addrs: merged})
+}
+
+// dialAddrs filters the scan addrs and appends direct addresses already known
+// for pid (for example from Identify). Public DHT servers strip private
+// addresses from provider records, so without this a peer that also advertises
+// a relay address is dialled only through the relay even on the same LAN.
+func (d *Discovery) dialAddrs(
+	ctx context.Context,
+	pid peer.ID,
+	addrs []multiaddr.Multiaddr,
+) []multiaddr.Multiaddr {
+	merged := slices.Clone(filterDialAddrs(ctx, addrs))
+	known := multiaddr.FilterAddrs(d.host.Peerstore().Addrs(pid), isDirectDialAddr)
+	for _, addr := range filterDialAddrs(ctx, known) {
+		if !slices.ContainsFunc(merged, addr.Equal) {
+			merged = append(merged, addr)
+		}
+	}
+	return merged
+}
+
+// isDirectDialAddr reports whether addr is a private address usable on the
+// local network, excluding loopback and circuit relay addresses.
+func isDirectDialAddr(addr multiaddr.Multiaddr) bool {
+	if _, err := addr.ValueForProtocol(multiaddr.P_CIRCUIT); err == nil {
+		return false
+	}
+	return manet.IsPrivateAddr(addr) && !manet.IsIPLoopback(addr)
 }
 
 // filterDialAddrs drops addresses this host cannot use to dial a peer:
