@@ -23,9 +23,13 @@ var ErrNoMeetRequest = errors.New("no pending meet request")
 const (
 	// sendTimeout bounds one delivery attempt: DHT lookup, connect and send.
 	sendTimeout = 20 * time.Second
-	// retryInterval is how often the cold queue rescans stored requests.
-	retryInterval = 15 * time.Second
-	// queueSize bounds both the hot (click) and cold (pending scan) queues.
+	// scanInterval is how often stored pending entries are checked for due retries.
+	scanInterval = 15 * time.Second
+	// retryBase and retryMax bound the per-peer retry backoff after a failed
+	// delivery: 30s, 1m, 2m, 4m, 8m, then capped at 15m.
+	retryBase = 30 * time.Second
+	retryMax  = 15 * time.Minute
+	// queueSize bounds the hot (click) delivery queue.
 	queueSize = 64
 )
 
@@ -96,13 +100,17 @@ type handshake struct {
 	myPeerID  types.GhostID
 	alias     func() string
 	outbox    chan outbound
-	pending   chan outbound
 }
 
 type outbound struct {
 	id     types.GhostID
 	node   types.PeerID
 	accept bool
+}
+
+type retryState struct {
+	attempts int
+	next     time.Time
 }
 
 // New returns the MEET handshake service.
@@ -134,26 +142,25 @@ func New(
 		myPeerID:  myPeerID,
 		alias:     alias,
 		outbox:    make(chan outbound, queueSize),
-		pending:   make(chan outbound, queueSize),
 	}, nil
 }
 
-// Run starts the hot and cold delivery workers and waits for ctx. The hot
-// worker serves requests clicked by the user; the cold worker drains the
-// periodic scan of stored requests. Both stop when ctx is done.
+// Run starts the hot and pending delivery workers and waits for ctx. The hot
+// worker serves requests clicked by the user; the pending worker retries
+// stored requests and accepts with a per-peer backoff. Both stop when ctx is
+// done.
 func (h *handshake) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	wg.Go(func() { h.deliverOutbox(ctx) })
-	wg.Go(func() { h.scanPending(ctx) })
-	wg.Go(func() { h.deliverPending(ctx) })
+	wg.Go(func() { h.retryPending(ctx) })
 
 	<-ctx.Done()
 	wg.Wait()
 }
 
 // deliverOutbox handles a request or an accept as soon as the user clicks. A
-// failure is only logged: the entry is already stored, and the pending scan
-// retries it.
+// failure is only logged: the entry is already stored, and the pending retry
+// loop delivers it in the background.
 func (h *handshake) deliverOutbox(ctx context.Context) {
 	for {
 		select {
@@ -174,16 +181,23 @@ func (h *handshake) deliverOutbox(ctx context.Context) {
 	}
 }
 
-// scanPending periodically feeds the cold queue with stored requests that the
-// peer has not acknowledged yet and with accepts that were not delivered while
-// the requester was offline.
-func (h *handshake) scanPending(ctx context.Context) {
-	ticker := time.NewTicker(retryInterval)
+// retryDelay returns the pause before the next delivery attempt: 30s, 1m,
+// 2m, 4m, 8m, then capped at retryMax.
+func retryDelay(attempts int) time.Duration {
+	return min(retryBase<<min(attempts-1, 5), retryMax)
+}
+
+// retryPending retries stored requests that the peer has not acknowledged yet
+// and accepts that were not delivered while the requester was offline. A peer
+// whose attempt failed is skipped until its backoff expires, so an offline
+// peer is not looked up by DHT on every scan.
+func (h *handshake) retryPending(ctx context.Context) {
+	retries := make(map[types.PeerID]retryState)
+	ticker := time.NewTicker(scanInterval)
 	defer ticker.Stop()
 
 	for {
-		h.enqueuePending(ctx)
-
+		h.retryDue(ctx, retries)
 		select {
 		case <-ctx.Done():
 			return
@@ -192,61 +206,68 @@ func (h *handshake) scanPending(ctx context.Context) {
 	}
 }
 
-// enqueuePending scans the outgoing requests and pending accepts into the cold
-// queue. A full queue is safe: the next scan tries again.
-func (h *handshake) enqueuePending(ctx context.Context) {
+// retryDue collects stored items whose backoff expired, then delivers them
+// outside the repository read transaction.
+func (h *handshake) retryDue(ctx context.Context, retries map[types.PeerID]retryState) {
+	now := time.Now()
+	due := make([]outbound, 0)
+
 	err := h.repo.EachOutMeet(func(_ types.GhostID, node types.PeerID, delivered bool) bool {
 		if delivered {
 			return true
 		}
-		return h.enqueue(ctx, outbound{node: node})
+		if state, ok := retries[node]; !ok || !now.Before(state.next) {
+			due = append(due, outbound{node: node})
+		}
+		return true
 	})
 	if err != nil {
 		logger.Warn("failed to scan pending meet requests", "error", err)
 	}
 
 	err = h.repo.EachAcceptMeet(func(id types.GhostID, node types.PeerID) bool {
-		return h.enqueue(ctx, outbound{id: id, node: node, accept: true})
+		if state, ok := retries[node]; !ok || !now.Before(state.next) {
+			due = append(due, outbound{id: id, node: node, accept: true})
+		}
+		return true
 	})
 	if err != nil {
 		logger.Warn("failed to scan pending meet accepts", "error", err)
 	}
-}
 
-// enqueue adds one outbound item to the cold queue, or reports false when the
-// queue is full or the context is done.
-func (h *handshake) enqueue(ctx context.Context, out outbound) bool {
-	select {
-	case <-ctx.Done():
-		return false
-	case h.pending <- out:
-		return true
-	default:
-		logger.Warn("pending meet queue is full, retrying on the next scan")
-		return false
-	}
-}
-
-// deliverPending delivers items from the cold queue. A failure is only logged:
-// the item stays stored and the next scan retries it.
-func (h *handshake) deliverPending(ctx context.Context) {
-	for {
-		select {
-		case <-ctx.Done():
+	for _, out := range due {
+		if ctx.Err() != nil {
 			return
-		case out := <-h.pending:
-			if err := h.deliverOut(ctx, out); err != nil {
-				if ctx.Err() != nil {
-					return
-				}
-				if out.accept {
-					logger.Warn("failed to deliver pending meet accept", "peer", out.node, "error", err)
-					continue
-				}
-				logger.Warn("failed to deliver pending meet request", "peer", out.node, "error", err)
-			}
 		}
+		// Another due item for the same peer may have failed in this pass.
+		if state, ok := retries[out.node]; ok && time.Now().Before(state.next) {
+			continue
+		}
+		h.retryOne(ctx, retries, out)
 	}
+}
+
+// retryOne makes one delivery attempt and records the backoff on failure.
+func (h *handshake) retryOne(ctx context.Context, retries map[types.PeerID]retryState, out outbound) {
+	err := h.deliverOut(ctx, out)
+	if err == nil {
+		delete(retries, out.node)
+		return
+	}
+	if ctx.Err() != nil {
+		return
+	}
+
+	state := retries[out.node]
+	state.attempts++
+	state.next = time.Now().Add(retryDelay(state.attempts))
+	retries[out.node] = state
+
+	if out.accept {
+		logger.Warn("failed to deliver pending meet accept", "peer", out.node, "error", err)
+		return
+	}
+	logger.Warn("failed to deliver pending meet request", "peer", out.node, "error", err)
 }
 
 func (h *handshake) deliverOut(ctx context.Context, out outbound) error {

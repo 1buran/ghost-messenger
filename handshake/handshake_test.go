@@ -881,7 +881,13 @@ func TestRunRetriesFailedDelivery(t *testing.T) {
 			t.Fatalf("❌ delivery attempts = %d, want 1", got)
 		}
 
-		time.Sleep(retryInterval)
+		time.Sleep(retryBase - time.Second)
+		synctest.Wait()
+		if got := conn.attempts.Load(); got != 1 {
+			t.Fatalf("❌ delivery attempts = %d before backoff expired, want 1", got)
+		}
+
+		time.Sleep(time.Second)
 		synctest.Wait()
 		if got := conn.attempts.Load(); got != 2 {
 			t.Fatalf("❌ delivery attempts = %d, want 2", got)
@@ -890,6 +896,28 @@ func TestRunRetriesFailedDelivery(t *testing.T) {
 			t.Fatalf("❌ meet requests = %d, want 1", got)
 		}
 	})
+}
+
+func TestRetryDelay(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		attempts int
+		want     time.Duration
+	}{
+		{1, 30 * time.Second},
+		{2, time.Minute},
+		{3, 2 * time.Minute},
+		{4, 4 * time.Minute},
+		{5, 8 * time.Minute},
+		{6, 15 * time.Minute},
+		{7, 15 * time.Minute},
+	}
+	for _, c := range cases {
+		if got := retryDelay(c.attempts); got != c.want {
+			t.Fatalf("retryDelay(%d) = %v, want %v", c.attempts, got, c.want)
+		}
+	}
 }
 
 func TestPeerDelivered(t *testing.T) {

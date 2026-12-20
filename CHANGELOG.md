@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Pending MEET requests and accepts are retried in the background with a
+  per-peer backoff from 30 seconds to 15 minutes instead of looking the peer up
+  in the DHT every 15 seconds until the request TTL expires.
+
 ## [v0.42.1] - 2026-12-20
 
 ### Fixed
