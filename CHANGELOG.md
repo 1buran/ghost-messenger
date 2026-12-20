@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.43.0] - 2026-12-20
+
 ### Added
 
 - Clicking log lines on the System Logs screen copies them to the clipboard as one
