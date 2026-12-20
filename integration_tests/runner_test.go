@@ -22,6 +22,7 @@ type step struct {
 	line int
 	cmd  string
 	arg  string
+	text string
 }
 
 type scenarioEnv struct {
@@ -37,18 +38,43 @@ func parseScenario(data []byte) ([]step, error) {
 	var steps []step
 
 	scanner := bufio.NewScanner(bytes.NewReader(data))
-	for line := 1; scanner.Scan(); line++ {
+	line := 0
+	for scanner.Scan() {
+		line++
 		text := strings.TrimSpace(scanner.Text())
 		if text == "" || strings.HasPrefix(text, "#") {
 			continue
 		}
 
 		cmd, arg, _ := strings.Cut(text, " ")
-		steps = append(steps, step{
+		current := step{
 			line: line,
 			cmd:  cmd,
 			arg:  strings.TrimSpace(arg),
-		})
+		}
+		if cmd == "fill-block" {
+			if current.arg == "" {
+				return nil, fmt.Errorf("line %d: fill-block expects a selector", line)
+			}
+			var body []string
+			closed := false
+			for scanner.Scan() {
+				line++
+				if scanner.Text() == "end" {
+					closed = true
+					break
+				}
+				body = append(body, scanner.Text())
+			}
+			if err := scanner.Err(); err != nil {
+				return nil, fmt.Errorf("failed to read scenario: %w", err)
+			}
+			if !closed {
+				return nil, fmt.Errorf("line %d: fill-block without end", current.line)
+			}
+			current.text = strings.Join(body, "\n")
+		}
+		steps = append(steps, current)
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read scenario: %w", err)
@@ -107,6 +133,10 @@ func runScenario(env *scenarioEnv, steps []step) error {
 				return fmt.Errorf("line %d: fill expects a selector and text", s.line)
 			}
 			err = page.Locator(selector).Fill(expandVars(strings.TrimSpace(text), env.vars), playwright.LocatorFillOptions{
+				Timeout: timeout,
+			})
+		case "fill-block":
+			err = page.Locator(s.arg).Fill(s.text, playwright.LocatorFillOptions{
 				Timeout: timeout,
 			})
 		case "type":

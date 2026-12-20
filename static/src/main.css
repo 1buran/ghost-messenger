@@ -254,7 +254,8 @@
 
 /* The shared editor is inserted right after the edited row. The row keeps its
    service line and only hides the text being replaced. */
-.msg-chat.is-editing > div > .txt {
+.msg-chat.is-editing > div > .txt,
+.msg-chat.is-editing > .txt {
   display: none;
 }
 
@@ -293,6 +294,55 @@
   font-size: 0.9em;
   border-color: color-mix(in oklab, var(--chat-color) 55%, transparent);
   color: color-mix(in oklab, var(--chat-color) 72%, transparent);
+}
+
+/* A [lang] ... [/] code block. The surface stays neutral so token colors read
+   the same in incoming and outgoing rows; the direction only tints the frame. */
+.msg-code {
+  --sh-identifier: #e9d5ff;
+  --sh-keyword: #f0abfc;
+  --sh-string: #5eead4;
+  --sh-class: #fcd34d;
+  --sh-property: #7dd3fc;
+  --sh-entity: #86efac;
+  --sh-jsxliterals: #67e8f9;
+  --sh-sign: #a1a1aa;
+  --sh-comment: #a78bfa;
+  --sh-break: #e9d5ff;
+  --sh-space: #e9d5ff;
+
+  @apply my-1 overflow-hidden rounded border;
+  color: var(--sh-identifier);
+  background: color-mix(in oklab, #0d0221 82%, black);
+  border-color: color-mix(in oklab, var(--chat-color) 28%, transparent);
+}
+
+/* The language label is generated content so it stays out of copied text,
+   quotes and notification previews. */
+.msg-code::before {
+  content: attr(data-tag);
+  display: block;
+  @apply border-b px-2 py-1 text-[0.55rem] uppercase tracking-[0.2em];
+  color: color-mix(in oklab, var(--chat-color) 55%, transparent);
+  border-color: color-mix(in oklab, var(--chat-color) 18%, transparent);
+}
+
+.msg-code pre {
+  @apply m-0 overflow-x-auto px-2 py-1.5;
+  white-space: pre;
+  tab-size: 4;
+  line-height: 1.5;
+}
+
+.msg-code code {
+  display: block;
+  color: inherit;
+  font: inherit;
+}
+
+.msg-code .sh__token--comment {
+  font-style: italic;
+  opacity: 0.8;
 }
 
 /* The quick message menu is a native popover anchored to the clicked row.
@@ -840,7 +890,8 @@
 #section-settings,
 #quick-reply-list,
 #emoji-list,
-#quick-picker-list {
+#quick-picker-list,
+.msg-code pre {
   /* Firefox */
   scrollbar-width: thin;
   scrollbar-color: #bc13fe rgba(13, 2, 33, 0.3);
@@ -848,6 +899,7 @@
   /* Webkit (Chrome, Safari, Android WebView) */
   &::-webkit-scrollbar {
     width: 2px;
+    height: 2px;
   }
 
   &::-webkit-scrollbar-button {

@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clicking log lines on the System Logs screen copies them to the clipboard as one
   newline-separated block and shows a green Copied confirmation that fades out
   after three seconds.
+- Text messages support fenced code blocks opened by a `[lang]` line at column
+  zero and closed by `[/]` (or running to the end of the message), highlighted
+  with the same language set as
+  [sugar-high](https://github.com/huozhi/sugar-high); the README documents the
+  syntax, supported languages and limitations.
 
 ### Fixed
 

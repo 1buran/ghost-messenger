@@ -2,13 +2,20 @@
   id="msg-{{.ID}}"
   data-msg-id="{{.ID}}"
   data-peer="{{.Peer}}"
-  class="msg-chat is-out{{if .Acked}} ack{{end}}{{if .Failed}} failed{{end}}"
+  class="msg-chat is-out{{if .Acked}} ack{{end}}{{if .Failed}} failed{{end}}{{if .Wide}} flex-wrap{{end}}"
   {{if
   .OOB}}
   hx-swap-oob="outerHTML"
   x-init="if (messageMenu.id === '{{.ID}}') { closeMessageMenu(); closeEdit(); }"
   {{end}}
 >
+  {{if .Wide}}
+  <span class="ts">{{.Time}}</span>
+  <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
+  {{template "msg-meta.html" .}}
+  <div class="ack-status"><i data-lucide="check"></i></div>
+  <div class="txt basis-full">{{.Text}}</div>
+  {{else}}
   <div>
     <span class="ts">{{.Time}}</span>
     <span class="name" data-peer="{{.Peer}}" data-name="{{.Alias}}">{{.Alias}}</span>
@@ -16,4 +23,5 @@
   </div>
   {{template "msg-meta.html" .}}
   <div class="ack-status"><i data-lucide="check"></i></div>
+  {{end}}
 </div>

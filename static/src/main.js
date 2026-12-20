@@ -3,6 +3,7 @@ import htmx from "htmx.org";
 import "htmx-ext-sse";
 import "htmx-ext-response-targets";
 import Alpine from "alpinejs";
+import { highlight } from "sugar-high";
 import {
   createIcons,
   Paperclip,
@@ -121,6 +122,24 @@ function refreshIconsIn(target) {
   }
   if (!target.querySelector?.("[data-lucide]")) return;
   createIcons({ icons, root: target });
+}
+
+// highlightCodeIn highlights the code blocks of a freshly inserted subtree.
+// The server already escaped the code; sugar-high escapes it again when it
+// builds token spans, so assigning innerHTML here is safe. A block is marked
+// once and skipped on later scans.
+function highlightCodeIn(root) {
+  if (!root) return;
+  const blocks = root.matches?.(".msg-code[data-lang]")
+    ? [root]
+    : root.querySelectorAll?.(".msg-code[data-lang]") || [];
+  for (const block of blocks) {
+    if (block.dataset.highlighted) continue;
+    const code = block.querySelector("code");
+    if (!code) continue;
+    code.innerHTML = highlight(code.textContent || "", { lang: block.dataset.lang });
+    block.dataset.highlighted = "true";
+  }
 }
 
 // A browser without the codec can still play the audio track and leave a
@@ -284,22 +303,56 @@ function logsElement() {
 }
 
 /**
- * Rebuilds the composer text of a plain message row. Manual ">" quotes keep
- * their markers, so editing a quoted message does not turn the quote into an
- * ordinary line. Any other element means the row is not plain text.
+ * Rebuilds the composer text of a plain message row. Manual ">" quotes and
+ * [lang] ... [/] code blocks keep their markers, so editing a formatted
+ * message does not turn them into ordinary lines. Any other element means
+ * the row is not plain text.
  */
 function composerText(txt) {
-  let text = "";
+  const items = [];
+  let prose = "";
+  let proseOpen = false;
+
+  const flushProse = () => {
+    if (!proseOpen) return;
+    items.push({ kind: "prose", text: prose });
+    prose = "";
+    proseOpen = false;
+  };
+
   for (const node of txt.childNodes) {
     if (node.nodeType === Node.TEXT_NODE) {
-      text += node.nodeValue;
+      if (node.nodeValue) {
+        prose += node.nodeValue;
+        proseOpen = true;
+      }
     } else if (node.nodeName === "BR") {
-      text += "\n";
+      prose += "\n";
+      proseOpen = true;
     } else if (node.nodeName === "BLOCKQUOTE" && node.classList.contains("msg-quote")) {
-      text += node.innerText.split("\n").map((line) => "> " + line).join("\n") + "\n";
+      flushProse();
+      const quote = node.innerText
+        .split("\n")
+        .map((line) => "> " + line)
+        .join("\n");
+      items.push({ kind: "quote", text: quote });
+    } else if (node.nodeType === Node.ELEMENT_NODE && node.classList.contains("msg-code")) {
+      flushProse();
+      const tag = node.dataset.tag || node.dataset.lang || "code";
+      const code = node.querySelector("code")?.textContent ?? "";
+      items.push({ kind: "code", text: `[${tag}]\n${code}\n[/]` });
     } else {
       return null;
     }
+  }
+  flushProse();
+
+  let text = "";
+  for (let i = 0; i < items.length; i++) {
+    if (i > 0 && (items[i].kind !== "prose" || items[i - 1].kind !== "prose")) {
+      text += "\n";
+    }
+    text += items[i].text;
   }
   return text;
 }
@@ -1017,6 +1070,7 @@ document.addEventListener("alpine:init", () => {
         el.innerHTML = html;
         window.htmx.process(el);
         window.refreshIcons();
+        highlightCodeIn(el);
         this.historyLoaded(target);
       } catch (err) {
         if (err.name === "AbortError") return;
@@ -1541,8 +1595,7 @@ document.addEventListener("alpine:init", () => {
       // forward needs a composite editor, and an HTML row would lose its markup.
       // Until then only a plain text row of our own is editable; a deleted row
       // has no payload.
-      const txt =
-        row.querySelector(":scope > div > span.txt") || row.querySelector(":scope > span.txt");
+      const txt = row.querySelector(":scope > div > .txt") || row.querySelector(":scope > .txt");
       const raw = txt ? composerText(txt) : null;
       const editable =
         row.classList.contains("is-out") &&
@@ -2586,12 +2639,16 @@ document.body.addEventListener("htmx:afterRequest", (e) => {
   }
 });
 
-document.addEventListener("DOMContentLoaded", () => window.refreshIcons());
+document.addEventListener("DOMContentLoaded", () => {
+  window.refreshIcons();
+  highlightCodeIn(document);
+});
 document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterSwap", (e) => {
   // afterSwap is triggered on each settled element: for an outerHTML swap it
   // is the new element, while detail.target can still point at the old one.
   refreshIconsIn(e.target);
+  highlightCodeIn(e.target);
 
   if (
     e.target?.id === "history-head" ||
@@ -2625,6 +2682,7 @@ document.body.addEventListener("htmx:oobAfterSwap", (e) => {
   // htmx triggers this on the freshly swapped elements; detail.target still
   // points at the old, detached target, so use the event target.
   refreshIconsIn(e.target);
+  highlightCodeIn(e.target);
 });
 
 // Native popovers light-dismiss on pointerdown, so the click handler sees an

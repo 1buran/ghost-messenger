@@ -310,6 +310,37 @@ func TestHistoryRendersIncomingHTMLWide(t *testing.T) {
 	}
 }
 
+func TestHistoryRendersCodeBlockWide(t *testing.T) {
+	t.Parallel()
+
+	msg := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "hello\n[go]\nfunc main() {}\n[/]")
+	data, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+
+	store := &fakeHistoryStore{items: []messages.Message{{
+		Peer:      "peer-1",
+		Direction: messages.Incoming,
+		Data:      data,
+	}}}
+
+	rr := httptest.NewRecorder()
+	historyHandler(store, fakeAliaser{"peer-1": "Alice"}, nil)(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/history", nil))
+
+	body := rr.Body.String()
+	for _, want := range []string{
+		`class="msg-chat is-in flex-wrap"`,
+		`class="txt basis-full"`,
+		`<div class="msg-code" data-tag="go" data-lang="go">`,
+		`<pre><code>func main() {}</code></pre>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("❌ history body does not contain %q:\n%s", want, body)
+		}
+	}
+}
+
 func TestHistoryAttachesReactionsToTheirMessage(t *testing.T) {
 	t.Parallel()
 

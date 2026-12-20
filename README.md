@@ -33,6 +33,11 @@ Public F-Droid repository fingerprint:
   deletions and reactions when a peer comes back online.
 - **Rich chats** — direct messages, the All Chats unified feed with Quick
   Reply, reactions, edits, deletion, forwarding, search and file transfer.
+- **Code syntax highlighting** — fenced `[lang] ... [/]` code blocks in text
+  messages with the tokenizer and the language set of
+  [sugar-high](https://github.com/huozhi/sugar-high), including Go, PHP,
+  Python, JavaScript, TypeScript, C/C++, Java, Kotlin, Swift, Rust, Ruby, HTML,
+  CSS, JSON, SQL, YAML and shell.
 - **Contacts with context** — QR/link invites with explicit MEET consent and
   local tags for people, places and roles.
 - **Cross-platform** — native Android and desktop clients share the same Go
@@ -40,50 +45,58 @@ Public F-Droid repository fingerprint:
 
 ## Demo
 
-A short walkthrough from onboarding and contacts to All Chats, message actions
-and direct chats:
+A short walkthrough from onboarding and contacts to All Chats, code blocks,
+message actions and direct chats:
 
-https://github.com/user-attachments/assets/eeadce41-1d37-45ab-aaca-7c92d206a5b5
+https://github.com/user-attachments/assets/cf0efd7d-c73e-4b94-8fdf-5b23941e1674
 
 <table>
   <tr>
     <td align="center">
-      <a href="https://i.imgur.com/8qTPCG6.png" title="All Chats feed">
-        <img alt="All Chats feed" src="https://i.imgur.com/8qTPCG6.png" width="260" />
+      <a href="https://i.imgur.com/mRDlfGn.png" title="All Chats feed">
+        <img alt="All Chats feed" src="https://i.imgur.com/mRDlfGn.png" width="260" />
       </a>
       <br><sub>All Chats feed</sub>
     </td>
     <td align="center">
-      <a href="https://i.imgur.com/tixemmT.png" title="Direct chat">
-        <img alt="Direct chat" src="https://i.imgur.com/tixemmT.png" width="260" />
+      <a href="https://i.imgur.com/yZ504ER.png" title="Direct chat">
+        <img alt="Direct chat" src="https://i.imgur.com/yZ504ER.png" width="260" />
       </a>
       <br><sub>Direct chat</sub>
     </td>
     <td align="center">
-      <a href="https://i.imgur.com/bmpFYSO.png" title="Connections">
-        <img alt="Connections" src="https://i.imgur.com/bmpFYSO.png" width="260" />
+      <a href="https://i.imgur.com/azJzBkv.png" title="Connections">
+        <img alt="Connections" src="https://i.imgur.com/azJzBkv.png" width="260" />
       </a>
       <br><sub>Connections</sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <a href="https://i.imgur.com/QdtSMfX.png" title="Share invite">
-        <img alt="Share invite" src="https://i.imgur.com/QdtSMfX.png" width="260" />
+      <a href="https://i.imgur.com/zHiVWct.png" title="Share invite">
+        <img alt="Share invite" src="https://i.imgur.com/zHiVWct.png" width="260" />
       </a>
       <br><sub>Share invite</sub>
     </td>
     <td align="center">
-      <a href="https://i.imgur.com/tXvXaXe.png" title="Message actions">
-        <img alt="Message actions" src="https://i.imgur.com/tXvXaXe.png" width="260" />
+      <a href="https://i.imgur.com/odRr27t.png" title="Message actions">
+        <img alt="Message actions" src="https://i.imgur.com/odRr27t.png" width="260" />
       </a>
       <br><sub>Message actions</sub>
     </td>
     <td align="center">
-      <a href="https://i.imgur.com/OF3lZfG.png" title="Reactions">
-        <img alt="Reactions" src="https://i.imgur.com/OF3lZfG.png" width="260" />
+      <a href="https://i.imgur.com/rFfsxd2.png" title="Reactions">
+        <img alt="Reactions" src="https://i.imgur.com/rFfsxd2.png" width="260" />
       </a>
       <br><sub>Reactions</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="https://i.imgur.com/8SbtNnS.png" title="Code highlighting">
+        <img alt="Code highlighting" src="https://i.imgur.com/8SbtNnS.png" width="260" />
+      </a>
+      <br><sub>Code highlighting</sub>
     </td>
   </tr>
 </table>
@@ -442,13 +455,14 @@ setup cannot clip the chat input at the bottom.
 
 Scenario files use one command per line: `account <alice|bobby>`, `open <path>`,
 `click <selector>`, `open-settings`, `fill <selector> <text>`,
-`type <selector> <text>`,
+`fill-block <selector>`, `type <selector> <text>`,
 `value <selector> <var>`, `expect-prefix <$var> <prefix>`, `expect-reloaded`,
 `expect-url <suffix>`, `expect-visible <selector>`,
 `expect-absent <selector>`, `screenshot <name>`, `record-start <name>`,
-`record-stop` and `wait <ms>`. `fill` pastes a value in one step; `type` presses
-characters one by one, so it is visible in headed mode. Variables are expanded
-as `$name` in `fill` and `type` arguments.
+`record-stop` and `wait <ms>`. `fill` pastes a value in one step; `fill-block`
+pastes the following lines literally until a line `end` at column zero; `type`
+presses characters one by one, so it is visible in headed mode. Variables are
+expanded as `$name` in `fill` and `type` arguments; `fill-block` is literal.
 
 The `xc demo` task records the flow in `demo/demo.flow` into
 `demo/output/demo.webm` and `demo/output/*.png` screenshots with a fixed portrait
@@ -632,6 +646,7 @@ declare -A demo=()
 demo["connections.png"]="Connections"
 demo["share.png"]="Share invite"
 demo["chat.png"]="Direct chat"
+demo["code.png"]="Code highlighting"
 demo["message-menu.png"]="Message actions"
 demo["reactions.png"]="Reactions"
 demo["demo.png"]="All Chats feed"
@@ -754,6 +769,70 @@ These are the shared terms for the code and issues: `All Chats` is a local feed
 of this account's direct conversations, not a room, group or broadcast; `DM` is
 a direct conversation, `read-only` is All Chats without a composer, and
 `Quick Reply` is the All Chats target badge, not a separate conversation.
+
+## Code blocks
+
+Text messages support fenced code blocks in addition to the manual `>` quote.
+The syntax is line-based and is not Markdown: it only recognizes tags at the
+start of a line and never parses the code itself.
+
+- A line at column zero that is exactly `[lang]` opens a block; the code starts
+  on the next line. Tag names are case-insensitive.
+- A line at column zero that is exactly `[/]` closes the block. An unclosed
+  block runs to the end of the message.
+- `[code]`, `[plain]`, `[text]` and `[plaintext]` open a block without syntax
+  highlighting.
+- Tags are recognized only at column zero and must be alone on their line.
+  Indented tags, inline brackets, trailing characters and unknown tags stay
+  ordinary text. Markdown triple-backtick fences are not recognized.
+- A block ends at the first line equal to `[/]`, so that line cannot be shown
+  inside the block. There is no nesting.
+- Inline typography (bold, italic, links) and full Markdown are not supported;
+  `> ` quotes still apply to the contiguous leading quoted lines.
+
+The message stays plain text on the wire and in storage. The server escapes it
+and renders a `div.msg-code` with the language tag and canonical `data-lang`;
+the web client highlights its `pre > code` content with
+[sugar-high](https://github.com/huozhi/sugar-high) after the message is inserted
+into the page. The same 33 languages as sugar-high are supported: JavaScript
+(JSX), TypeScript (TSX), CSS, Python, C, Go, GLSL, Java, Rust, JSON, Diff,
+Shell (sh/Bash/Zsh), C++, C#, SQL, HTML (XML), Vue, Svelte, YAML, Markdown,
+plain text, Ruby, Kotlin, Swift, PHP, TOML, PowerShell, Dockerfile, GraphQL, HCL
+(Terraform), Zig, Lua and Elixir. Vue and Svelte currently use the base HTML
+highlighting. Common aliases such as `js`, `ts`, `py`, `php`, `sh`, `bash`,
+`rs`, `rb`, `yml`, `md`, `docker` and `terraform` are accepted.
+
+Code blocks render as full-width rows below the sender line and scroll
+horizontally on long lines without wrapping; they keep their source markers in
+the inline editor and survive reloads, edits, forwarding and search. Line
+numbers, a copy button, wrapping and language auto-detection are not
+implemented, and HTML messages from bots are a separate path that is not parsed
+with this syntax. Highlighting runs in the web client, so older clients that do
+not know the tags show them as literal text.
+
+Example message:
+
+```text
+Hey, Bobby! Take a look at this method:
+[go]
+// SaveText stores a text message in the outgoing queue and publishes it to the
+// UI. Delivery is performed later by the queue worker.
+func (s Service) SaveText(text string, to types.GhostID) (string, error) {
+    msg := protocol.NewTextMessage(s.fromID, protocol.GhostMessage_TEXT, text)
+    data, err := s.marshal(msg, to)
+    if err != nil {
+        return msg.GetId(), err
+    }
+    if err := s.save(msg, data, to); err != nil {
+        return msg.GetId(), err
+    }
+    s.notify.NotifySend(msg.GetId(), htmlpart.RenderText(text), to, s.repo.Alias(to))
+    return msg.GetId(), nil
+}
+[/]
+
+I don't understand why we're calling notify here...
+```
 
 ## Message deletion
 

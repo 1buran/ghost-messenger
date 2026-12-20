@@ -191,7 +191,21 @@ func MessageToEdited(msgID, text any, peer types.GhostID, alias any, ts time.Tim
 	return messageTo(msgID, text, peer, alias, ts, acked, failed, reactions, rowFlags{redacted: redacted, oob: oob})
 }
 
+// unwrapText returns the template payload of a message body and whether a
+// rendered TextBody needs the wide row layout.
+func unwrapText(text any) (any, bool) {
+	body, ok := text.(TextBody)
+	if !ok {
+		return text, false
+	}
+	return body.HTML, body.Wide
+}
+
 func messageTo(msgID, text any, peer types.GhostID, alias any, ts time.Time, acked, failed bool, reactions template.HTML, flags rowFlags) []byte {
+	text, wide := unwrapText(text)
+	if wide {
+		flags.wide = true
+	}
 	return renderTemplate("msg-to.html", rowData(map[string]any{
 		"ID": msgID, "Text": text, "Peer": peer, "Alias": alias,
 		"Time": ts.Format(time.TimeOnly), "Acked": acked, "Failed": failed,
@@ -222,6 +236,10 @@ func MessageHTMLFromEdited(msgID string, text any, peer types.GhostID, alias any
 }
 
 func messageFrom(msgID string, text any, peer types.GhostID, alias any, ts time.Time, reactions template.HTML, flags rowFlags) []byte {
+	text, wide := unwrapText(text)
+	if wide {
+		flags.wide = true
+	}
 	return renderTemplate("msg-from.html", rowData(map[string]any{
 		"ID": msgID, "Text": text, "Peer": peer, "Alias": alias,
 		"Time": ts.Format(time.TimeOnly), "Reactions": reactions,

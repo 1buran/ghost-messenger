@@ -285,11 +285,11 @@ func historyMessageFrom(
 	case messages.Incoming:
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
-			text := htmlpart.TextHTML(msg.GetText())
+			body := htmlpart.RenderText(msg.GetText())
 			if redacted || marked {
-				return htmlpart.MessageFromEdited(msg.GetId(), text, item.Peer, alias, ts, reactions, redacted, marked)
+				return htmlpart.MessageFromEdited(msg.GetId(), body, item.Peer, alias, ts, reactions, redacted, marked)
 			}
-			return htmlpart.MessageFrom(msg.GetId(), text, item.Peer, alias, ts, reactions)
+			return htmlpart.MessageFrom(msg.GetId(), body, item.Peer, alias, ts, reactions)
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
 			if redacted || marked {
@@ -320,11 +320,11 @@ func historyMessageFrom(
 		failed := item.Status == messages.Failed
 		switch msg.GetType() {
 		case protocol.GhostMessage_TEXT:
-			text := htmlpart.TextHTML(msg.GetText())
+			body := htmlpart.RenderText(msg.GetText())
 			if redacted || marked {
-				return htmlpart.MessageToEdited(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions, redacted, marked)
+				return htmlpart.MessageToEdited(msg.GetId(), body, item.Peer, alias, ts, acked, failed, reactions, redacted, marked)
 			}
-			return htmlpart.MessageTo(msg.GetId(), text, item.Peer, alias, ts, acked, failed, reactions)
+			return htmlpart.MessageTo(msg.GetId(), body, item.Peer, alias, ts, acked, failed, reactions)
 		case protocol.GhostMessage_HTML:
 			text := template.HTML(sse.Sanitize(msg.GetText())) //nolint:gosec // sanitized by sse.Sanitize
 			if redacted || marked {

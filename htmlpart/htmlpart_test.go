@@ -255,6 +255,67 @@ func TestMessageHTMLFromWideRow(t *testing.T) {
 	}
 }
 
+func TestMessageTextWideRow(t *testing.T) {
+	t.Parallel()
+
+	body := RenderText("hello\n[go]\nif x {\n}\n[/]")
+
+	from := MessageFrom("id-1", body, "ghost-1", "Alice", testTime, "")
+	for _, want := range []string{
+		`class="msg-chat is-in flex-wrap"`,
+		`class="msg-meta"`,
+		`class="txt basis-full"`,
+		`<div class="msg-code" data-tag="go" data-lang="go">`,
+	} {
+		if !bytes.Contains(from, []byte(want)) {
+			t.Fatalf("❌ MessageFrom() = %s, want %q", from, want)
+		}
+	}
+
+	to := MessageTo("id-2", body, "ghost-1", "Alice", testTime, true, false, "")
+	for _, want := range []string{
+		`class="msg-chat is-out ack flex-wrap"`,
+		`class="msg-meta"`,
+		`class="ack-status"`,
+		`class="txt basis-full"`,
+		`<div class="msg-code" data-tag="go" data-lang="go">`,
+	} {
+		if !bytes.Contains(to, []byte(want)) {
+			t.Fatalf("❌ MessageTo() = %s, want %q", to, want)
+		}
+	}
+	ack := bytes.Index(to, []byte(`class="ack-status"`))
+	txt := bytes.Index(to, []byte(`class="txt basis-full"`))
+	if ack == -1 || txt == -1 || ack > txt {
+		t.Fatalf("❌ MessageTo() = %s, want the ack before the code body", to)
+	}
+
+	editedFrom := MessageFromEdited("id-3", body, "ghost-1", "Alice", testTime, "", true, true)
+	for _, want := range []string{
+		`class="msg-chat is-in flex-wrap"`,
+		`class="txt basis-full"`,
+		`hx-swap-oob="outerHTML"`,
+		editedMarker,
+		`<div class="msg-code" data-tag="go" data-lang="go">`,
+	} {
+		if !bytes.Contains(editedFrom, []byte(want)) {
+			t.Fatalf("❌ MessageFromEdited() = %s, want %q", editedFrom, want)
+		}
+	}
+
+	editedTo := MessageToEdited("id-4", body, "ghost-1", "Alice", testTime, false, false, "", false, true)
+	for _, want := range []string{
+		`class="msg-chat is-out flex-wrap"`,
+		`class="txt basis-full"`,
+		`hx-swap-oob="outerHTML"`,
+		`<div class="msg-code" data-tag="go" data-lang="go">`,
+	} {
+		if !bytes.Contains(editedTo, []byte(want)) {
+			t.Fatalf("❌ MessageToEdited() = %s, want %q", editedTo, want)
+		}
+	}
+}
+
 func TestTechnicalMessagesHaveTimestamp(t *testing.T) {
 	t.Parallel()
 

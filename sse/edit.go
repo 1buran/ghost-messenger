@@ -42,11 +42,11 @@ func editedRow(payload *protocol.GhostMessage, msg messages.Message, alias strin
 
 	switch payload.GetType() {
 	case protocol.GhostMessage_TEXT:
-		text := htmlpart.TextHTML(payload.GetText())
+		body := htmlpart.RenderText(payload.GetText())
 		if outgoing {
-			return htmlpart.MessageToEdited(payload.GetId(), text, msg.Peer, alias, ts, acked, false, reactions, redacted, true)
+			return htmlpart.MessageToEdited(payload.GetId(), body, msg.Peer, alias, ts, acked, false, reactions, redacted, true)
 		}
-		return htmlpart.MessageFromEdited(payload.GetId(), text, msg.Peer, alias, ts, reactions, redacted, true)
+		return htmlpart.MessageFromEdited(payload.GetId(), body, msg.Peer, alias, ts, reactions, redacted, true)
 	case protocol.GhostMessage_HTML:
 		text := template.HTML(Sanitize(payload.GetText())) //nolint:gosec // text is sanitized with bluemonday
 		if outgoing {

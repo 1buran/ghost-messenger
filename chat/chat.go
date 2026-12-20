@@ -315,7 +315,7 @@ func (s Service) SaveText(text string, to types.GhostID) (string, error) {
 	if err := s.save(msg, data, to); err != nil {
 		return msg.GetId(), err
 	}
-	s.notify.NotifySend(msg.GetId(), htmlpart.TextHTML(text), to, s.repo.Alias(to))
+	s.notify.NotifySend(msg.GetId(), htmlpart.RenderText(text), to, s.repo.Alias(to))
 	return msg.GetId(), nil
 }
 
@@ -331,7 +331,7 @@ func (s Service) SendText(text string, to types.GhostID) (string, error) {
 		if err := s.checkContact(to); err != nil {
 			return msg.GetId(), err
 		}
-		s.notify.NotifySend(msg.GetId(), htmlpart.TextHTML(text), to, s.repo.Alias(to))
+		s.notify.NotifySend(msg.GetId(), htmlpart.RenderText(text), to, s.repo.Alias(to))
 		return msg.GetId(), s.sendData(data, to)
 	}
 

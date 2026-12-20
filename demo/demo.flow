@@ -514,6 +514,46 @@ wait 400
 screenshot chat
 wait 200
 
+# Alice shares a highlighted code block with Bobby.
+fill-block #msgText
+Hey, Bobby! Take a look at this method:
+[go]
+// SaveText stores a text message in the
+// outgoing queue and publishes it to the UI.
+func (s Service) SaveText(
+    text string,
+    to types.GhostID,
+) (string, error) {
+    msg := protocol.NewTextMessage(
+        s.fromID,
+        protocol.GhostMessage_TEXT,
+        text,
+    )
+    data, err := s.marshal(msg, to)
+    if err != nil {
+        return msg.GetId(), err
+    }
+    if err := s.save(msg, data, to); err != nil {
+        return msg.GetId(), err
+    }
+    s.notify.NotifySend(
+        msg.GetId(),
+        htmlpart.RenderText(text),
+        to,
+        s.repo.Alias(to),
+    )
+    return msg.GetId(), nil
+}
+[/]
+
+I don't understand why we're calling notify here...
+end
+click #chat-form>div>button[type="submit"]
+expect-visible #chat-messages .msg-chat.is-out.flex-wrap .msg-code[data-lang="go"]:has(.sh__token--keyword)
+wait 800
+screenshot code
+wait 300
+
 click #nav-chat
 expect-visible h2.all-chats
 expect-visible #chat-messages .msg-chat.is-out:has-text("Thanks, Bobby. I will be there.") .reaction[data-code="heart"]

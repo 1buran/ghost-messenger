@@ -210,7 +210,7 @@ func (r *Router) handleText(msg *protocol.GhostMessage) core.Effect {
 	from := msg.SenderID()
 	alias := r.roster.Alias(from)
 	return func() core.Msg {
-		r.notify.NotifyRecv(msg.GetId(), alias, htmlpart.TextHTML(msg.GetText()), from)
+		r.notify.NotifyRecv(msg.GetId(), alias, htmlpart.RenderText(msg.GetText()), from)
 		r.notify.NotifyIncomingMessage(alias, msg.GetText(), from)
 		return nil
 	}

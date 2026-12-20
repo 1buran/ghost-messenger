@@ -28,6 +28,7 @@
     "htmx.org": "^2.0.10",
     "lucide": "^1.47.0",
     "npm-check-updates": "^23.1.0",
+    "sugar-high": "^2.8.0",
     "tailwindcss": "^4.3.3",
     "vite": "^8.3.0"
   }
