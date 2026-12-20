@@ -7,12 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.42.0] - 2026-12-20
+
 ### Added
 
 - The reaction palette includes the 🚀 rocket in the Event group.
+- The log screen keeps the scroll position while the user reads earlier
+  records: new logs are counted on a button at the bottom, which jumps to
+  the newest one.
 
 ### Changed
 
+- The log screen is titled System Logs instead of System Console, and the
+  network section in Settings is called Network Options.
 - The default quick reaction row uses 🚀 instead of 💩; the pile of poo
   remains available in the full reaction palette.
 - The demo recording captures the 430×860 layout at 2× resolution (860×1720),
