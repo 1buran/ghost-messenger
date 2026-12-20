@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `xc gh-upload-demo` encodes the MP4 at CRF 18 with the slow preset; the
   README demo clip and screenshots are refreshed.
 
+### Fixed
+
+- DHT announcements no longer include localhost addresses, and discovery dials
+  only filtered addresses from the current scan before reconnecting to failed
+  contacts with backoff from 2 to 15 minutes.
+
 ## [v0.41.0] - 2026-12-18
 
 ### Added

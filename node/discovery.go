@@ -26,6 +26,16 @@ import (
 
 const GlobalRoom = "ghost-messenger-global-room"
 
+const (
+	scanInterval     = time.Minute
+	maxRetryInterval = 15 * time.Minute
+)
+
+type retryState struct {
+	attempts int
+	next     time.Time
+}
+
 type Repository interface {
 	LoadRooms() ([]string, error)
 	AliasPeer(id types.PeerID) string
@@ -50,6 +60,7 @@ type Discovery struct {
 
 	lastNearby []types.PeerID
 	hasScanned bool
+	retries    map[peer.ID]retryState
 }
 
 // NewDiscoveryService returns a service that announces the node rooms, dials
@@ -65,7 +76,12 @@ func NewDiscoveryService(h host.Host, repo Repository, notify func([]types.PeerI
 	case notify == nil:
 		return nil, errors.New("notify is nil")
 	}
-	return &Discovery{host: h, repo: repo, notify: notify}, nil
+	return &Discovery{
+		host:    h,
+		repo:    repo,
+		notify:  notify,
+		retries: make(map[peer.ID]retryState),
+	}, nil
 }
 
 func (d *Discovery) Start(ctx context.Context) {
@@ -120,9 +136,6 @@ func (d *Discovery) Scan(ctx context.Context) (ScanResult, error) {
 			isNotLoopback,
 			isNotUnreachable(networks),
 			isNotUnreachableIPv6(networks6))
-		if len(p.Addrs) > 0 {
-			d.host.Peerstore().AddAddrs(p.ID, p.Addrs, peerstore.TempAddrTTL)
-		}
 
 		node := types.PeerID(p.ID.String())
 		if seen[node] {
@@ -144,8 +157,6 @@ func (d *Discovery) Scan(ctx context.Context) (ScanResult, error) {
 	slices.Sort(result.Nearby)
 	return result, nil
 }
-
-const scanInterval = time.Minute
 
 func (d *Discovery) keepScanning(ctx context.Context) {
 	ticker := time.NewTicker(scanInterval)
@@ -178,11 +189,22 @@ func (d *Discovery) scanNetwork(ctx context.Context) {
 	d.ConnectPeers(ctx, result.Peers)
 }
 
+// retryDelay returns the pause after a failed scan dial: 2m, 4m, 8m, then
+// capped at 15m.
+func retryDelay(attempts int) time.Duration {
+	return min(2*scanInterval<<min(attempts-1, 3), maxRetryInterval)
+}
+
 // ConnectPeers dials saved contacts and account nodes sequentially. The libp2p
-// host owns the address selection and the parallel dialing inside one peer.
+// host owns the parallel dialing inside one peer. A peer whose last dial failed
+// is skipped until its retry backoff expires.
 func (d *Discovery) ConnectPeers(ctx context.Context, peers []peer.AddrInfo) {
 	for _, p := range peers {
 		if d.host.Network().Connectedness(p.ID) == network.Connected {
+			delete(d.retries, p.ID)
+			continue
+		}
+		if state, ok := d.retries[p.ID]; ok && time.Now().Before(state.next) {
 			continue
 		}
 
@@ -191,19 +213,25 @@ func (d *Discovery) ConnectPeers(ctx context.Context, peers []peer.AddrInfo) {
 		if alias == "" {
 			alias = string(node)
 		}
-		if len(p.Addrs) == 0 {
+		addrs := filterDialAddrs(ctx, p.Addrs)
+		if len(addrs) == 0 {
 			logger.WithPrefix("◯").Info(alias, "status", "offline")
 			continue
 		}
 
 		connectCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		err := d.host.Connect(connectCtx, p)
+		err := d.dial(connectCtx, p.ID, addrs)
 		cancel()
 		if err != nil {
-			logger.Fail("Connect to", alias, p.Addrs, "error", err)
-		} else {
-			logger.Success("Connect to", alias, p.Addrs)
+			state := d.retries[p.ID]
+			state.attempts++
+			state.next = time.Now().Add(retryDelay(state.attempts))
+			d.retries[p.ID] = state
+			logger.Fail("Connect to", alias, addrs, "error", err)
+			continue
 		}
+		delete(d.retries, p.ID)
+		logger.Success("Connect to", alias, addrs)
 	}
 }
 
@@ -265,7 +293,7 @@ func (d *Discovery) Connect(ctx context.Context, node types.PeerID) error {
 
 	var dialErr error
 	if addrs := filterDialAddrs(ctx, d.host.Peerstore().Addrs(pid)); len(addrs) > 0 {
-		dialErr = d.host.Connect(ctx, peer.AddrInfo{ID: pid, Addrs: addrs})
+		dialErr = d.dial(ctx, pid, addrs)
 		if dialErr == nil {
 			return nil
 		}
@@ -285,10 +313,29 @@ func (d *Discovery) Connect(ctx context.Context, node types.PeerID) error {
 		return fmt.Errorf("failed to find peer: %w", err)
 	}
 	info.Addrs = filterDialAddrs(ctx, info.Addrs)
-	if err := d.host.Connect(ctx, info); err != nil {
+	if len(info.Addrs) == 0 {
+		if dialErr != nil {
+			return fmt.Errorf("failed to connect to peer: %w", dialErr)
+		}
+		return errors.New("failed to connect to peer: no reachable addresses")
+	}
+	if err := d.dial(ctx, pid, info.Addrs); err != nil {
 		return fmt.Errorf("failed to connect to peer: %w", err)
 	}
 	return nil
+}
+
+// dial connects to pid using only addrs. BasicHost.Connect dials every address
+// known in the peerstore for the peer, including stale addresses from DHT
+// lookups and previous sessions, so replace the peerstore set before dialling.
+func (d *Discovery) dial(ctx context.Context, pid peer.ID, addrs []multiaddr.Multiaddr) error {
+	if len(addrs) == 0 {
+		return errors.New("no dial addresses")
+	}
+	ps := d.host.Peerstore()
+	ps.ClearAddrs(pid)
+	ps.AddAddrs(pid, addrs, peerstore.TempAddrTTL)
+	return d.host.Connect(ctx, peer.AddrInfo{ID: pid, Addrs: addrs})
 }
 
 // filterDialAddrs drops addresses this host cannot use to dial a peer:

@@ -10,6 +10,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/p2p/discovery/routing"
+	"github.com/multiformats/go-multiaddr"
 )
 
 type state int32
@@ -181,12 +182,19 @@ func (con *dhtConn) WaitBootstrap(ctx context.Context) {
 	}()
 }
 
+// filterAnnouncedAddrs drops loopback and unspecified addresses from the
+// addresses the DHT publishes and caches, so a wildcard listener does not leak
+// localhost into provider announcements.
+func filterAnnouncedAddrs(addrs []multiaddr.Multiaddr) []multiaddr.Multiaddr {
+	return multiaddr.FilterAddrs(addrs, isNotLoopback)
+}
+
 // Announce creates the DHT client for the host and keeps it connected to the
 // bootstrap relays until ctx is done. On a DHT init failure it returns nil
 // values and logs the error.
 func Announce(ctx context.Context, h host.Host) (kademlia *dht.IpfsDHT, rt *routing.RoutingDiscovery) {
 	var err error
-	kademlia, err = dht.New(h, dht.Mode(dht.ModeClient))
+	kademlia, err = dht.New(h, dht.Mode(dht.ModeClient), dht.AddressFilter(filterAnnouncedAddrs))
 	if err != nil {
 		logger.Fail("failed to create DHT", "error", err)
 		// todo: returning (nil, nil) means callers (node.Discovery.Start,
