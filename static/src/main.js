@@ -240,6 +240,13 @@ const chatScroll = {
   anchor: null,
 };
 
+// The log scroll state mirrors chatScroll: only the unread count is reactive.
+const logsScroll = {
+  el: null,
+  follow: false,
+  atBottom: true,
+};
+
 // The bot button form is shared by every button, and htmx reads its fields
 // again when a queued rerun starts. One request at a time keeps each click
 // bound to the command it set before the trigger.
@@ -264,6 +271,11 @@ let shareAbort = null;
 /** The chat scroll container; htmx swaps its children, never the element. */
 function chatElement() {
   return (chatScroll.el ??= document.getElementById("chat-messages"));
+}
+
+/** The log scroll container; htmx appends to #global-logs inside it. */
+function logsElement() {
+  return (logsScroll.el ??= document.getElementById("section-logs"));
 }
 
 /**
@@ -623,6 +635,10 @@ document.addEventListener("alpine:init", () => {
     // to re-render on every scroll.
     unread: 0,
 
+    // Logs that arrived while the console was scrolled up (or another screen
+    // was open). The scroll position lives in `logsScroll`.
+    logsUnread: 0,
+
     // Incoming messages not seen in their conversation yet. The nav badge shows
     // their sum, the roster shows the count next to each peer.
     unreadPeers: {},
@@ -726,6 +742,44 @@ document.addEventListener("alpine:init", () => {
         chatScroll.anchor = message;
         message.dataset.unreadAnchor = "true";
       }
+    },
+
+    /** Captures the log console position before an SSE frame is swapped in. */
+    rememberLogsPosition() {
+      const el = logsElement();
+      logsScroll.follow = Boolean(el) && shouldFollow(el);
+    },
+
+    /** Drops the counter of logs that arrived below the viewport. */
+    clearLogsUnread() {
+      this.logsUnread = 0;
+    },
+
+    /** Jumps to the newest log and drops the counter. */
+    scrollLogsToBottom() {
+      const el = logsElement();
+      logsScroll.atBottom = true;
+      this.clearLogsUnread();
+      if (el) scrollToBottom(el);
+    },
+
+    /**
+     * Applies the scroll rule to a log frame that has just been swapped in:
+     * follow it only while the console is at the bottom, otherwise count it.
+     */
+    handleLogFrame() {
+      const el = logsElement();
+      if (!el) return;
+
+      if (logsScroll.follow) {
+        logsScroll.atBottom = true;
+        this.clearLogsUnread();
+        scrollToBottom(el);
+        return;
+      }
+
+      logsScroll.atBottom = false;
+      this.logsUnread += 1;
     },
 
     unreadFor(peer) {
@@ -2348,14 +2402,39 @@ document.addEventListener("alpine:init", () => {
         { passive: true },
       );
 
-      // A chat that fits on screen is at the bottom as soon as it is shown:
-      // messages counted while another section was open have been seen too.
+      const logs = logsElement();
+      let logsScrollFrame = 0;
+      logs?.addEventListener(
+        "scroll",
+        () => {
+          if (logsScrollFrame) return;
+          logsScrollFrame = requestAnimationFrame(() => {
+            logsScrollFrame = 0;
+            if (!logs) return;
+
+            logsScroll.atBottom = isAtBottom(logs);
+            if (logsScroll.atBottom) this.clearLogsUnread();
+          });
+        },
+        { passive: true },
+      );
+
+      // A screen that fits on screen is at the bottom as soon as it is shown:
+      // entries counted while another section was open have been seen too.
       // The measurement waits for the frame: `x-show` has just been applied,
       // and a hidden section reports a zero-sized layout that would look like
       // the bottom.
       this.$watch("section", () => {
         this.$nextTick(() => {
           requestAnimationFrame(() => {
+            if (this.section === "logs") {
+              const logsEl = logsElement();
+              if (logsEl && isVisible(logsEl)) {
+                logsScroll.atBottom = isAtBottom(logsEl);
+                if (logsScroll.atBottom) this.clearLogsUnread();
+              }
+            }
+
             const el = chatElement();
             if (this.section !== "chat" || !el || !isVisible(el)) return;
 
@@ -2381,8 +2460,7 @@ document.addEventListener("alpine:init", () => {
             viewportFrame = requestAnimationFrame(() => {
               viewportFrame = 0;
 
-              const logs = document.getElementById("section-logs");
-              if (logs && isVisible(logs)) scrollToBottom(logs);
+              if (logs && isVisible(logs) && logsScroll.atBottom) scrollToBottom(logs);
 
               const el = chatElement();
               if (el && isVisible(el) && chatScroll.atBottom) scrollToBottom(el);
@@ -2518,11 +2596,15 @@ document.addEventListener(
   true,
 );
 
-// The scroll rule needs the chat position from before the swap: after it the
-// container has already grown. Ack and Spec frames target the hidden input,
-// and only the chat frames matter here. An outgoing frame is pinned by
+// The scroll rule needs the container position from before the swap: after it
+// the container has already grown. Ack and Spec frames target the hidden input,
+// and only the chat and log frames matter here. An outgoing frame is pinned by
 // `handleChatFrame` anyway, so it does not need the layout measurement.
 document.body.addEventListener("htmx:sseBeforeMessage", (e) => {
+  if (e.target?.id === "global-logs") {
+    ghost?.rememberLogsPosition?.();
+    return;
+  }
   if (e.target?.id !== "chat-messages") return;
 
   const peer = ghost?.framePeer?.(e.detail.data) || "";
@@ -2678,6 +2760,11 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
         if (ghost.peer.isBot && !wasBot) ghost.refreshBotMenu?.();
       }
     }
+  }
+
+  if (e.target?.id === "global-logs") {
+    ghost?.handleLogFrame?.();
+    return;
   }
 
   if (e.target?.id !== "chat-messages") return;

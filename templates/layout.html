@@ -32,7 +32,7 @@
         @click.outside="closeSearch()"
       >
         <div x-show="!searchOpen" class="flex min-w-0 flex-grow items-center">
-          <h2 x-show="section === 'logs'" class="text-red-400 uppercase text-[10px] tracking-widest truncate flex items-center gap-1">System Console</h2>
+          <h2 x-show="section === 'logs'" class="text-red-400 uppercase text-[10px] tracking-widest truncate flex items-center gap-1">System Logs</h2>
 
           <div x-show="section === 'chat' && direct" class="flex items-center gap-2 tracking-widest truncate">
             <span :class="peer.isOnline ? 'text-green-500' : 'text-red-600'">◉</span>
@@ -95,14 +95,29 @@
       </div>
 
       <!-- Log Section -->
-      <div id="section-logs" x-show="section === 'logs'" class="flex flex-col h-full w-full p-1 overflow-y-auto">
-        <div
-          id="global-logs"
-          sse-swap="Error,Warn,Tech"
-          hx-swap="beforeend scroll:#section-logs:bottom"
-          :class="isGlow ? 'success-glow' : ''"
-          class="leading-relaxed break-all whitespace-pre-wrap tracking-tight"
-        ></div>
+      <div x-show="section === 'logs'" class="relative flex flex-col h-full w-full overflow-hidden">
+        <div id="section-logs" class="flex flex-col h-full w-full p-1 overflow-y-auto">
+          <div
+            id="global-logs"
+            sse-swap="Error,Warn,Tech"
+            hx-swap="beforeend"
+            :class="isGlow ? 'success-glow' : ''"
+            class="leading-relaxed break-all whitespace-pre-wrap tracking-tight"
+          ></div>
+        </div>
+
+        <!-- New log counter: jumps to the newest log that arrived while scrolled up -->
+        <button
+          id="logs-unread"
+          type="button"
+          class="chat-unread"
+          x-show="logsUnread > 0"
+          @click="scrollLogsToBottom()"
+          :title="`Jump to the newest log (${logsUnread})`"
+        >
+          <i data-lucide="terminal"></i>
+          <span x-text="logsUnread > 99 ? '99+' : logsUnread"></span>
+        </button>
       </div>
 
       <!-- Settings Section -->
