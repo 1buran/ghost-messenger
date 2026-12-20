@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Message history sync ignores connections from unknown peers instead of
+  queueing a pass for every libp2p connection, so a burst of DHT peer
+  connections no longer fills the trigger queue and logs warnings.
+
 ## [v0.42.0] - 2026-12-20
 
 ### Added

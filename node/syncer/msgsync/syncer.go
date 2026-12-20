@@ -107,6 +107,9 @@ func NewSyncer(
 // notices. Notices retry for a bounded time; presence remains the fallback.
 func (s *Syncer) Start(ctx context.Context) {
 	s.host.SetStreamHandler(protocol.SyncNoticeStreamID, s.HandleNotice)
+	// TODO: coalesce repeated triggers per peer in the worker, or replace
+	// ConnectedF with a host.EventBus subscription to
+	// event.EvtPeerConnectednessChanged (see node/relay.go).
 	notifiee := &network.NotifyBundle{
 		ConnectedF: func(_ network.Network, conn network.Conn) {
 			s.trigger(types.PeerID(conn.RemotePeer().String()))
@@ -124,7 +127,17 @@ func (s *Syncer) Start(ctx context.Context) {
 	}
 }
 
+// trigger queues a full sync pass only for a verified device of this account
+// or of a saved contact. Random DHT peers must not occupy the sync queue.
 func (s *Syncer) trigger(provider types.PeerID) {
+	entry, ok, err := s.devices.Verified(provider)
+	if err != nil {
+		logger.Warn("failed to verify msg sync peer", "peer", provider, "error", err)
+		return
+	}
+	if !ok || len(s.chatsFor(entry.AccountID)) == 0 {
+		return
+	}
 	s.enqueue(syncRequest{provider: provider})
 }
 

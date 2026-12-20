@@ -303,6 +303,48 @@ func TestChatsForProviderAccount(t *testing.T) {
 	}
 }
 
+func TestTriggerFiltersPeers(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ownDevice     types.PeerID = "own-device"
+		contactDevice types.PeerID = "contact-device"
+		unsavedDevice types.PeerID = "unsaved-device"
+		stranger      types.PeerID = "stranger"
+	)
+	syncer := &Syncer{
+		account: "account-a",
+		contacts: fakeContacts{
+			contacts: []contacts.Contact{{ID: "account-b"}},
+			saved:    map[types.GhostID]bool{"account-b": true},
+		},
+		devices: &fakeDevices{entries: map[types.PeerID]identity.Entry{
+			ownDevice:     {AccountID: "account-a"},
+			contactDevice: {AccountID: "account-b"},
+			unsavedDevice: {AccountID: "account-c"},
+		}},
+		triggers: make(chan syncRequest, 4),
+	}
+
+	syncer.trigger(stranger)
+	syncer.trigger(unsavedDevice)
+	if got := len(syncer.triggers); got != 0 {
+		t.Fatalf("❌ triggers for irrelevant peers = %d, want 0", got)
+	}
+
+	syncer.trigger(ownDevice)
+	syncer.trigger(contactDevice)
+	if got := len(syncer.triggers); got != 2 {
+		t.Fatalf("❌ verified triggers = %d, want 2", got)
+	}
+	if got := <-syncer.triggers; got.provider != ownDevice || got.chat != "" {
+		t.Fatalf("❌ first request = %+v, want full pass for %s", got, ownDevice)
+	}
+	if got := <-syncer.triggers; got.provider != contactDevice || got.chat != "" {
+		t.Fatalf("❌ second request = %+v, want full pass for %s", got, contactDevice)
+	}
+}
+
 func newTestHost(t *testing.T) host.Host {
 	t.Helper()
 
