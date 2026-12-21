@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.43.1] - 2026-12-21
+
+### Changed
+
+- Updated the Go and web dependency stacks, including libp2p v0.55.0,
+  libp2p-kad-dht v0.43.1, go-doh-resolver v0.6.0, blake3 v1.5.3, Vite v8.4.5,
+  Tailwind CSS v4.3.5, Alpine.js v3.17.6, htmx v2.0.11 and lucide v1.94.0.
+
 ## [v0.43.0] - 2026-12-20
 
 ### Added
