@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.43.2] - 2026-12-21
+
 ### Fixed
 
 - Quick forward from All Chats keeps the attached message when the Quick Reply
