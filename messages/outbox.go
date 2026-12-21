@@ -70,10 +70,10 @@ type OutgoingForward struct {
 	To  []types.GhostID
 }
 
-// OutgoingQuickForward asks the outbox to forward one stored message back to
-// the conversation it belongs to and, when Text is not empty, to send the text
-// as a comment right after the forward. If the source is already gone, the
-// comment is sent to To instead.
+// OutgoingQuickForward asks the outbox to forward one stored message to the
+// composer target and, when Text is not empty, to send the text as a comment
+// right after the forward. If the source is already gone, the comment is still
+// sent to To.
 type OutgoingQuickForward struct {
 	MsgID string
 	To    types.GhostID

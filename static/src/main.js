@@ -614,8 +614,8 @@ document.addEventListener("alpine:init", () => {
 
     // The one message attached to the composer by the quick forward action:
     // { id, name, time, preview }. It is sent as a regular FORWARD to the
-    // conversation the source message belongs to, followed by the composer text
-    // as a separate comment.
+    // current Quick Reply target (the source conversation by default),
+    // followed by the composer text as a separate comment.
     forwardPending: null,
 
     // Forwarding: while selecting is on, a click on a message toggles its ID in
@@ -1397,7 +1397,6 @@ document.addEventListener("alpine:init", () => {
       if (!peer) return;
 
       this.closeMessageMenu();
-      this.clearForward();
       this.direct = false;
       this.peer = peer;
       this.quickReplyOpen = false;

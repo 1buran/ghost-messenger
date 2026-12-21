@@ -167,7 +167,7 @@ func TestSendDispatchesQuickForward(t *testing.T) {
 		nil,
 	)
 	rr := httptest.NewRecorder()
-	Send(d, savedContacts{})(rr, req)
+	Send(d, savedContacts{"peer-1": true})(rr, req)
 
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusNoContent)

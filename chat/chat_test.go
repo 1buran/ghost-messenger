@@ -1192,7 +1192,8 @@ func TestServiceSaveQuickForwardSendsForwardThenComment(t *testing.T) {
 	rec.peers = map[string]types.GhostID{sourceID: "ghost-1"}
 	rec.statuses = map[string]messages.Status{sourceID: messages.Received}
 
-	saved := svc.SaveQuickForward(sourceID, "comment", "ghost-1")
+	const target = types.GhostID("ghost-2")
+	saved := svc.SaveQuickForward(sourceID, "comment", target)
 	if len(saved) != 2 {
 		t.Fatalf("❌ SaveQuickForward returned %d messages, want forward and comment", len(saved))
 	}
@@ -1205,6 +1206,9 @@ func TestServiceSaveQuickForwardSendsForwardThenComment(t *testing.T) {
 	if rec.records[1].msg.GetType() != protocol.GhostMessage_TEXT || rec.records[1].msg.GetText() != "comment" {
 		t.Fatalf("❌ second stored message = %v %q, want TEXT comment", rec.records[1].msg.GetType(), rec.records[1].msg.GetText())
 	}
+	if rec.records[0].peer != target || rec.records[1].peer != target {
+		t.Fatalf("❌ stored peers = (%q, %q), want %q for both", rec.records[0].peer, rec.records[1].peer, target)
+	}
 	inner := new(protocol.GhostMessage)
 	if err := proto.Unmarshal(rec.records[0].msg.GetBlob(), inner); err != nil {
 		t.Fatal("❌", err)
@@ -1212,12 +1216,12 @@ func TestServiceSaveQuickForwardSendsForwardThenComment(t *testing.T) {
 	if inner.GetType() != protocol.GhostMessage_TEXT || inner.GetText() != "hello" {
 		t.Fatalf("❌ inner = %v %q, want TEXT hello", inner.GetType(), inner.GetText())
 	}
-	if notify.forwardTo != "ghost-1" || notify.sendTo != "ghost-1" {
-		t.Fatalf("❌ notifications = (%q, %q), want ghost-1 for both", notify.forwardTo, notify.sendTo)
+	if notify.forwardTo != target || notify.sendTo != target {
+		t.Fatalf("❌ notifications = (%q, %q), want %q for both", notify.forwardTo, notify.sendTo, target)
 	}
 	for _, item := range saved {
-		if item.Peer != "ghost-1" {
-			t.Fatalf("❌ SavedMessage peer = %q, want ghost-1", item.Peer)
+		if item.Peer != target {
+			t.Fatalf("❌ SavedMessage peer = %q, want %q", item.Peer, target)
 		}
 	}
 }
