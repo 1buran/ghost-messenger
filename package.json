@@ -21,15 +21,15 @@
   },
   "homepage": "https://github.com/1buran/ghost-messenger#readme",
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "alpinejs": "^3.17.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "alpinejs": "^3.17.6",
     "htmx-ext-response-targets": "^2.0.4",
     "htmx-ext-sse": "^2.2.4",
-    "htmx.org": "^2.0.10",
-    "lucide": "^1.47.0",
-    "npm-check-updates": "^23.1.0",
+    "htmx.org": "^2.0.11",
+    "lucide": "^1.94.0",
+    "npm-check-updates": "^23.1.1",
     "sugar-high": "^2.8.0",
-    "tailwindcss": "^4.3.3",
-    "vite": "^8.3.0"
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5"
   }
 }
