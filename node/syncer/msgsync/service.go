@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+
 	"github.com/1buran/ghost-messenger/domain"
 	"github.com/1buran/ghost-messenger/identity"
 	"github.com/1buran/ghost-messenger/logging"
@@ -97,8 +100,30 @@ func (s *Service) Response(
 	if err != nil {
 		return nil, fmt.Errorf("failed to load msglog events: %w", err)
 	}
+	events, err = fitEvents(events)
+	if err != nil {
+		return nil, err
+	}
 	logger.Success("msglog served", "peer", remote, "chat", chat, "events", len(events))
 	return &protocol.SyncMessagesResponse{Events: events}, nil
+}
+
+// fitEvents trims the page so the response frame stays within MaxMessageSize.
+// Every event is a length-delimited field of SyncMessagesResponse, so its wire
+// contribution is the field tag, the event length and the event itself.
+func fitEvents(events []*protocol.GhostMessagesLog) ([]*protocol.GhostMessagesLog, error) {
+	size := 0
+	tagSize := protowire.SizeTag(1)
+	for i, event := range events {
+		size += tagSize + protowire.SizeBytes(proto.Size(event))
+		if size > protocol.MaxMessageSize {
+			if i == 0 {
+				return nil, fmt.Errorf("failed to fit msglog event into sync frame: %d bytes", size)
+			}
+			return events[:i], nil
+		}
+	}
+	return events, nil
 }
 
 func (s *Service) authorize(

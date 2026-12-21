@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Message history sync limits each response page by the sync frame size, so
+  large inline images no longer block replication of later messages.
+
 ## [v0.43.2] - 2026-12-21
 
 ### Fixed

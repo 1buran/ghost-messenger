@@ -1,9 +1,12 @@
 package msgsync
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"testing"
+
+	"google.golang.org/protobuf/proto"
 
 	"github.com/1buran/ghost-messenger/identity"
 	"github.com/1buran/ghost-messenger/protocol"
@@ -118,6 +121,62 @@ func TestResponseLoadsSeenAndHave(t *testing.T) {
 	}
 	if loader.seen[origin] != 5 || !loader.have.Has(origin, 7) {
 		t.Fatalf("❌ seen/have = %v/%v", loader.seen, loader.have)
+	}
+}
+
+func TestResponseTrimsPageToFrameSize(t *testing.T) {
+	t.Parallel()
+
+	event := func(size int) *protocol.GhostMessagesLog {
+		return &protocol.GhostMessagesLog{
+			ChatId:   "account-a:account-b",
+			DeviceId: "device-b1",
+			Payload:  bytes.Repeat([]byte{1}, size),
+			Sign:     []byte("sign"),
+		}
+	}
+	first, second, third := event(3<<20), event(3<<20), event(3<<20)
+	loader := &fakeLoader{events: []*protocol.GhostMessagesLog{first, second, third}}
+	devices := &fakeDevices{entries: map[types.PeerID]identity.Entry{
+		"device-b1": {AccountID: "account-b", DeviceID: "device-b1"},
+	}}
+	service := newTestService(t, loader.Load, devices, &fakeCerts{}, "account-a")
+
+	response, err := service.Response(context.Background(), "device-b1", &protocol.SyncMessagesRequest{
+		ChatId: "account-a:account-b",
+		Limit:  50,
+	})
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(response.GetEvents()) != 2 || response.GetEvents()[0] != first || response.GetEvents()[1] != second {
+		t.Fatalf("❌ events = %d, want the first two events", len(response.GetEvents()))
+	}
+	if size := proto.Size(response); size > protocol.MaxMessageSize {
+		t.Fatalf("❌ response size = %d, want <= %d", size, protocol.MaxMessageSize)
+	}
+}
+
+func TestResponseRejectsOversizedEvent(t *testing.T) {
+	t.Parallel()
+
+	event := &protocol.GhostMessagesLog{
+		ChatId:   "account-a:account-b",
+		DeviceId: "device-b1",
+		Payload:  bytes.Repeat([]byte{1}, protocol.MaxMessageSize),
+		Sign:     []byte("sign"),
+	}
+	loader := &fakeLoader{events: []*protocol.GhostMessagesLog{event}}
+	devices := &fakeDevices{entries: map[types.PeerID]identity.Entry{
+		"device-b1": {AccountID: "account-b", DeviceID: "device-b1"},
+	}}
+	service := newTestService(t, loader.Load, devices, &fakeCerts{}, "account-a")
+
+	if _, err := service.Response(context.Background(), "device-b1", &protocol.SyncMessagesRequest{
+		ChatId: "account-a:account-b",
+		Limit:  50,
+	}); err == nil {
+		t.Fatal("❌ oversized event was accepted")
 	}
 }
 

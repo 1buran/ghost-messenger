@@ -142,10 +142,14 @@ func TestPullChatsRotatesChats(t *testing.T) {
 	mu.Lock()
 	gotRequests := append([]*protocol.SyncMessagesRequest(nil), requests...)
 	mu.Unlock()
-	if len(gotRequests) != 4 {
-		t.Fatalf("❌ requests = %d, want 4", len(gotRequests))
+	if len(gotRequests) != 6 {
+		t.Fatalf("❌ requests = %d, want 6", len(gotRequests))
 	}
-	wantChats := []string{string(chatB), string(chatC), string(chatB), string(chatC)}
+	wantChats := []string{
+		string(chatB), string(chatC),
+		string(chatB), string(chatC),
+		string(chatB), string(chatC),
+	}
 	for i, request := range gotRequests {
 		if request.GetChatId() != wantChats[i] {
 			t.Fatalf("❌ request %d chat = %q, want %q", i, request.GetChatId(), wantChats[i])

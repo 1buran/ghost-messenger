@@ -311,9 +311,9 @@ func (s *Syncer) ownChats(account types.GhostID) []types.GhostID {
 	return chats
 }
 
-// pullChats gives every chat one page per round. A chat that returns a short
-// page is caught up for this provider pass and leaves the remaining rounds; the
-// next connection or startup pass includes it again.
+// pullChats gives every chat one page per round and keeps a chat in the
+// rotation until the provider returns an empty page. A page may be shorter than
+// the limit when the next event would exceed the sync frame budget.
 func (s *Syncer) pullChats(
 	ctx context.Context,
 	account types.GhostID,
@@ -424,7 +424,7 @@ func (s *Syncer) pullPage(
 		applied++
 	}
 	progress := applied + skipped
-	return progress == len(events) && len(events) >= int(s.limit), applied, nil
+	return progress == len(events) && len(events) > 0, applied, nil
 }
 
 // skipRevoked advances the seen cursor over an event from a permanently
