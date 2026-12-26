@@ -98,9 +98,11 @@
   border: 1px solid #bc13fe;
 }
 
-/* Icons are CSS masks backed by generated Lucide rules in ghost-icons.css. */
+/* Icons are CSS masks backed by generated Lucide rules in ghost-icons.css.
+   Block display matches the preflight svg box; inline-block adds a line box
+   around icons inside buttons and grows their height by the line-height. */
 .gi {
-  display: inline-block;
+  display: block;
   vertical-align: middle;
   background-color: currentColor;
   -webkit-mask-image: var(--gi);

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Web client icons keep their previous vertical spacing inside buttons,
+  message controls and Settings device rows: the icon box uses block display
+  instead of inline-block, so it no longer adds a line box around itself.
+
 ## [v0.45.0] - 2026-12-27
 
 ### Backward Incompatible Changes
