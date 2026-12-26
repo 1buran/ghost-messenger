@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.45.0] - 2026-12-27
+
 ### Backward Incompatible Changes
 
 - Bot HTML messages no longer render Lucide `data-lucide` icon placeholders;
