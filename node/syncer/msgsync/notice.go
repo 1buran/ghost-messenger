@@ -50,7 +50,7 @@ func (s *Syncer) HandleNotice(stream network.Stream) {
 	remote := types.PeerID(stream.Conn().RemotePeer().String())
 	notice, err := protocol.ReadSyncNotice(stream)
 	if err != nil {
-		logger.Warn("sync messages incoming notice failed", "from", remote, "error", err)
+		logger.Warn("sync messages incoming request failed", "from", remote, "error", err)
 		return
 	}
 	entry, ok, err := s.devices.Verified(remote)
@@ -146,7 +146,7 @@ func (s *Syncer) queueNotice(peer types.PeerID, chat types.GhostID) {
 		return
 	}
 	if err := s.noticeStore.SaveRuntime(key, []byte("0")); err != nil {
-		logger.Warn("sync messages outgoing notice failed", "to", peer, "chat", chat, "error", err)
+		logger.Warn("sync messages outgoing response failed", "to", peer, "chat", chat, "error", err)
 	}
 }
 

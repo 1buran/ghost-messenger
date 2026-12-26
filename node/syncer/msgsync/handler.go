@@ -20,7 +20,7 @@ func (s *Service) Handle(stream network.Stream) {
 	remote := types.PeerID(stream.Conn().RemotePeer().String())
 	request, err := protocol.ReadSyncMessagesRequest(stream)
 	if err != nil {
-		logger.Warn("sync messages incoming request failed", "from", remote, "error", err)
+		logger.Warn("sync messages outgoing response failed", "to", remote, "error", err)
 		return
 	}
 
@@ -29,8 +29,8 @@ func (s *Service) Handle(stream network.Stream) {
 
 	response, err := s.Response(ctx, remote, request)
 	if err != nil {
-		logger.Warn("sync messages incoming request failed",
-			"from", remote, "chat", request.GetChatId(), "error", err)
+		logger.Warn("sync messages outgoing response failed",
+			"to", remote, "chat", request.GetChatId(), "error", err)
 		return
 	}
 	if _, err := protocol.WriteSyncMessagesResponse(stream, response); err != nil {

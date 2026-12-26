@@ -43,7 +43,7 @@ func (s *Syncer) HandleCerts(stream network.Stream) {
 	remote := types.PeerID(stream.Conn().RemotePeer().String())
 	frame, err := protocol.ReadSyncCerts(stream)
 	if err != nil {
-		certsLogger.Warn("sync certs incoming frame failed", "from", remote, "error", err)
+		certsLogger.Warn("sync certs incoming request failed", "from", remote, "error", err)
 		return
 	}
 
@@ -53,7 +53,7 @@ func (s *Syncer) HandleCerts(stream network.Stream) {
 	case protocol.GhostCertsSync_CERTS:
 		s.handleCerts(remote, frame)
 	default:
-		certsLogger.Warn("sync certs incoming frame unsupported", "from", remote, "type", frame.GetType())
+		certsLogger.Warn("sync certs incoming request unsupported", "from", remote, "type", frame.GetType())
 	}
 }
 
@@ -64,16 +64,16 @@ func (s *Syncer) handleCertsRequest(
 ) {
 	_, remoteEntry, err := s.authorize(remote)
 	if err != nil {
-		certsLogger.Warn("sync certs incoming request failed", "from", remote, "error", err)
+		certsLogger.Warn("sync certs outgoing response failed", "to", remote, "error", err)
 		return
 	}
 	if err := verifyCertsFrame(frame, remoteEntry.DevicePub); err != nil {
-		certsLogger.Warn("sync certs incoming request failed", "from", remote, "error", err)
+		certsLogger.Warn("sync certs outgoing response failed", "to", remote, "error", err)
 		return
 	}
 	states, err := s.roster.States()
 	if err != nil {
-		certsLogger.Warn("sync certs incoming request failed", "from", remote, "error", err)
+		certsLogger.Warn("sync certs outgoing response failed", "to", remote, "error", err)
 		return
 	}
 	known := make(map[string]struct{}, len(frame.GetKnownCerts()))
@@ -104,16 +104,16 @@ func (s *Syncer) handleCertsRequest(
 func (s *Syncer) handleCerts(remote types.PeerID, frame *protocol.GhostCertsSync) {
 	_, remoteEntry, err := s.authorize(remote)
 	if err != nil {
-		certsLogger.Warn("sync certs incoming response failed", "from", remote, "error", err)
+		certsLogger.Warn("sync certs incoming request failed", "from", remote, "error", err)
 		return
 	}
 	if err := verifyCertsFrame(frame, remoteEntry.DevicePub); err != nil {
-		certsLogger.Warn("sync certs incoming response failed", "from", remote, "error", err)
+		certsLogger.Warn("sync certs incoming request failed", "from", remote, "error", err)
 		return
 	}
 	states, err := s.roster.States()
 	if err != nil {
-		certsLogger.Warn("sync certs incoming response failed", "from", remote, "error", err)
+		certsLogger.Warn("sync certs incoming request failed", "from", remote, "error", err)
 		return
 	}
 	received := len(frame.GetCerts())
@@ -121,7 +121,7 @@ func (s *Syncer) handleCerts(remote types.PeerID, frame *protocol.GhostCertsSync
 	for _, cert := range frame.GetCerts() {
 		changed, err := s.applyCert(states, cert)
 		if err != nil {
-			certsLogger.Warn("sync certs incoming response failed", "from", remote, "error", err)
+			certsLogger.Warn("sync certs incoming request failed", "from", remote, "error", err)
 			continue
 		}
 		if changed {
@@ -129,7 +129,7 @@ func (s *Syncer) handleCerts(remote types.PeerID, frame *protocol.GhostCertsSync
 		}
 	}
 	if received > 0 {
-		certsLogger.Success("sync certs incoming response",
+		certsLogger.Success("sync certs incoming request",
 			"from", remote, "received", received, "applied", saved)
 	}
 	if saved > 0 {

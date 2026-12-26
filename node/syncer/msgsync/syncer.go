@@ -137,7 +137,7 @@ func (s *Syncer) ResyncConnected() {
 func (s *Syncer) trigger(provider types.PeerID) {
 	entry, ok, err := s.devices.Verified(provider)
 	if err != nil {
-		logger.Warn("sync messages outgoing trigger failed", "to", provider, "error", err)
+		logger.Warn("sync messages incoming request failed", "from", provider, "error", err)
 		return
 	}
 	if !ok || len(s.chatsFor(entry.AccountID)) == 0 {
@@ -157,7 +157,7 @@ func (s *Syncer) enqueue(request syncRequest) {
 	select {
 	case s.triggers <- request:
 	default:
-		logger.Warn("sync messages outgoing queue full", "to", request.provider)
+		logger.Warn("sync messages incoming request queue full", "from", request.provider)
 	}
 }
 
@@ -175,7 +175,7 @@ func (s *Syncer) run(ctx context.Context) {
 				continue
 			}
 			if _, err := s.syncProvider(ctx, s.account, request.provider, request.chat); err != nil {
-				logger.Warn("sync messages outgoing pass failed", "to", request.provider, "error", err)
+				logger.Warn("sync messages incoming request failed", "from", request.provider, "error", err)
 			}
 		}
 	}
@@ -289,8 +289,8 @@ func (s *Syncer) logStats(provider types.PeerID, stats syncStats, elapsed time.D
 	if stats.events == 0 {
 		return
 	}
-	logger.Success("sync messages outgoing complete",
-		"to", provider,
+	logger.Success("sync messages incoming request complete",
+		"from", provider,
 		"chats", stats.chats,
 		"applied", stats.events,
 		"duration", elapsed.Round(time.Millisecond))
@@ -352,8 +352,8 @@ func (s *Syncer) pullChats(
 			}
 			chat := domain.DirectChatID(s.account, peer)
 			if err != nil {
-				logger.Warn("sync messages outgoing request failed",
-					"to", provider, "chat", chat, "error", err)
+				logger.Warn("sync messages incoming request failed",
+					"from", provider, "chat", chat, "error", err)
 				notify(peer)
 				continue
 			}
@@ -372,7 +372,7 @@ func (s *Syncer) pullChats(
 				if received > applied {
 					args = append(args, "skipped", received-applied)
 				}
-				logger.Info("sync messages incoming response", args...)
+				logger.Info("sync messages incoming request", args...)
 			}
 			if more {
 				next = append(next, peer)

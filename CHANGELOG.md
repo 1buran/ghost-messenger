@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Sync log lines use paired `incoming request` and `outgoing response`
+  wording: received pages and certificate deltas are logged as `incoming
+  request` with `received`/`applied` counts, while served pages and
+  certificates are logged as `outgoing response` with `sent` counts.
+
 ## [v0.44.1] - 2026-12-26
 
 ### Fixed

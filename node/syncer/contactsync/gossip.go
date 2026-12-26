@@ -34,7 +34,7 @@ func (s *Syncer) handleConnected(conn network.Conn) {
 		ctx, cancel := context.WithTimeout(context.Background(), contactsSyncTimeout)
 		defer cancel()
 		if err := s.requestCerts(ctx, peer); err != nil {
-			certsLogger.Warn("sync certs outgoing request failed", "to", peer, "error", err)
+			certsLogger.Warn("sync certs incoming request failed", "from", peer, "error", err)
 		}
 	}()
 	if s.masterKey(local.AccountID) != nil {
