@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"time"
@@ -30,6 +31,20 @@ func certPayload(body *protocol.GhostDevice) ([]byte, error) {
 	payload = append(payload, certDomain...)
 	payload = append(payload, raw...)
 	return payload, nil
+}
+
+// CertFingerprint returns the SHA-256 digest of the canonical certificate
+// bytes. It changes whenever the signed body or its signature changes.
+func CertFingerprint(cert *protocol.GhostDeviceCert) ([]byte, error) {
+	if cert == nil || cert.GetBody() == nil {
+		return nil, ErrCertBody
+	}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(cert)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal device cert: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	return sum[:], nil
 }
 
 // IssueCert returns a device certificate signed by the account key. The device

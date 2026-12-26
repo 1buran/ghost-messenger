@@ -55,7 +55,7 @@ func (s *Syncer) sendPairContactsError(ctx context.Context, peer types.PeerID, i
 		Error: text,
 	}
 	if err := s.sendPairContactsFrame(ctx, peer, frame); err != nil {
-		logger.Warn("failed to send snapshot sync error", "peer", peer, "error", err)
+		logger.Warn("sync contacts outgoing error response failed", "to", peer, "error", err)
 	}
 }
 
@@ -76,7 +76,7 @@ func (s *Syncer) sendError(ctx context.Context, peer types.PeerID, id, text stri
 		Error: text,
 	}
 	if err := s.sendContactFrame(ctx, peer, frame); err != nil {
-		logger.Warn("failed to send contact sync error", "peer", peer, "error", err)
+		logger.Warn("sync contacts outgoing error response failed", "to", peer, "error", err)
 	}
 }
 
@@ -100,7 +100,7 @@ func (s *Syncer) sendNodesIfNeeded(ctx context.Context, accountID types.GhostID,
 	if err := s.sendNodesFrame(ctx, peer, frame, true); err != nil {
 		return err
 	}
-	logger.Success("nodes sync sent", "peer", peer, "version", version, "nodes", len(nodes))
+	logger.Success("sync nodes outgoing update", "to", peer, "version", version, "nodes", len(nodes))
 	return nil
 }
 
@@ -113,7 +113,7 @@ func (s *Syncer) sendNodesAck(ctx context.Context, peer types.PeerID, version ui
 	if err := s.sendNodesFrame(ctx, peer, frame, false); err != nil {
 		return err
 	}
-	logger.Info("nodes sync acknowledged", "peer", peer, "version", version)
+	logger.Info("sync nodes outgoing ack", "to", peer, "version", version)
 	return nil
 }
 

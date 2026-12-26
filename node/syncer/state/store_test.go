@@ -11,6 +11,7 @@ import (
 type fakeStore struct {
 	mu           sync.Mutex
 	certs        map[types.PeerID]*protocol.GhostDeviceCert
+	waiting      map[types.GhostID]map[types.PeerID]*protocol.GhostDeviceCert
 	runtime      map[string][]byte
 	nodesVersion uint64
 	nodes        []*protocol.GhostNode
@@ -19,6 +20,7 @@ type fakeStore struct {
 func newFakeStore(certs ...*protocol.GhostDeviceCert) *fakeStore {
 	store := &fakeStore{
 		certs:   make(map[types.PeerID]*protocol.GhostDeviceCert),
+		waiting: make(map[types.GhostID]map[types.PeerID]*protocol.GhostDeviceCert),
 		runtime: make(map[string][]byte),
 	}
 	for _, cert := range certs {
@@ -60,6 +62,42 @@ func (s *fakeStore) LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDev
 	for id, cert := range s.certs {
 		if !fn(id, cert) {
 			break
+		}
+	}
+	return nil
+}
+
+func (s *fakeStore) SaveWaitingCert(
+	account types.GhostID,
+	id types.PeerID,
+	cert *protocol.GhostDeviceCert,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.waiting[account] == nil {
+		s.waiting[account] = make(map[types.PeerID]*protocol.GhostDeviceCert)
+	}
+	s.waiting[account][id] = cert
+	return nil
+}
+
+func (s *fakeStore) DeleteWaitingCert(account types.GhostID, id types.PeerID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.waiting[account], id)
+	return nil
+}
+
+func (s *fakeStore) ListWaitingCerts(
+	fn func(account types.GhostID, id types.PeerID, cert *protocol.GhostDeviceCert) bool,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for account, certs := range s.waiting {
+		for id, cert := range certs {
+			if !fn(account, id, cert) {
+				return nil
+			}
 		}
 	}
 	return nil

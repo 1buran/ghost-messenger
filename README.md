@@ -572,7 +572,7 @@ done
 Rebuild protobuf things
 
 ```
-cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto file.proto device.proto device_control.proto pair_devices.proto pair_contacts.proto sync_contacts.proto sync_nodes.proto sync_messages.proto sync_notice.proto
+cd protocol && protoc --go_out=. --go_opt=paths=source_relative message.proto file.proto device.proto device_control.proto pair_devices.proto pair_contacts.proto sync_contacts.proto sync_certs.proto sync_nodes.proto sync_messages.proto sync_notice.proto
 ```
 
 ### web client
@@ -945,6 +945,7 @@ contact edits are accepted from every active account device.
 | `/ghost/pair/devices/1.0.0` | `GhostPairDevices` | master ↔ joiner | One-frame pairing stages. |
 | `/ghost/pair/contacts/1.0.0` | `GhostPairContacts` | joiner → master request, master → joiner snapshot | One-time contacts and nodes bootstrap after pairing. |
 | `/ghost/sync/contacts/2.0.0` | `GhostContactSync` | active account device ↔ active account device | Steady-state full-contact `PUSH` and `ACK`. |
+| `/ghost/sync/certs/1.0.0` | `GhostCertsSync` | active account device ↔ active account device | Device certificate deltas: `REQUEST` with known fingerprints, `CERTS` with missing certificates. |
 | `/ghost/sync/nodes/1.0.0` | `GhostNodesSync` | master → device `PUSH`, device → master `ACK` | Master-owned topology updates. |
 
 Every frame travels on its own short stream. The writer closes the stream and

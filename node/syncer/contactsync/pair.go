@@ -26,12 +26,12 @@ func (s *Syncer) HandlePairContacts(stream network.Stream) {
 	ctx, cancel := context.WithTimeout(context.Background(), contactsSyncTimeout)
 	defer cancel()
 
+	remote := types.PeerID(stream.Conn().RemotePeer().String())
 	frame, err := protocol.ReadPairContacts(stream)
 	if err != nil {
-		logger.Warn("failed to read snapshot sync frame", "error", err)
+		logger.Warn("sync contacts incoming frame failed", "from", remote, "error", err)
 		return
 	}
-	remote := types.PeerID(stream.Conn().RemotePeer().String())
 
 	switch frame.GetType() {
 	case protocol.GhostPairContacts_REQUEST:
@@ -39,9 +39,9 @@ func (s *Syncer) HandlePairContacts(stream network.Stream) {
 	case protocol.GhostPairContacts_SNAPSHOT:
 		s.handlePairContacts(ctx, remote, frame)
 	case protocol.GhostPairContacts_ERROR:
-		logger.Warn("snapshot sync rejected by peer", "peer", remote, "id", frame.GetId(), "error", frame.GetError())
+		logger.Warn("sync contacts outgoing request failed", "to", remote, "id", frame.GetId(), "error", frame.GetError())
 	default:
-		logger.Warn("unsupported snapshot sync frame", "peer", remote, "type", frame.GetType())
+		logger.Warn("sync contacts incoming frame unsupported", "from", remote, "type", frame.GetType())
 	}
 }
 
@@ -71,7 +71,7 @@ func (s *Syncer) RequestContacts(ctx context.Context) error {
 	}
 	if s.connect != nil {
 		if err := s.connect.Connect(ctx, masterID); err != nil {
-			logger.Warn("failed to find the account master in DHT", "peer", masterID, "error", err)
+			logger.Warn("sync contacts outgoing connect failed", "to", masterID, "error", err)
 		}
 	}
 	return s.sendPairContactsRequest(ctx, masterID)
@@ -94,22 +94,22 @@ func (s *Syncer) handlePairContactsRequest(ctx context.Context, remote types.Pee
 	}
 	snapshot, err := s.issueSnapshot(accountKey, local)
 	if err != nil {
-		logger.Warn("failed to build contact snapshot", "peer", remote, "error", err)
+		logger.Warn("sync contacts outgoing snapshot failed", "to", remote, "error", err)
 		s.sendPairContactsError(ctx, remote, frame.GetId(), "failed to build pair contacts")
 		return
 	}
 	if err := s.sendPairContacts(ctx, remote, snapshot); err != nil {
-		logger.Warn("failed to send contact snapshot", "peer", remote, "error", err)
+		logger.Warn("sync contacts outgoing snapshot failed", "to", remote, "error", err)
 		return
 	}
-	logger.Success("contact snapshot sent", "peer", remote,
+	logger.Success("sync contacts outgoing snapshot", "to", remote,
 		"contacts", len(snapshot.GetContacts()), "devices", len(snapshot.GetContactDeviceCerts()))
 }
 
 func (s *Syncer) handlePairContacts(ctx context.Context, remote types.PeerID, frame *protocol.GhostPairContacts) {
 	snapshot := frame.GetSnapshot()
 	if snapshot == nil {
-		logger.Warn("received pair contacts frame without a snapshot", "peer", remote)
+		logger.Warn("sync contacts incoming snapshot failed", "from", remote, "error", ErrSnapshotMissing)
 		return
 	}
 	local, err := s.localEntry()
@@ -121,35 +121,35 @@ func (s *Syncer) handlePairContacts(ctx context.Context, remote types.PeerID, fr
 	// frame signature is verified only when that certificate is available.
 	remoteEntry, ok, err := s.devices.Verified(remote)
 	if err != nil {
-		logger.Warn("failed to verify snapshot frame", "peer", remote, "error", err)
+		logger.Warn("sync contacts incoming snapshot failed", "from", remote, "error", err)
 		return
 	}
 	if ok {
 		if err := verifyPairContactsFrame(frame, remoteEntry.DevicePub); err != nil {
-			logger.Warn("failed to verify snapshot frame", "peer", remote, "error", err)
+			logger.Warn("sync contacts incoming snapshot failed", "from", remote, "error", err)
 			return
 		}
 	}
 	if err := VerifySnapshot(snapshot, local.AccountPub); err != nil {
-		logger.Warn("failed to verify contact snapshot", "peer", remote, "error", err)
+		logger.Warn("sync contacts incoming snapshot failed", "from", remote, "error", err)
 		return
 	}
 	if err := s.applySnapshot(local.AccountID, snapshot); err != nil {
-		logger.Warn("failed to apply contact snapshot", "peer", remote, "error", err)
+		logger.Warn("sync contacts incoming snapshot failed", "from", remote, "error", err)
 		return
 	}
-	logger.Success("contact snapshot applied", "peer", remote,
+	logger.Success("sync contacts incoming snapshot", "from", remote,
 		"contacts", len(snapshot.GetContacts()), "devices", len(snapshot.GetContactDeviceCerts()))
 	for _, contact := range snapshot.GetContacts() {
 		if err := s.acks.Register(
 			local.AccountID, remote, types.GhostID(contact.GetId()), contact.GetUpdatedAt(),
 		); err != nil {
-			logger.Warn("failed to record snapshot acknowledgement", "peer", remote, "error", err)
+			logger.Warn("sync contacts incoming snapshot ack failed", "from", remote, "error", err)
 		}
 	}
 	states, err := s.roster.States()
 	if err != nil {
-		logger.Warn("failed to load contact states after snapshot", "error", err)
+		logger.Warn("sync contacts outgoing ack failed", "to", remote, "error", err)
 		return
 	}
 	acks := make([]*protocol.GhostContactAck, 0, len(states))
@@ -161,12 +161,12 @@ func (s *Syncer) handlePairContacts(ctx context.Context, remote types.PeerID, fr
 	}
 	if len(acks) > 0 {
 		if err := s.sendAck(ctx, remote, acks); err != nil {
-			logger.Warn("failed to acknowledge pair contacts", "peer", remote, "error", err)
+			logger.Warn("sync contacts outgoing ack failed", "to", remote, "error", err)
 		}
 	}
 	if nodes := snapshot.GetNodes(); nodes != nil && nodes.GetVersion() != 0 {
 		if err := s.sendNodesAck(ctx, remote, nodes.GetVersion()); err != nil {
-			logger.Warn("failed to acknowledge pair contacts nodes", "peer", remote, "error", err)
+			logger.Warn("sync nodes outgoing ack failed", "to", remote, "error", err)
 		}
 	}
 	if notifier, ok := s.notify.(SnapshotApplied); ok {
@@ -211,6 +211,7 @@ func (s *Syncer) applySnapshot(accountID types.GhostID, snapshot *protocol.Ghost
 	if err := s.saveContactDeviceCerts(states, snapshot.GetContactDeviceCerts()); err != nil {
 		return fmt.Errorf("failed to save snapshot contact devices: %w", err)
 	}
+	s.promoteWaitingCerts()
 	if nodes := snapshot.GetNodes(); nodes != nil && nodes.GetVersion() != 0 {
 		accepted, err := s.nodes.Apply(nodes.GetVersion(), nodes.GetNodes())
 		if err != nil {
@@ -221,7 +222,7 @@ func (s *Syncer) applySnapshot(accountID types.GhostID, snapshot *protocol.Ghost
 				return err
 			}
 			if err := s.pruneAccountCerts(accountID, nodes.GetNodes()); err != nil {
-				logger.Warn("failed to prune removed account devices", "error", err)
+				logger.Warn("sync contacts prune failed", "error", err)
 			}
 		}
 	}

@@ -73,6 +73,8 @@ type Syncer struct {
 	notify     Notifier
 	connect    Connector
 
+	certsApplied func()
+
 	acks    *state.ContactAcks
 	devices *state.Devices
 	nodes   *state.Nodes
@@ -153,9 +155,16 @@ func (s *Syncer) NotifyStatus() {
 	s.notify.ContactsStatus(s.Synced())
 }
 
+// SetCertsApplied installs a callback invoked after new contact device
+// certificates are stored, so message sync can retry their events.
+func (s *Syncer) SetCertsApplied(fn func()) {
+	s.certsApplied = fn
+}
+
 // ContactChanged implements contacts.Observer. The state is already durable;
 // this is a best-effort live push to the connected account devices.
 func (s *Syncer) ContactChanged(contacts.State) {
+	s.promoteWaitingCerts()
 	if s.Synced() {
 		if s.notify != nil {
 			s.notify.ContactsMerged()
@@ -183,8 +192,9 @@ func (s *Syncer) Start(ctx context.Context) {
 	})
 
 	if err := s.RefreshNodes(); err != nil {
-		logger.Warn("failed to initialize account nodes", "error", err)
+		logger.Warn("sync nodes init failed", "error", err)
 	}
+	s.promoteWaitingCerts()
 }
 
 func (s *Syncer) authorize(remote types.PeerID) (identity.Entry, identity.Entry, error) {
@@ -237,7 +247,7 @@ func (s *Syncer) purgeRemote(id types.GhostID) {
 	}
 	go func() {
 		if err := purger.Purge(id); err != nil {
-			logger.Warn("failed to purge deleted contact", "contact", id, "error", err)
+			logger.Warn("sync contacts purge failed", "contact", id, "error", err)
 		}
 	}()
 }

@@ -18,12 +18,12 @@ func (s *Syncer) Handle(stream network.Stream) {
 	ctx, cancel := context.WithTimeout(context.Background(), contactsSyncTimeout)
 	defer cancel()
 
+	remote := types.PeerID(stream.Conn().RemotePeer().String())
 	frame, err := protocol.ReadSyncContacts(stream)
 	if err != nil {
-		logger.Warn("failed to read contact sync frame", "error", err)
+		logger.Warn("sync contacts incoming frame failed", "from", remote, "error", err)
 		return
 	}
-	remote := types.PeerID(stream.Conn().RemotePeer().String())
 
 	switch frame.GetType() {
 	case protocol.GhostContactSync_PUSH:
@@ -34,9 +34,9 @@ func (s *Syncer) Handle(stream network.Stream) {
 	case protocol.GhostContactSync_ACK:
 		s.handleAck(remote, frame)
 	case protocol.GhostContactSync_ERROR:
-		logger.Warn("contact sync rejected by peer", "peer", remote, "id", frame.GetId(), "error", frame.GetError())
+		logger.Warn("sync contacts outgoing request failed", "to", remote, "id", frame.GetId(), "error", frame.GetError())
 	default:
-		logger.Warn("unsupported contact sync frame", "peer", remote, "type", frame.GetType())
+		logger.Warn("sync contacts incoming frame unsupported", "from", remote, "type", frame.GetType())
 	}
 }
 
@@ -47,7 +47,7 @@ func (s *Syncer) handlePush(ctx context.Context, remote types.PeerID, frame *pro
 		return
 	}
 	if err := verifyContactFrame(frame, remoteEntry.DevicePub); err != nil {
-		logger.Warn("failed to verify contact sync frame", "peer", remote, "error", err)
+		logger.Warn("sync contacts incoming push failed", "from", remote, "error", err)
 		return
 	}
 	if len(frame.GetContacts()) == 0 {
@@ -60,16 +60,16 @@ func (s *Syncer) handlePush(ctx context.Context, remote types.PeerID, frame *pro
 	for _, incoming := range frame.GetContacts() {
 		state, err := contactStateFromProto(incoming)
 		if err != nil {
-			logger.Warn("failed to decode contact state", "peer", remote, "error", err)
+			logger.Warn("sync contacts incoming push failed", "from", remote, "error", err)
 			continue
 		}
 		if err := ValidateState(state); err != nil {
-			logger.Warn("rejected contact state", "peer", remote, "contact", state.Record.ID, "error", err)
+			logger.Warn("sync contacts incoming push rejected", "from", remote, "contact", state.Record.ID, "error", err)
 			continue
 		}
 		cur, changed, err := s.roster.MergeState(state)
 		if err != nil {
-			logger.Warn("failed to merge contact state", "peer", remote, "contact", state.Record.ID, "error", err)
+			logger.Warn("sync contacts incoming push failed", "from", remote, "contact", state.Record.ID, "error", err)
 			continue
 		}
 		if changed {
@@ -79,7 +79,7 @@ func (s *Syncer) handlePush(ctx context.Context, remote types.PeerID, frame *pro
 			s.purgeRemote(cur.Record.ID)
 		}
 		if err := s.acks.Register(local.AccountID, remote, cur.Record.ID, state.UpdatedAt); err != nil {
-			logger.Warn("failed to record contact sync acknowledgement", "peer", remote, "error", err)
+			logger.Warn("sync contacts incoming push failed", "from", remote, "error", err)
 		}
 		if !changed && cur.UpdatedAt > state.UpdatedAt {
 			// The peer is behind: its ACK carries our timestamp, but it still
@@ -91,18 +91,17 @@ func (s *Syncer) handlePush(ctx context.Context, remote types.PeerID, frame *pro
 			UpdatedAt: cur.UpdatedAt,
 		})
 	}
-	if len(acks) > 0 {
-		logger.Info("contacts sync received",
-			"peer", remote, "contacts", len(acks), "applied", applied)
-	}
+	s.promoteWaitingCerts()
+	logger.Info("sync contacts incoming push",
+		"from", remote, "received", len(frame.GetContacts()), "applied", applied)
 	if len(newer) > 0 {
 		if err := s.sendPush(ctx, remote, newer); err != nil {
-			logger.Warn("failed to return newer contact states", "peer", remote, "error", err)
+			logger.Warn("sync contacts outgoing push failed", "to", remote, "error", err)
 		}
 	}
 	if len(acks) > 0 {
 		if err := s.sendAck(ctx, remote, acks); err != nil {
-			logger.Warn("failed to acknowledge contact states", "peer", remote, "error", err)
+			logger.Warn("sync contacts outgoing ack failed", "to", remote, "error", err)
 		}
 	}
 }
@@ -120,7 +119,7 @@ func (s *Syncer) handleAck(remote types.PeerID, frame *protocol.GhostContactSync
 			continue
 		}
 		if err := s.acks.Register(local.AccountID, remote, types.GhostID(ack.GetContactId()), ack.GetUpdatedAt()); err != nil {
-			logger.Warn("failed to store contact sync acknowledgement", "peer", remote, "error", err)
+			logger.Warn("sync contacts incoming ack failed", "from", remote, "error", err)
 		}
 	}
 }

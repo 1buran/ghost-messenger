@@ -247,6 +247,28 @@ func (s Storage) DeleteDevice(id types.PeerID) error {
 // BlockDevice permanently forbids automatic certificate import for id.
 func (s Storage) BlockDevice(id types.PeerID) error { return s.devices.Block(id) }
 
+// SaveWaitingCert stores a contact device certificate until its contact state
+// is known.
+func (s Storage) SaveWaitingCert(
+	account types.GhostID,
+	id types.PeerID,
+	cert *protocol.GhostDeviceCert,
+) error {
+	return s.devices.SaveWaitingCert(account, id, cert)
+}
+
+// DeleteWaitingCert removes a stored waiting contact device certificate.
+func (s Storage) DeleteWaitingCert(account types.GhostID, id types.PeerID) error {
+	return s.devices.DeleteWaitingCert(account, id)
+}
+
+// ListWaitingCerts iterates over waiting contact device certificates.
+func (s Storage) ListWaitingCerts(
+	fn func(account types.GhostID, id types.PeerID, cert *protocol.GhostDeviceCert) bool,
+) error {
+	return s.devices.ListWaitingCerts(fn)
+}
+
 // DeviceBlocked reports whether the device was revoked.
 func (s Storage) DeviceBlocked(id types.PeerID) (bool, error) { return s.devices.Blocked(id) }
 

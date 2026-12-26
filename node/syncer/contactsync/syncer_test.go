@@ -471,6 +471,8 @@ func (f *fakeNotifier) Devices() {}
 type testStore struct {
 	mu           sync.Mutex
 	certs        map[types.PeerID]*protocol.GhostDeviceCert
+	waiting      map[types.GhostID]map[types.PeerID]*protocol.GhostDeviceCert
+	blocked      map[types.PeerID]bool
 	runtime      map[string][]byte
 	nodesVersion uint64
 	nodes        []*protocol.GhostNode
@@ -479,6 +481,8 @@ type testStore struct {
 func newTestStore(certs ...*protocol.GhostDeviceCert) *testStore {
 	store := &testStore{
 		certs:   make(map[types.PeerID]*protocol.GhostDeviceCert),
+		waiting: make(map[types.GhostID]map[types.PeerID]*protocol.GhostDeviceCert),
+		blocked: make(map[types.PeerID]bool),
 		runtime: make(map[string][]byte),
 	}
 	for _, cert := range certs {
@@ -512,7 +516,11 @@ func (s *testStore) DeleteDevice(id types.PeerID) error {
 	return nil
 }
 
-func (s *testStore) DeviceBlocked(types.PeerID) (bool, error) { return false, nil }
+func (s *testStore) DeviceBlocked(id types.PeerID) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.blocked[id], nil
+}
 
 func (s *testStore) LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error {
 	s.mu.Lock()
@@ -520,6 +528,42 @@ func (s *testStore) LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDev
 	for id, cert := range s.certs {
 		if !fn(id, cert) {
 			break
+		}
+	}
+	return nil
+}
+
+func (s *testStore) SaveWaitingCert(
+	account types.GhostID,
+	id types.PeerID,
+	cert *protocol.GhostDeviceCert,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.waiting[account] == nil {
+		s.waiting[account] = make(map[types.PeerID]*protocol.GhostDeviceCert)
+	}
+	s.waiting[account][id] = cert
+	return nil
+}
+
+func (s *testStore) DeleteWaitingCert(account types.GhostID, id types.PeerID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.waiting[account], id)
+	return nil
+}
+
+func (s *testStore) ListWaitingCerts(
+	fn func(account types.GhostID, id types.PeerID, cert *protocol.GhostDeviceCert) bool,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for account, certs := range s.waiting {
+		for id, cert := range certs {
+			if !fn(account, id, cert) {
+				return nil
+			}
 		}
 	}
 	return nil

@@ -47,7 +47,7 @@ func (s *Syncer) ingest(event *protocol.GhostMessagesLog, account types.GhostID)
 	if err := s.handle(account, peer, message, event.GetPayload()); err != nil {
 		// Keep seen behind the event: the projection must be retried. The
 		// alternative advances the cursor and permanently loses the update.
-		logger.Warn("failed to apply replicated msglog event",
+		logger.Warn("sync messages apply failed",
 			"chat", event.GetChatId(), "id", message.GetId(), "error", err)
 		return fmt.Errorf("failed to apply replicated msglog event: %w", err)
 	}

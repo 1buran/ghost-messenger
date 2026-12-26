@@ -30,6 +30,13 @@ func (s *Syncer) handleConnected(conn network.Conn) {
 		defer cancel()
 		s.gossipContactChangesTo(ctx, local.AccountID, peer)
 	}()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), contactsSyncTimeout)
+		defer cancel()
+		if err := s.requestCerts(ctx, peer); err != nil {
+			certsLogger.Warn("sync certs outgoing request failed", "to", peer, "error", err)
+		}
+	}()
 	if s.masterKey(local.AccountID) != nil {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), contactsSyncTimeout)
@@ -79,12 +86,12 @@ func (s *Syncer) gossipContactChanges() {
 func (s *Syncer) gossipContactChangesTo(ctx context.Context, accountID types.GhostID, peer types.PeerID) {
 	states, err := s.roster.States()
 	if err != nil {
-		logger.Warn("failed to load contact states for gossip", "peer", peer, "error", err)
+		logger.Warn("sync contacts outgoing push failed", "to", peer, "error", err)
 		return
 	}
 	acked, err := s.acks.Load(accountID, peer)
 	if err != nil {
-		logger.Warn("failed to load contact sync acks", "peer", peer, "error", err)
+		logger.Warn("sync contacts outgoing push failed", "to", peer, "error", err)
 		return
 	}
 
@@ -97,7 +104,7 @@ func (s *Syncer) gossipContactChangesTo(ctx context.Context, accountID types.Gho
 		}
 		count := len(pending)
 		if err := s.sendPush(ctx, peer, pending); err != nil {
-			logger.Warn("failed to push contacts", "peer", peer, "error", err)
+			logger.Warn("sync contacts outgoing push failed", "to", peer, "error", err)
 		} else {
 			pushed += count
 		}
@@ -116,7 +123,7 @@ func (s *Syncer) gossipContactChangesTo(ctx context.Context, accountID types.Gho
 
 	flush()
 	if pushed > 0 {
-		logger.Success("contacts sync complete", "peer", peer, "contacts", pushed)
+		logger.Success("sync contacts outgoing complete", "to", peer, "sent", pushed)
 	}
 
 	if s.masterKey(accountID) != nil {
@@ -153,10 +160,10 @@ func (s *Syncer) connectAllNodes(ctx context.Context) {
 		cancel()
 		if err != nil {
 			if ctx.Err() == nil {
-				logger.Warn("failed to connect to account device", "peer", peer, "error", err)
+				logger.Warn("sync contacts outgoing connect failed", "to", peer, "error", err)
 			}
 			continue
 		}
-		logger.Success("connected to account device", "peer", peer)
+		logger.Success("sync contacts outgoing connect", "to", peer)
 	}
 }

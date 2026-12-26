@@ -16,6 +16,11 @@ type DeviceStore interface {
 	DeleteDevice(id types.PeerID) error
 	DeviceBlocked(id types.PeerID) (bool, error)
 	LoadDevices(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error
+	SaveWaitingCert(account types.GhostID, id types.PeerID, cert *protocol.GhostDeviceCert) error
+	DeleteWaitingCert(account types.GhostID, id types.PeerID) error
+	ListWaitingCerts(
+		fn func(account types.GhostID, id types.PeerID, cert *protocol.GhostDeviceCert) bool,
+	) error
 }
 
 // Devices is a light container for account device certificates.
@@ -77,4 +82,26 @@ func (d *Devices) Delete(id types.PeerID) error {
 // Each iterates over the stored device certificates.
 func (d *Devices) Each(fn func(id types.PeerID, cert *protocol.GhostDeviceCert) bool) error {
 	return d.store.LoadDevices(fn)
+}
+
+// SaveWaitingCert stores a contact device certificate until its contact state
+// is known.
+func (d *Devices) SaveWaitingCert(
+	account types.GhostID,
+	id types.PeerID,
+	cert *protocol.GhostDeviceCert,
+) error {
+	return d.store.SaveWaitingCert(account, id, cert)
+}
+
+// DeleteWaitingCert removes a stored waiting contact device certificate.
+func (d *Devices) DeleteWaitingCert(account types.GhostID, id types.PeerID) error {
+	return d.store.DeleteWaitingCert(account, id)
+}
+
+// ListWaitingCerts iterates over waiting contact device certificates.
+func (d *Devices) ListWaitingCerts(
+	fn func(account types.GhostID, id types.PeerID, cert *protocol.GhostDeviceCert) bool,
+) error {
+	return d.store.ListWaitingCerts(fn)
 }

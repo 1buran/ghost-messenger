@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"strings"
@@ -181,6 +182,41 @@ func TestVerifyCertRejectsInvalidSignature(t *testing.T) {
 	}
 	if _, err := VerifyCert(cert); err != nil {
 		t.Fatalf("VerifyCert(valid) error = %v", err)
+	}
+}
+
+func TestCertFingerprint(t *testing.T) {
+	t.Parallel()
+
+	account := newTestKey(t)
+	device := newTestKey(t)
+	cert := newTestCert(t, account, device.GetPublic())
+
+	first, err := CertFingerprint(cert)
+	if err != nil {
+		t.Fatalf("CertFingerprint() error = %v", err)
+	}
+	second, err := CertFingerprint(proto.Clone(cert).(*protocol.GhostDeviceCert))
+	if err != nil {
+		t.Fatalf("CertFingerprint(clone) error = %v", err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatalf("CertFingerprint() is not deterministic: %x != %x", first, second)
+	}
+
+	changed, err := IssueCert(account, device.GetPublic(), "tablet", false, time.Unix(2, 0))
+	if err != nil {
+		t.Fatalf("IssueCert() error = %v", err)
+	}
+	other, err := CertFingerprint(changed)
+	if err != nil {
+		t.Fatalf("CertFingerprint(changed) error = %v", err)
+	}
+	if bytes.Equal(first, other) {
+		t.Fatal("CertFingerprint() did not change for a different certificate")
+	}
+	if _, err := CertFingerprint(nil); !errors.Is(err, ErrCertBody) {
+		t.Fatalf("CertFingerprint(nil) error = %v, want %v", err, ErrCertBody)
 	}
 }
 

@@ -22,6 +22,11 @@ const (
 	// SyncContactsStreamID carries steady-state contact frames between account devices.
 	SyncContactsStreamID = "/ghost/sync/contacts/2.0.0"
 
+	// SyncCertsStreamID carries additive, update-only device certificate deltas
+	// between account devices. Revocation and removal are handled by the signed
+	// device list and nodes sync streams.
+	SyncCertsStreamID = "/ghost/sync/certs/1.0.0"
+
 	// SyncNodesStreamID carries the master-owned account node list.
 	SyncNodesStreamID = "/ghost/sync/nodes/1.0.0"
 

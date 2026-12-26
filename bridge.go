@@ -144,6 +144,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		protocol.PairDevicesStreamID,
 		protocol.PairContactsStreamID,
 		protocol.SyncContactsStreamID,
+		protocol.SyncCertsStreamID,
 		protocol.SyncNodesStreamID,
 		protocol.SyncMessagesStreamID,
 		protocol.SyncNoticeStreamID,
@@ -378,6 +379,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 		logger.Error("create contact sync service failed", "error", err)
 		return
 	}
+	syncContacts.SetCertsApplied(msgSync.ResyncConnected)
 	// Start contact sync before discovery. Start registers the libp2p notifiee
 	// and initializes the account nodes; discovery dials those nodes as soon as
 	// its first scan finds them. If discovery starts first, it can connect
@@ -601,6 +603,7 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	// setting up P2P stream handlers:
 	h.SetStreamHandler(protocol.ChatStreamID, node.GhostMessageStreamHandler(ctx, roster, dispatcher, devices, meet))
 	h.SetStreamHandler(protocol.SyncContactsStreamID, syncContacts.Handle)
+	h.SetStreamHandler(protocol.SyncCertsStreamID, syncContacts.HandleCerts)
 	h.SetStreamHandler(protocol.SyncNodesStreamID, syncContacts.HandleNodes)
 	h.SetStreamHandler(protocol.DeviceControlStreamID, devices.HandleControl)
 	h.SetStreamHandler(protocol.PairContactsStreamID, syncContacts.HandlePairContacts)

@@ -1,0 +1,29 @@
+syntax = "proto3";
+package protocol;
+
+import "device.proto";
+
+option go_package = "github.com/1buran/ghost-messenger/protocol";
+
+// GhostCertsSync is an additive, update-only delta exchange of device
+// certificates between active account devices. REQUEST carries SHA-256
+// fingerprints of certificates the sender already has; CERTS carries only the
+// certificates the receiver is missing.
+//
+// Revocation and removal are not part of this stream: they are handled
+// authoritatively by the existing signed device list and nodes sync mechanics.
+// A missing certificate in CERTS never implies that the receiver must delete
+// one.
+message GhostCertsSync {
+  enum Type {
+    REQUEST = 0;
+    CERTS = 1;
+  }
+
+  Type type = 1;
+  // SHA-256 fingerprints of device certificates the sender already has.
+  repeated bytes known_certs = 2;
+  // Device certificates the receiver is missing.
+  repeated GhostDeviceCert certs = 3;
+  bytes sign = 4;
+}

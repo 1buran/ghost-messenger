@@ -104,7 +104,7 @@ func (s *Service) Response(
 	if err != nil {
 		return nil, err
 	}
-	logger.Success("msglog served", "peer", remote, "chat", chat, "events", len(events))
+	logger.Success("sync messages incoming request", "from", remote, "chat", chat, "sent", len(events))
 	return &protocol.SyncMessagesResponse{Events: events}, nil
 }
 

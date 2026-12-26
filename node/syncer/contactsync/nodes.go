@@ -27,12 +27,12 @@ func (s *Syncer) HandleNodes(stream network.Stream) {
 	ctx, cancel := context.WithTimeout(context.Background(), contactsSyncTimeout)
 	defer cancel()
 
+	remote := types.PeerID(stream.Conn().RemotePeer().String())
 	frame, err := protocol.ReadSyncNodes(stream)
 	if err != nil {
-		logger.Warn("failed to read nodes sync frame", "error", err)
+		logger.Warn("sync nodes incoming frame failed", "from", remote, "error", err)
 		return
 	}
-	remote := types.PeerID(stream.Conn().RemotePeer().String())
 
 	switch frame.GetType() {
 	case protocol.GhostNodesSync_PUSH:
@@ -40,9 +40,9 @@ func (s *Syncer) HandleNodes(stream network.Stream) {
 	case protocol.GhostNodesSync_ACK:
 		s.handleNodesAck(remote, frame)
 	case protocol.GhostNodesSync_ERROR:
-		logger.Warn("nodes sync rejected by peer", "peer", remote, "error", frame.GetError())
+		logger.Warn("sync nodes outgoing update failed", "to", remote, "error", frame.GetError())
 	default:
-		logger.Warn("unsupported nodes sync frame", "peer", remote, "type", frame.GetType())
+		logger.Warn("sync nodes incoming frame unsupported", "from", remote, "type", frame.GetType())
 	}
 }
 
@@ -56,7 +56,7 @@ func (s *Syncer) handleNodesPush(ctx context.Context, remote types.PeerID, frame
 		return
 	}
 	if err := verifyNodesFrame(frame, local.AccountPub); err != nil {
-		logger.Warn("failed to verify nodes frame", "peer", remote, "error", err)
+		logger.Warn("sync nodes incoming update failed", "from", remote, "error", err)
 		return
 	}
 	nodes := frame.GetNodes()
@@ -64,29 +64,29 @@ func (s *Syncer) handleNodesPush(ctx context.Context, remote types.PeerID, frame
 		return
 	}
 	if err := verifyNodes(nodes, local.AccountPub); err != nil {
-		logger.Warn("failed to verify nodes", "peer", remote, "error", err)
+		logger.Warn("sync nodes incoming update failed", "from", remote, "error", err)
 		return
 	}
 	accepted, err := s.nodes.Apply(nodes.GetVersion(), nodes.GetNodes())
 	if err != nil {
-		logger.Warn("failed to apply nodes", "error", err)
+		logger.Warn("sync nodes incoming update failed", "from", remote, "error", err)
 		return
 	}
 	if accepted {
 		if err := s.saveNodeCerts(nodes.GetNodes()); err != nil {
-			logger.Warn("failed to save nodes device certificates", "error", err)
+			logger.Warn("sync nodes incoming update failed", "from", remote, "error", err)
 			return
 		}
 		if err := s.pruneAccountCerts(local.AccountID, nodes.GetNodes()); err != nil {
-			logger.Warn("failed to prune removed account devices", "error", err)
+			logger.Warn("sync nodes prune failed", "from", remote, "error", err)
 		}
 	}
 	if err := s.sendNodesAck(ctx, remote, nodes.GetVersion()); err != nil {
-		logger.Warn("failed to acknowledge nodes", "peer", remote, "error", err)
+		logger.Warn("sync nodes outgoing ack failed", "to", remote, "error", err)
 		return
 	}
 	if accepted {
-		logger.Success("nodes sync applied", "peer", remote,
+		logger.Success("sync nodes incoming update", "from", remote,
 			"version", nodes.GetVersion(), "nodes", len(nodes.GetNodes()))
 	}
 }
@@ -112,7 +112,7 @@ func (s *Syncer) handleNodesAck(remote types.PeerID, frame *protocol.GhostNodesS
 		return value, true, nil
 	})
 	if err != nil {
-		logger.Warn("failed to store nodes acknowledgement", "peer", remote, "error", err)
+		logger.Warn("sync nodes incoming ack failed", "from", remote, "error", err)
 	}
 }
 
@@ -156,7 +156,7 @@ func (s *Syncer) RefreshNodes() error {
 		return err
 	}
 	if err := s.pruneAccountCerts(local.AccountID, nodes); err != nil {
-		logger.Warn("failed to prune removed account devices", "error", err)
+		logger.Warn("sync nodes prune failed", "error", err)
 	}
 	// Best-effort push; offline devices get the pending version on connect.
 	go s.gossipNodes()

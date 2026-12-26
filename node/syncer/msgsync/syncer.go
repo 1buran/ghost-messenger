@@ -122,6 +122,11 @@ func (s *Syncer) Start(ctx context.Context) {
 
 	go s.run(ctx)
 	go s.runNotices(ctx)
+	s.ResyncConnected()
+}
+
+// ResyncConnected queues a sync pass for every connected provider.
+func (s *Syncer) ResyncConnected() {
 	for _, id := range s.host.Network().Peers() {
 		s.trigger(types.PeerID(id.String()))
 	}
@@ -132,7 +137,7 @@ func (s *Syncer) Start(ctx context.Context) {
 func (s *Syncer) trigger(provider types.PeerID) {
 	entry, ok, err := s.devices.Verified(provider)
 	if err != nil {
-		logger.Warn("failed to verify msg sync peer", "peer", provider, "error", err)
+		logger.Warn("sync messages outgoing trigger failed", "to", provider, "error", err)
 		return
 	}
 	if !ok || len(s.chatsFor(entry.AccountID)) == 0 {
@@ -152,7 +157,7 @@ func (s *Syncer) enqueue(request syncRequest) {
 	select {
 	case s.triggers <- request:
 	default:
-		logger.Warn("msg sync trigger queue is full", "peer", request.provider)
+		logger.Warn("sync messages outgoing queue full", "to", request.provider)
 	}
 }
 
@@ -170,7 +175,7 @@ func (s *Syncer) run(ctx context.Context) {
 				continue
 			}
 			if _, err := s.syncProvider(ctx, s.account, request.provider, request.chat); err != nil {
-				logger.Warn("msg sync pass failed", "peer", request.provider, "error", err)
+				logger.Warn("sync messages outgoing pass failed", "to", request.provider, "error", err)
 			}
 		}
 	}
@@ -284,10 +289,10 @@ func (s *Syncer) logStats(provider types.PeerID, stats syncStats, elapsed time.D
 	if stats.events == 0 {
 		return
 	}
-	logger.Success("msg sync complete",
-		"peer", provider,
+	logger.Success("sync messages outgoing complete",
+		"to", provider,
 		"chats", stats.chats,
-		"events", stats.events,
+		"applied", stats.events,
 		"duration", elapsed.Round(time.Millisecond))
 }
 
@@ -334,7 +339,7 @@ func (s *Syncer) pullChats(
 	for len(pending) > 0 {
 		next := make([]types.GhostID, 0, len(pending))
 		for _, peer := range pending {
-			more, count, err := s.pullPage(ctx, account, provider, peer)
+			more, received, applied, err := s.pullPage(ctx, account, provider, peer)
 			if err != nil {
 				// A certificate announce may still be in flight on a fresh
 				// connection. Retry the page once before dropping the chat.
@@ -343,23 +348,31 @@ func (s *Syncer) pullChats(
 					return stats
 				case <-time.After(500 * time.Millisecond):
 				}
-				more, count, err = s.pullPage(ctx, account, provider, peer)
+				more, received, applied, err = s.pullPage(ctx, account, provider, peer)
 			}
+			chat := domain.DirectChatID(s.account, peer)
 			if err != nil {
-				logger.Warn("msg sync chat failed", "peer", provider, "contact", peer, "error", err)
+				logger.Warn("sync messages outgoing request failed",
+					"to", provider, "chat", chat, "error", err)
 				notify(peer)
 				continue
 			}
-			if count > 0 {
-				stats.events += count
+			if applied > 0 {
+				stats.events += applied
 				if !seenChats[peer] {
 					seenChats[peer] = true
 					stats.chats++
 				}
-				logger.Info("msg sync chat",
-					"peer", provider,
-					"chat", domain.DirectChatID(s.account, peer),
-					"events", count)
+				args := []any{
+					"to", provider,
+					"chat", chat,
+					"received", received,
+					"applied", applied,
+				}
+				if received > applied {
+					args = append(args, "skipped", received-applied)
+				}
+				logger.Info("sync messages outgoing request", args...)
 			}
 			if more {
 				next = append(next, peer)
@@ -377,19 +390,19 @@ func (s *Syncer) pullPage(
 	account types.GhostID,
 	provider types.PeerID,
 	peer types.GhostID,
-) (bool, int, error) {
+) (bool, int, int, error) {
 	chat := domain.DirectChatID(account, peer)
 	if chat == "" {
-		return false, 0, errors.New("chat is empty")
+		return false, 0, 0, errors.New("chat is empty")
 	}
 
 	seen, err := s.store.SeenVector(chat)
 	if err != nil {
-		return false, 0, fmt.Errorf("failed to load seen vector: %w", err)
+		return false, 0, 0, fmt.Errorf("failed to load seen vector: %w", err)
 	}
 	have, err := s.store.Have(chat, seen)
 	if err != nil {
-		return false, 0, fmt.Errorf("failed to load have set: %w", err)
+		return false, 0, 0, fmt.Errorf("failed to load have set: %w", err)
 	}
 
 	response, err := s.Fetch(ctx, provider, &protocol.SyncMessagesRequest{
@@ -399,7 +412,7 @@ func (s *Syncer) pullPage(
 		Have:   haveCursors(have),
 	})
 	if err != nil {
-		return false, 0, fmt.Errorf("failed to fetch msglog page: %w", err)
+		return false, 0, 0, fmt.Errorf("failed to fetch msglog page: %w", err)
 	}
 
 	events := response.GetEvents()
@@ -408,7 +421,7 @@ func (s *Syncer) pullPage(
 	for _, event := range events {
 		if err := s.ingest(event, account); err != nil {
 			if !errors.Is(err, ErrUnauthorized) {
-				return false, 0, fmt.Errorf("failed to import msglog event: %w", err)
+				return false, 0, 0, fmt.Errorf("failed to import msglog event: %w", err)
 			}
 			if s.skipRevoked(chat, event) {
 				skipped++
@@ -417,14 +430,14 @@ func (s *Syncer) pullPage(
 			// A missing certificate may still arrive on a later connection.
 			// Skip this event for the current page, but leave seen unchanged so
 			// it can be retried once the device becomes verifiable.
-			logger.Debug("skipped unauthorized msglog event",
+			logger.Debug("sync messages skipped unauthorized event",
 				"chat", chat, "device", event.GetDeviceId())
 			continue
 		}
 		applied++
 	}
 	progress := applied + skipped
-	return progress == len(events) && len(events) > 0, applied, nil
+	return progress == len(events) && len(events) > 0, len(events), applied, nil
 }
 
 // skipRevoked advances the seen cursor over an event from a permanently
@@ -449,11 +462,11 @@ func (s *Syncer) skipRevoked(chat types.GhostID, event *protocol.GhostMessagesLo
 		Gen:     message.GetOriginGen(),
 	}
 	if err := s.store.SkipSeen(chat, origin, message.GetOriginSeq()); err != nil {
-		logger.Warn("failed to skip revoked msglog event",
+		logger.Warn("sync messages skip revoked event failed",
 			"chat", chat, "device", event.GetDeviceId(), "error", err)
 		return false
 	}
-	logger.Debug("skipped revoked msglog event",
+	logger.Debug("sync messages skipped revoked event",
 		"chat", chat, "device", event.GetDeviceId(), "seq", message.GetOriginSeq())
 	return true
 }

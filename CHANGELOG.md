@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Account devices sync contact device certificates over the additive
+  `/ghost/sync/certs/1.0.0` delta stream: a requester sends SHA-256 fingerprints
+  of its cached and waiting certificates and receives only missing ones.
+  Certificates of contacts not synced yet wait locally and are promoted when
+  the contact arrives; new active certificates trigger a message sync pass.
+
+### Changed
+
+- Sync logs share one format: `sync messages|certs|contacts|nodes` with explicit
+  incoming/outgoing direction, `from=`/`to=` peer attributes and
+  `sent`/`received`/`applied` counters; certificate sync uses the `certsync`
+  component.
+
 ### Fixed
 
 - Message history sync limits each response page by the sync frame size, so

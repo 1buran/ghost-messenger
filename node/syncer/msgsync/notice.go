@@ -47,12 +47,12 @@ func (s *Syncer) HandleNotice(stream network.Stream) {
 	defer func() { _ = stream.Close() }()
 	_ = stream.SetDeadline(time.Now().Add(syncTimeout))
 
+	remote := types.PeerID(stream.Conn().RemotePeer().String())
 	notice, err := protocol.ReadSyncNotice(stream)
 	if err != nil {
-		logger.Warn("failed to read msg sync notice", "error", err)
+		logger.Warn("sync messages incoming notice failed", "from", remote, "error", err)
 		return
 	}
-	remote := types.PeerID(stream.Conn().RemotePeer().String())
 	entry, ok, err := s.devices.Verified(remote)
 	if err != nil || !ok || entry.AccountID != s.account {
 		return
@@ -123,7 +123,7 @@ func (s *Syncer) retryNotices(ctx context.Context) {
 		return true
 	})
 	if err != nil {
-		logger.Warn("failed to scan msg sync notices", "error", err)
+		logger.Warn("sync messages notice scan failed", "error", err)
 		return
 	}
 	for _, notice := range pending {
@@ -146,7 +146,7 @@ func (s *Syncer) queueNotice(peer types.PeerID, chat types.GhostID) {
 		return
 	}
 	if err := s.noticeStore.SaveRuntime(key, []byte("0")); err != nil {
-		logger.Warn("failed to queue msg sync notice", "peer", peer, "chat", chat, "error", err)
+		logger.Warn("sync messages outgoing notice failed", "to", peer, "chat", chat, "error", err)
 	}
 }
 
