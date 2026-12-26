@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.45.2] - 2026-12-27
+
 ### Fixed
 
 - Settings device rows put the revoke button on the device ID line in the
