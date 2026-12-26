@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings device rows put the revoke button on the device ID line in the
+  top-right corner, and the copy button stays attached to the end of the ID
+  when the ID wraps across lines.
+
 ## [v0.45.1] - 2026-12-27
 
 ### Fixed
