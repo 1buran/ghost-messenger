@@ -160,7 +160,9 @@ xc "core"
 xc "fdroid version" 1.2          # versionCode 2 → 3, versionName "1.2"
 
 # 4. Write the release notes for the NEW versionCode — the file name is the
-#    versionCode, not the versionName. Do this before publishing.
+#    versionCode, not the versionName. A short `Release Changes:` list with one
+#    lowercase added/changed/fixed line per user-visible change. Do this before
+#    publishing.
 $EDITOR fastlane/metadata/android/en-US/changelogs/3.txt
 
 # 5. Build the signed APK and check what went in.
@@ -189,7 +191,13 @@ names.
 
 Only the app's `versionCode` must strictly increase; `versionName` is free text
 the client shows. A release without a new changelog file publishes without
-release notes — the client then keeps showing the previous ones.
+release notes — the client then keeps showing the previous ones. Keep the file
+to a concise `Release Changes:` list: one lowercase `added`/`changed`/`fixed`
+line per user-visible change, no prose and no core version footer:
+
+    Release Changes:
+    - added contact device certificate sync between paired devices
+    - fixed message history sync stalling on large inline images
 
 ## 3. Publish to F-Droid and verify
 
