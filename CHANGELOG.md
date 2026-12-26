@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Sync logs report the actual frame direction: received message pages and
+  certificate deltas are incoming responses, while served pages and
+  certificates are outgoing responses.
+
 ## [v0.44.0] - 2026-12-26
 
 ### Added

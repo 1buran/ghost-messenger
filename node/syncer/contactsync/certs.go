@@ -95,25 +95,25 @@ func (s *Syncer) handleCertsRequest(
 		return
 	}
 	if err := s.sendCerts(ctx, remote, certs); err != nil {
-		certsLogger.Warn("sync certs incoming request failed", "from", remote, "error", err)
+		certsLogger.Warn("sync certs outgoing response failed", "to", remote, "error", err)
 		return
 	}
-	certsLogger.Success("sync certs incoming request", "from", remote, "sent", len(certs))
+	certsLogger.Success("sync certs outgoing response", "to", remote, "sent", len(certs))
 }
 
 func (s *Syncer) handleCerts(remote types.PeerID, frame *protocol.GhostCertsSync) {
 	_, remoteEntry, err := s.authorize(remote)
 	if err != nil {
-		certsLogger.Warn("sync certs outgoing request failed", "to", remote, "error", err)
+		certsLogger.Warn("sync certs incoming response failed", "from", remote, "error", err)
 		return
 	}
 	if err := verifyCertsFrame(frame, remoteEntry.DevicePub); err != nil {
-		certsLogger.Warn("sync certs outgoing request failed", "to", remote, "error", err)
+		certsLogger.Warn("sync certs incoming response failed", "from", remote, "error", err)
 		return
 	}
 	states, err := s.roster.States()
 	if err != nil {
-		certsLogger.Warn("sync certs outgoing request failed", "to", remote, "error", err)
+		certsLogger.Warn("sync certs incoming response failed", "from", remote, "error", err)
 		return
 	}
 	received := len(frame.GetCerts())
@@ -121,7 +121,7 @@ func (s *Syncer) handleCerts(remote types.PeerID, frame *protocol.GhostCertsSync
 	for _, cert := range frame.GetCerts() {
 		changed, err := s.applyCert(states, cert)
 		if err != nil {
-			certsLogger.Warn("sync certs outgoing request failed", "to", remote, "error", err)
+			certsLogger.Warn("sync certs incoming response failed", "from", remote, "error", err)
 			continue
 		}
 		if changed {
@@ -129,8 +129,8 @@ func (s *Syncer) handleCerts(remote types.PeerID, frame *protocol.GhostCertsSync
 		}
 	}
 	if received > 0 {
-		certsLogger.Success("sync certs outgoing request",
-			"to", remote, "received", received, "applied", saved)
+		certsLogger.Success("sync certs incoming response",
+			"from", remote, "received", received, "applied", saved)
 	}
 	if saved > 0 {
 		s.certsStored()

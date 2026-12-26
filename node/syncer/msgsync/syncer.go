@@ -364,7 +364,7 @@ func (s *Syncer) pullChats(
 					stats.chats++
 				}
 				args := []any{
-					"to", provider,
+					"from", provider,
 					"chat", chat,
 					"received", received,
 					"applied", applied,
@@ -372,7 +372,7 @@ func (s *Syncer) pullChats(
 				if received > applied {
 					args = append(args, "skipped", received-applied)
 				}
-				logger.Info("sync messages outgoing request", args...)
+				logger.Info("sync messages incoming response", args...)
 			}
 			if more {
 				next = append(next, peer)
