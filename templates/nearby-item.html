@@ -1,6 +1,6 @@
 {{define "nearby-item"}}
 <div id="nearby-{{.ID}}" data-peer="{{.ID}}" data-node="{{.Peer}}" class="peer-id-box is-nearby">
-  <i data-lucide="ghost" stroke-width="1.5" class="status-icon w-3.5 h-3.5 flex-none opacity-80"></i>
+  <i class="gi gi-ghost-thin status-icon w-3.5 h-3.5 flex-none opacity-80"></i>
   <span class="peer-alias">{{.Alias}}</span>
   <button
     type="button"
@@ -16,7 +16,7 @@
     aria-label="Request to meet"
     title="Request to meet"
   >
-    <i data-lucide="user-plus" class="h-3 w-3"></i>
+    <i class="gi gi-user-plus h-3 w-3"></i>
     <span>{{if .Requested}}Requested{{else}}Meet{{end}}</span>
   </button>
 </div>

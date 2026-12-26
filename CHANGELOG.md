@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- Bot HTML messages no longer render Lucide `data-lucide` icon placeholders;
+  bots use the client's CSS icon classes such as
+  `<i class="gi gi-terminal w-4 h-4"></i>` instead.
+
+### Changed
+
+- The web client renders its Lucide icons as generated CSS masks on short
+  `gi-*` classes instead of scanning and replacing `data-lucide` placeholders
+  at runtime; icon sizes, colors and thin 1.5px strokes stay the same.
+
 ### Fixed
 
 - Sync log lines use paired `incoming request` and `outgoing response`

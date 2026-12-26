@@ -13,7 +13,7 @@ import (
 
 var testTime = time.Date(2026, time.October, 20, 12, 34, 0, 0, time.Local)
 
-const editedMarker = `<span class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></span>`
+const editedMarker = `<span class="note" role="img" aria-label="edited" title="edited"><i class="gi gi-pencil-line"></i></span>`
 
 func TestForceOneLine(t *testing.T) {
 	t.Parallel()
@@ -368,7 +368,7 @@ func TestMessageFileFrom(t *testing.T) {
 		`data-peer="ghost-1"`,
 		`id="file-body-id-1"`,
 		`id="file-progress-id-1"`,
-		`data-lucide="file-video"`,
+		`class="gi gi-file-video`,
 		`max="100" value="50"`,
 		"film.mkv",
 		"18.00 GB",
@@ -389,7 +389,7 @@ func TestMessageFileFrom(t *testing.T) {
 	}, "ghost-1", "Alice", testTime, "")
 	for _, want := range []string{
 		`id="file-body-id-1"`,
-		`data-lucide="file-video"`,
+		`class="gi gi-file-video`,
 		`href="/file/id-1"`,
 		`download`,
 		`<video controls`,
@@ -437,7 +437,7 @@ func TestMessageFileTo(t *testing.T) {
 		`class="msg-chat is-out flex-wrap"`,
 		`data-msg-id="id-1"`,
 		`id="file-progress-id-1"`,
-		`data-lucide="file-video"`,
+		`class="gi gi-file-video`,
 		`max="100" value="42"`,
 		"film.mkv",
 		"the film",
@@ -541,7 +541,7 @@ func TestMessageFileReady(t *testing.T) {
 	for _, want := range []string{
 		`id="file-body-id-1"`,
 		`hx-swap-oob="outerHTML:#file-body-id-1"`,
-		`data-lucide="file-audio"`,
+		`class="gi gi-file-audio`,
 		`href="/file/id-1"`,
 		`max="100" value="100"`,
 		`is-done`,
@@ -570,7 +570,7 @@ func TestMessageDeletedTemplate(t *testing.T) {
 		`data-msg-id="id-1"`,
 		`data-peer="ghost-1"`,
 		`class="msg-meta"`,
-		`data-lucide="x"`,
+		`class="gi gi-x"`,
 		"Alice",
 		"This message was deleted",
 	} {

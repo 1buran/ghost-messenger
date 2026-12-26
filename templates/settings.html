@@ -9,7 +9,7 @@
           <span class="uppercase tracking-[0.15em]">ID</span>
           <span class="font-mono">ghost-{{.PeerID}}</span>
           <button type="button" @click="copyID('ghost-{{.PeerID}}')" class="cursor-pointer p-0.5 transition-colors hover:text-ghost-neon" aria-label="Copy Ghost ID" title="Copy Ghost ID">
-            <i data-lucide="copy" class="h-3 w-3"></i>
+            <i class="gi gi-copy h-3 w-3"></i>
           </button>
           <span x-show="identityStatus" x-text="identityStatus" @animationend="identityStatus = ''" x-cloak class="dismiss ml-1" :class="identityError ? 'text-red-500' : 'text-green-500'"></span>
         </div>
@@ -30,7 +30,7 @@
         aria-label="Share my contact"
         title="Share my contact"
       >
-        <i data-lucide="share-2" class="h-4 w-4"></i>
+        <i class="gi gi-share-2 h-4 w-4"></i>
         <span>Share</span>
       </button>
     </div>
@@ -66,7 +66,7 @@
         aria-label="Add contact"
         title="Add contact"
       >
-        <i data-lucide="user-plus" class="h-4 w-4"></i>
+        <i class="gi gi-user-plus h-4 w-4"></i>
         <span>Add</span>
       </button>
     </div>
@@ -108,7 +108,7 @@
         aria-label="Pair device"
         title="Pair device"
       >
-        <i data-lucide="monitor-smartphone" class="h-4 w-4"></i>
+        <i class="gi gi-monitor-smartphone h-4 w-4"></i>
         <span>Pair</span>
       </button>
     </div>
@@ -204,10 +204,10 @@
         <input type="number" name="port_start" value="{{.PortStart}}" x-model.number="start" @input="clampCount()" min="{{.MinPort}}" max="{{.MaxPort}}" step="1" required inputmode="numeric" aria-label="Port range start" class="ghost-number w-full min-w-0 rounded bg-black/40 py-0.5 pl-1 pr-3 text-center text-[0.7rem] text-rose-300 outline-none" />
         <span class="absolute inset-y-0 right-0.5 flex flex-col justify-center">
           <button type="button" @click="stepStart(1)" class="ghost-step flex h-2.5 w-2.5 cursor-pointer items-center justify-center text-[#bc13fe]" aria-label="Increase port start" title="Increase port start">
-            <i data-lucide="chevron-up" class="h-2 w-2" stroke-width="1.5"></i>
+            <i class="gi gi-chevron-up-thin h-2 w-2"></i>
           </button>
           <button type="button" @click="stepStart(-1)" class="ghost-step flex h-2.5 w-2.5 cursor-pointer items-center justify-center text-[#bc13fe]" aria-label="Decrease port start" title="Decrease port start">
-            <i data-lucide="chevron-down" class="h-2 w-2" stroke-width="1.5"></i>
+            <i class="gi gi-chevron-down-thin h-2 w-2"></i>
           </button>
         </span>
       </span>
@@ -216,10 +216,10 @@
         <input type="number" name="port_count" value="{{.PortCount}}" x-model.number="count" min="1" max="{{.MaxPortCount}}" :max="start ? Math.min({{.MaxPortCount}}, {{.MaxPort}} - start + 1) : {{.MaxPortCount}}" step="1" required inputmode="numeric" aria-label="Port count" class="ghost-number w-full min-w-0 rounded bg-black/40 py-0.5 pl-1 pr-3 text-center text-[0.7rem] text-rose-300 outline-none" />
         <span class="absolute inset-y-0 right-0.5 flex flex-col justify-center">
           <button type="button" @click="stepCount(1)" class="ghost-step flex h-2.5 w-2.5 cursor-pointer items-center justify-center text-[#bc13fe]" aria-label="Increase port count" title="Increase port count">
-            <i data-lucide="chevron-up" class="h-2 w-2" stroke-width="1.5"></i>
+            <i class="gi gi-chevron-up-thin h-2 w-2"></i>
           </button>
           <button type="button" @click="stepCount(-1)" class="ghost-step flex h-2.5 w-2.5 cursor-pointer items-center justify-center text-[#bc13fe]" aria-label="Decrease port count" title="Decrease port count">
-            <i data-lucide="chevron-down" class="h-2 w-2" stroke-width="1.5"></i>
+            <i class="gi gi-chevron-down-thin h-2 w-2"></i>
           </button>
         </span>
       </span>
@@ -242,7 +242,7 @@
         aria-label="Edit relay addresses"
         title="Edit relay addresses"
       >
-        <i data-lucide="pencil-line" class="h-3.5 w-3.5"></i>
+        <i class="gi gi-pencil-line h-3.5 w-3.5"></i>
       </button>
     </div>
   </div>

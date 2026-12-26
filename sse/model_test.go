@@ -153,7 +153,7 @@ func TestBusNotifyDeletedGoesThroughDispatcher(t *testing.T) {
 		got := string(frame.Bytes())
 		if !strings.Contains(got, "event: Delete") ||
 			!strings.Contains(got, `hx-swap-oob="outerHTML"`) ||
-			!strings.Contains(got, `data-lucide="x"`) ||
+			!strings.Contains(got, `class="gi gi-x"`) ||
 			!strings.Contains(got, "This message was deleted") {
 			t.Fatalf("❌ unexpected frame: %s", got)
 		}
@@ -197,7 +197,7 @@ func TestBusNotifyEditedGoesThroughDispatcher(t *testing.T) {
 		got := string(frame.Bytes())
 		if !strings.Contains(got, "event: Edit") ||
 			!strings.Contains(got, `hx-swap-oob="outerHTML"`) ||
-			!strings.Contains(got, `<span class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></span>`) ||
+			!strings.Contains(got, `<span class="note" role="img" aria-label="edited" title="edited"><i class="gi gi-pencil-line"></i></span>`) ||
 			!strings.Contains(got, "fixed") {
 			t.Fatalf("❌ unexpected frame: %s", got)
 		}

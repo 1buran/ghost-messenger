@@ -4,125 +4,9 @@ import "htmx-ext-sse";
 import "htmx-ext-response-targets";
 import Alpine from "alpinejs";
 import { highlight } from "sugar-high";
-import {
-  createIcons,
-  Paperclip,
-  Send,
-  Ghost,
-  MessageSquare,
-  Terminal,
-  Settings,
-  ChevronLeft,
-  ChevronDown,
-  ChevronUp,
-  ChevronsRight,
-  Check,
-  Bot,
-  CodeXml,
-  Menu,
-  Monitor,
-  MonitorSmartphone,
-  TabletSmartphone,
-  Power,
-  ArrowUpRight,
-  X,
-  CornerUpRight,
-  CheckSquare,
-  Square,
-  Share2,
-  Copy,
-  UserPlus,
-  EllipsisVertical,
-  TagPlus,
-  Tags,
-  UserX,
-  Users,
-  ScanSearch,
-  Search,
-  Hourglass,
-  FaceSlightlySmilingPlus,
-  PencilLine,
-  Trash,
-  MessageSquareQuote,
-  File as FileIcon,
-  FileArchive,
-  FileAudio,
-  FileCode,
-  FileImage,
-  FileSpreadsheet,
-  FileText,
-  FileVideo,
-  Download,
-} from "lucide";
-
-const icons = {
-  Paperclip,
-  Send,
-  Menu,
-  Monitor,
-  MonitorSmartphone,
-  TabletSmartphone,
-  Ghost,
-  CodeXml,
-  MessageSquare,
-  Terminal,
-  Settings,
-  ChevronLeft,
-  ChevronDown,
-  ChevronUp,
-  ChevronsRight,
-  Check,
-  Bot,
-  Power,
-  ArrowUpRight,
-  CornerUpRight,
-  CheckSquare,
-  Square,
-  X,
-  Share2,
-  Copy,
-  UserPlus,
-  EllipsisVertical,
-  TagPlus,
-  Tags,
-  UserX,
-  Users,
-  ScanSearch,
-  Search,
-  Hourglass,
-  FaceSlightlySmilingPlus,
-  PencilLine,
-  Trash,
-  MessageSquareQuote,
-  File: FileIcon,
-  FileArchive,
-  FileAudio,
-  FileCode,
-  FileImage,
-  FileSpreadsheet,
-  FileText,
-  FileVideo,
-  Download,
-};
 
 window.htmx = htmx;
 window.Alpine = Alpine;
-
-window.refreshIcons = () => {
-  createIcons({ icons });
-};
-
-// refreshIconsIn rescans only the swapped subtree that actually contains an
-// icon. OOB progress frames swap a bare <progress> and must not trigger a scan.
-function refreshIconsIn(target) {
-  if (!target) return;
-  if (target.matches?.("[data-lucide]")) {
-    window.refreshIcons();
-    return;
-  }
-  if (!target.querySelector?.("[data-lucide]")) return;
-  createIcons({ icons, root: target });
-}
 
 // highlightCodeIn highlights the code blocks of a freshly inserted subtree.
 // The server already escaped the code; sugar-high escapes it again when it
@@ -1069,7 +953,6 @@ document.addEventListener("alpine:init", () => {
 
         el.innerHTML = html;
         window.htmx.process(el);
-        window.refreshIcons();
         highlightCodeIn(el);
         this.historyLoaded(target);
       } catch (err) {
@@ -1848,7 +1731,6 @@ document.addEventListener("alpine:init", () => {
       if (this.selected.length === 0) return;
       this.forwardPeers = this.rosterPeers();
       this.forwardOpen = true;
-      this.$nextTick(() => window.refreshIcons());
     },
 
     /** Toggles one recipient in the forwarding picker. */
@@ -2443,10 +2325,6 @@ document.addEventListener("alpine:init", () => {
       // The screen, its direct mode and the open peer are part of the fragment.
       this.$watch("screen", () => route.go(this.section, this.direct ? this.peer.id : ""));
 
-      this.$watch("sendIcon", () => {
-        this.$nextTick(() => window.refreshIcons());
-      });
-
       // A closed menu must not keep a highlighted command for its next open.
       this.$watch("showCommands", (open) => {
         if (!open) this.commandSelected = "";
@@ -2639,14 +2517,11 @@ document.body.addEventListener("htmx:afterRequest", (e) => {
 });
 
 document.addEventListener("DOMContentLoaded", () => {
-  window.refreshIcons();
   highlightCodeIn(document);
 });
-document.body.addEventListener("htmx:afterOnload", () => window.refreshIcons());
 document.body.addEventListener("htmx:afterSwap", (e) => {
   // afterSwap is triggered on each settled element: for an outerHTML swap it
   // is the new element, while detail.target can still point at the old one.
-  refreshIconsIn(e.target);
   highlightCodeIn(e.target);
 
   if (
@@ -2680,7 +2555,6 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
 document.body.addEventListener("htmx:oobAfterSwap", (e) => {
   // htmx triggers this on the freshly swapped elements; detail.target still
   // points at the old, detached target, so use the event target.
-  refreshIconsIn(e.target);
   highlightCodeIn(e.target);
 });
 

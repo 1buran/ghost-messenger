@@ -40,11 +40,11 @@
   .note {
     @apply flex w-3 flex-none items-center justify-center text-orange-500;
 
-    & svg {
+    & .gi {
       @apply inline-block h-2.5 w-2.5;
     }
   }
-  .note-deleted svg {
+  .note-deleted .gi {
     @apply h-3 w-3;
   }
   .post-container {
@@ -96,6 +96,21 @@
     0 0 8px #bc13fe,
     inset 0 0 4px #240b36;
   border: 1px solid #bc13fe;
+}
+
+/* Icons are CSS masks backed by generated Lucide rules in ghost-icons.css. */
+.gi {
+  display: inline-block;
+  vertical-align: middle;
+  background-color: currentColor;
+  -webkit-mask-image: var(--gi);
+  mask-image: var(--gi);
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 
 .ghost-input {
@@ -627,8 +642,7 @@
 .ack-status {
   @apply flex flex-none items-center self-center pl-2 transition-[opacity,color,filter] duration-300 opacity-40;
 
-  & i,
-  & svg {
+  & .gi {
     display: inline-block;
     width: 0.75rem; /* w-3 */
     height: 0.75rem; /* h-3 */
@@ -647,7 +661,7 @@
   text-shadow: 0 0 6px var(--color-ghost-neon);
 }
 
-.history-more svg {
+.history-more .gi {
   filter: drop-shadow(0 0 4px var(--color-ghost-neon));
 }
 
@@ -848,7 +862,7 @@
   background: rgb(26 10 46 / 0.95);
   box-shadow: 0 0 12px color-mix(in oklab, var(--color-ghost-neon) 55%, transparent);
 
-  & svg {
+  & .gi {
     @apply h-4 w-4;
   }
 

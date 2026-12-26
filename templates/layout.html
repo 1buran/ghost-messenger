@@ -53,7 +53,7 @@
               aria-label="Search messages"
               title="Search messages"
             >
-              <i data-lucide="search" class="w-4 h-4"></i>
+              <i class="gi gi-search w-4 h-4"></i>
             </button>
 
             <button
@@ -64,7 +64,7 @@
               aria-label="Select messages to forward"
               title="Select messages to forward"
             >
-              <i data-lucide="corner-up-right" class="w-4 h-4"></i>
+              <i class="gi gi-corner-up-right w-4 h-4"></i>
             </button>
           </div>
         </div>
@@ -85,7 +85,7 @@
 
           <!-- Unread counter: jumps to the first message that arrived while the user was not at the bottom -->
           <button id="chat-unread" type="button" class="chat-unread" x-show="unread > 0" @click="scrollToFirstUnread()" :title="`Jump to the first unread message (${unread})`">
-            <i data-lucide="message-square"></i>
+            <i class="gi gi-message-square"></i>
             <span x-text="unread > 99 ? '99+' : unread"></span>
           </button>
         </div>
@@ -127,7 +127,7 @@
           @click="scrollLogsToBottom()"
           :title="`Jump to the newest log (${logsUnread})`"
         >
-          <i data-lucide="terminal"></i>
+          <i class="gi gi-terminal"></i>
           <span x-text="logsUnread > 99 ? '99+' : logsUnread"></span>
         </button>
       </div>

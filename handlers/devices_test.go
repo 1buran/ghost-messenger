@@ -91,8 +91,8 @@ func TestSettingsDevicesForMaster(t *testing.T) {
 		">Master</span>",
 		"This device",
 		`title="Revoke device"`,
-		`data-lucide="monitor"`,
-		`data-lucide="tablet-smartphone"`,
+		`class="gi gi-monitor-thin`,
+		`class="gi gi-tablet-smartphone-thin`,
 	} {
 		if !strings.Contains(rr.Body.String(), want) {
 			t.Fatalf("❌ body does not contain %q: %s", want, rr.Body.String())
@@ -136,7 +136,7 @@ func TestSettingsDevicesForSecondary(t *testing.T) {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusOK)
 	}
 	for _, want := range []string{
-		"master-peer", ">Master</span>", `data-lucide="tablet-smartphone"`,
+		"master-peer", ">Master</span>", `class="gi gi-tablet-smartphone-thin`,
 		`title="Online"`, `copyDeviceID(`,
 	} {
 		if !strings.Contains(rr.Body.String(), want) {

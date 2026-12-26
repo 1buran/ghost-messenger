@@ -240,19 +240,19 @@ func TestHistoryRendersTheFeed(t *testing.T) {
 		`id="msg-id-deleted-in"`,
 		`id="msg-id-deleted-out"`,
 		`This message was deleted`,
-		`<i data-lucide="x"></i>`,
+		`<i class="gi gi-x"></i>`,
 		`id="msg-id-redacted-in"`,
 		`id="msg-id-redacted-out"`,
 		`redacted incoming`,
 		`redacted outgoing`,
-		`<span class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></span>`,
+		`<span class="note" role="img" aria-label="edited" title="edited"><i class="gi gi-pencil-line"></i></span>`,
 		at.Format(time.TimeOnly),
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("❌ history body does not contain %q:\n%s", want, body)
 		}
 	}
-	if got := strings.Count(body, `<span class="note" role="img" aria-label="edited" title="edited"><i data-lucide="pencil-line"></i></span>`); got != 2 {
+	if got := strings.Count(body, `<span class="note" role="img" aria-label="edited" title="edited"><i class="gi gi-pencil-line"></i></span>`); got != 2 {
 		t.Fatalf("❌ rendered %d edit markers, want 2", got)
 	}
 	if !strings.Contains(body, `<div id="msg-id-redacted-out" data-msg-id="id-redacted-out" data-peer="peer-1" class="msg-chat is-out ack"`) {

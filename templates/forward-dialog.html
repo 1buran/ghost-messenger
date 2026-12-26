@@ -28,8 +28,8 @@
           :disabled="!isForwardTarget(contact.id) && forwardTargetsFull"
           class="flex cursor-pointer items-center gap-2 border-b border-white/5 px-4 py-2 text-left text-[0.75rem] text-ghost-neon transition-colors last:border-0 hover:bg-ghost-purple/30 disabled:cursor-not-allowed disabled:opacity-30"
         >
-          <span x-show="isForwardTarget(contact.id)" class="flex-none"><i data-lucide="check-square" class="h-3.5 w-3.5"></i></span>
-          <span x-show="!isForwardTarget(contact.id)" class="flex-none opacity-40"><i data-lucide="square" class="h-3.5 w-3.5"></i></span>
+          <span x-show="isForwardTarget(contact.id)" class="flex-none"><i class="gi gi-check-square h-3.5 w-3.5"></i></span>
+          <span x-show="!isForwardTarget(contact.id)" class="flex-none opacity-40"><i class="gi gi-square h-3.5 w-3.5"></i></span>
           <span x-text="contact.name"></span>
         </button>
       </template>
@@ -41,7 +41,7 @@
         :disabled="forwarding || forwardTargets.length === 0"
         class="mt-1 flex cursor-pointer items-center justify-center gap-2 rounded border border-ghost-purple/40 px-3 py-2 text-[0.7rem] uppercase tracking-[0.15em] text-ghost-neon transition-opacity disabled:opacity-30"
       >
-        <i data-lucide="corner-up-right" class="h-3.5 w-3.5"></i>
+        <i class="gi gi-corner-up-right h-3.5 w-3.5"></i>
         <span x-text="forwarding ? 'Forwarding…' : 'Forward to ' + forwardTargets.length"></span>
       </button>
     </div>
@@ -49,7 +49,7 @@
   </div>
   <div class="flex items-center gap-2 px-2 py-1.5">
     <button type="button" @click="toggleSelecting()" class="cursor-pointer p-1 text-purple-300/70 transition-colors hover:text-rose-400" aria-label="Cancel selection" title="Cancel selection">
-      <i data-lucide="x" class="h-3.5 w-3.5"></i>
+      <i class="gi gi-x h-3.5 w-3.5"></i>
     </button>
     <span class="text-[0.65rem] uppercase tracking-[0.15em] text-cyan-400/80" x-text="selected.length + ' selected' + (selectionFull ? ' · max' : '')"></span>
     <button
@@ -58,7 +58,7 @@
       :disabled="selected.length === 0 || forwardOpen"
       class="ml-auto flex cursor-pointer items-center gap-1.5 text-[0.7rem] uppercase tracking-[0.15em] text-ghost-neon transition-opacity disabled:opacity-30"
     >
-      <i data-lucide="corner-up-right" class="h-4 w-4"></i>
+      <i class="gi gi-corner-up-right h-4 w-4"></i>
       <span>Forward</span>
     </button>
   </div>

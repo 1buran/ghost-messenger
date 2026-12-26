@@ -10,7 +10,7 @@
         aria-label="Close Quick Reply"
         title="Close Quick Reply"
       >
-        <i data-lucide="x" class="h-3.5 w-3.5"></i>
+        <i class="gi gi-x h-3.5 w-3.5"></i>
       </button>
       <button
         type="button"
@@ -20,7 +20,7 @@
       >
         <span class="text-purple-300 uppercase tracking-[0.2em]">To:</span>
         <span x-text="peer.name"></span>
-        <i data-lucide="chevron-down" class="h-3.5 w-3.5"></i>
+        <i class="gi gi-chevron-down h-3.5 w-3.5"></i>
       </button>
     </div>
     <button
@@ -30,7 +30,7 @@
       aria-label="Open direct chat"
       title="Open direct chat"
     >
-      <i data-lucide="arrow-up-right" class="h-3.5 w-3.5"></i>
+      <i class="gi gi-arrow-up-right h-3.5 w-3.5"></i>
       <span class="uppercase tracking-[0.15em]">DM</span>
     </button>
   </div>
@@ -65,7 +65,7 @@
     x-cloak
     class="flex items-center gap-2 border-b border-ghost-purple/20 bg-ghost-purple/10 px-2 py-1.5"
   >
-    <i data-lucide="corner-up-right" class="h-3.5 w-3.5 flex-none text-ghost-neon"></i>
+    <i class="gi gi-corner-up-right h-3.5 w-3.5 flex-none text-ghost-neon"></i>
     <div class="min-w-0 flex-grow">
       <div class="truncate text-[0.65rem] text-ghost-neon">
         <span class="font-bold uppercase tracking-[0.15em]" x-text="forwardPending?.name"></span>
@@ -80,7 +80,7 @@
       aria-label="Cancel forward"
       title="Cancel forward"
     >
-      <i data-lucide="x" class="h-3.5 w-3.5"></i>
+      <i class="gi gi-x h-3.5 w-3.5"></i>
     </button>
   </div>
 
@@ -104,7 +104,7 @@
           aria-label="Attach a file"
           title="Attach a file"
         >
-          <i data-lucide="paperclip" class="w-6 h-6"></i>
+          <i class="gi gi-paperclip w-6 h-6"></i>
         </button>
       </div>
 
@@ -134,7 +134,9 @@
         :disabled="sendDisabled"
         class="p-2.5 mr-0.5 text-purple-500/60 hover:text-ghost-neon active:scale-90 transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
       >
-        <i :data-lucide="sendIcon" class="w-6 h-6"></i>
+        <i x-show="sendIcon === 'code-xml'" x-cloak class="gi gi-code-xml w-6 h-6"></i>
+        <i x-show="sendIcon === 'send'" x-cloak class="gi gi-send w-6 h-6"></i>
+        <i x-show="sendIcon === 'menu'" x-cloak class="gi gi-menu w-6 h-6"></i>
       </button>
     </div>
   </form>

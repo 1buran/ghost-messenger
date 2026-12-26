@@ -270,7 +270,7 @@ func TestContactViewRendersTags(t *testing.T) {
 
 	view := mustRosterView(t, fakePeers{peers: []types.PeerID{"peer-1"}}, contacts.NewService(store), "me")
 	html := string(view.Contacts())
-	for _, want := range []string{`data-lucide="tags"`, "Gym Gram"} {
+	for _, want := range []string{`class="gi gi-tags-thin`, "Gym Gram"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("❌ contact tags are missing %q: %s", want, html)
 		}
@@ -290,7 +290,7 @@ func TestContactViewMarksConnectedBot(t *testing.T) {
 		bots:  []types.PeerID{"peer-1"},
 	}, contacts.NewService(store), "me")
 	html := string(view.Contacts())
-	if !strings.Contains(html, "is-bot") || !strings.Contains(html, `data-lucide="bot"`) {
+	if !strings.Contains(html, "is-bot") || !strings.Contains(html, `class="gi gi-bot-thin`) {
 		t.Fatalf("❌ connected bot row = %s, want the bot icon and class", html)
 	}
 }
@@ -321,7 +321,7 @@ func TestPresenceViewMarksProtocolBot(t *testing.T) {
 		t.Fatalf("❌ presence frames = %d, want 1", len(sink.presence))
 	}
 	if row := string(sink.presence[0]); !strings.Contains(row, "is-bot") ||
-		!strings.Contains(row, `data-lucide="bot"`) {
+		!strings.Contains(row, `class="gi gi-bot-thin`) {
 		t.Fatalf("❌ protocol bot presence row = %s", row)
 	}
 }
