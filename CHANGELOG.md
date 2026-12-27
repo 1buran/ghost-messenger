@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.45.3] - 2026-12-27
+
 ### Changed
 
 - Inline chat images are sized in CSS: they keep their natural width up to
