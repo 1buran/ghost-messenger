@@ -26,6 +26,13 @@ function highlightCodeIn(root) {
   }
 }
 
+// Bot HTML components (charts) are drawn by sdk.js, which is loaded with the
+// page before this bundle. Containers are marked once, so scanning a subtree
+// again is cheap.
+function renderBotContent(root) {
+  window.GhostBotSDK?.render(root);
+}
+
 // A browser without the codec can still play the audio track and leave a
 // black video frame without firing error. Treat a missing video frame after
 // metadata or playback as an unsupported codec and offer the download.
@@ -922,6 +929,7 @@ document.addEventListener("alpine:init", () => {
         el.innerHTML = html;
         window.htmx.process(el);
         highlightCodeIn(el);
+        renderBotContent(el);
         this.historyLoaded(target);
       } catch (err) {
         if (err.name === "AbortError") return;
@@ -2466,11 +2474,13 @@ document.body.addEventListener("htmx:afterRequest", (e) => {
 
 document.addEventListener("DOMContentLoaded", () => {
   highlightCodeIn(document);
+  renderBotContent(document);
 });
 document.body.addEventListener("htmx:afterSwap", (e) => {
   // afterSwap is triggered on each settled element: for an outerHTML swap it
   // is the new element, while detail.target can still point at the old one.
   highlightCodeIn(e.target);
+  renderBotContent(e.target);
 
   if (
     e.target?.id === "history-head" ||
@@ -2503,6 +2513,7 @@ document.body.addEventListener("htmx:oobAfterSwap", (e) => {
   // htmx triggers this on the freshly swapped elements; detail.target still
   // points at the old, detached target, so use the event target.
   highlightCodeIn(e.target);
+  renderBotContent(e.target);
 });
 
 // Native popovers light-dismiss on pointerdown, so the click handler sees an
@@ -2695,6 +2706,7 @@ document.body.addEventListener("htmx:sseMessage", (e) => {
   // Only an outgoing frame can be the one a Failed frame was waiting for.
   if (e.detail.type === "Out") applyPendingFailures();
 
+  renderBotContent(e.target);
   ghost?.handleChatFrame?.(e.detail.type, ghost?.framePeer?.(e.detail.data) || "");
 });
 

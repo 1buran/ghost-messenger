@@ -70,7 +70,11 @@ function iconMasks() {
   };
 }
 
-export default defineConfig({
+// The bot web SDK (static/src/sdk.js) is a second IIFE bundle included with the
+// page by head.html, so the main ghost.js stays free of chart code and future
+// bot components share one file. `vite build --mode sdk` builds it into the
+// same static/dist directory without touching the main assets.
+const mainConfig = {
   plugins: [tailwindcss(), iconMasks()],
   build: {
     outDir: "static/dist",
@@ -95,4 +99,19 @@ export default defineConfig({
       },
     },
   },
-});
+};
+
+const sdkConfig = {
+  build: {
+    outDir: "static/dist",
+    emptyOutDir: false,
+    lib: {
+      entry: "static/src/sdk.js",
+      formats: ["iife"],
+      name: "GhostBotSDK",
+      fileName: () => "sdk.js",
+    },
+  },
+};
+
+export default defineConfig(({ mode }) => (mode === "sdk" ? sdkConfig : mainConfig));

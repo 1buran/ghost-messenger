@@ -63,6 +63,24 @@ func TestSanitizeKeepsBotButton(t *testing.T) {
 	}
 }
 
+func TestSanitizeKeepsBotChart(t *testing.T) {
+	t.Parallel()
+
+	in := `<div class="bot-chart" data-chart="{&quot;type&quot;:&quot;line&quot;,&quot;labels&quot;:[&quot;Mon&quot;]}" onclick="alert(1)">` +
+		`<span class="bot-slate-200">High °C</span><script>alert(1)</script><canvas></canvas></div>`
+	got := Sanitize(in)
+	for _, want := range []string{`class="bot-chart"`, `data-chart="`, `class="bot-slate-200"`, "High °C"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("❌ Sanitize result = %s, want it to contain %q", got, want)
+		}
+	}
+	for _, gone := range []string{"script", "canvas", "onclick", "alert"} {
+		if strings.Contains(got, gone) {
+			t.Fatalf("❌ Sanitize result = %s, want it not to contain %q", got, gone)
+		}
+	}
+}
+
 func TestSanitizeDropsInvalidBotButtonAttrs(t *testing.T) {
 	t.Parallel()
 

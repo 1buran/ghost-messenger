@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Bot HTML messages can carry a declarative line chart: a `.bot-chart`
+  container with a `data-chart` JSON payload is drawn by the web client as an
+  interactive SVG chart with a legend, grid and tooltip on hover and tap. The
+  renderer lives in the separate `sdk.js` bundle loaded with the page, validates
+  the payload strictly and leaves the fallback text on invalid data; scripts and
+  canvases stay forbidden in message HTML.
+
 ## [v0.47.0] - 2026-12-27
 
 ### Added
