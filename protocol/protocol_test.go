@@ -527,6 +527,27 @@ func TestValidBotManifest(t *testing.T) {
 			},
 			wantErr: `bot manifest command "/start": unknown type 99`,
 		},
+		{
+			name: "valid admin command",
+			manifest: &GhostBotManifest{
+				Commands: []*GhostBotManifest_Command{{
+					Name:   "/ban",
+					Type:   GhostBot_CUSTOM,
+					Access: GhostBotManifest_ADMIN,
+				}},
+			},
+		},
+		{
+			name: "unknown command access",
+			manifest: &GhostBotManifest{
+				Commands: []*GhostBotManifest_Command{{
+					Name:   "/start",
+					Type:   GhostBot_START,
+					Access: GhostBotManifest_Access(99),
+				}},
+			},
+			wantErr: `bot manifest command "/start": unknown access 99`,
+		},
 	}
 
 	for _, tt := range tests {
@@ -561,5 +582,29 @@ func TestUnmarshalBotManifestReportsValidationError(t *testing.T) {
 	}
 	if _, err := UnmarshalBotManifest(data); err == nil || !strings.Contains(err.Error(), "invalid name") {
 		t.Fatalf("❌ UnmarshalBotManifest() error = %v, want the validation error", err)
+	}
+}
+
+func TestBotManifestAccessRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	in := &GhostBotManifest{
+		Commands: []*GhostBotManifest_Command{{
+			Name:   "/ban",
+			Desc:   "ban a user",
+			Type:   GhostBot_CUSTOM,
+			Access: GhostBotManifest_ADMIN,
+		}},
+	}
+	data, err := MarshalBotManifest(in)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	out, err := UnmarshalBotManifest(data)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if got := out.GetCommands()[0].GetAccess(); got != GhostBotManifest_ADMIN {
+		t.Fatalf("❌ access = %s, want ADMIN", got)
 	}
 }

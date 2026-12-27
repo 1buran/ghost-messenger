@@ -56,6 +56,9 @@ func ValidBotManifest(m *GhostBotManifest) error {
 		if err := validateBotCommandType(cmd.GetType()); err != nil {
 			return fmt.Errorf("bot manifest command %q: %w", name, err)
 		}
+		if err := validateBotCommandAccess(cmd.GetAccess()); err != nil {
+			return fmt.Errorf("bot manifest command %q: %w", name, err)
+		}
 	}
 	return nil
 }
@@ -77,6 +80,16 @@ func validateBotCommandType(t GhostBot_Type) error {
 		return errors.New("frame type MANIFEST is not a command")
 	default:
 		return fmt.Errorf("unknown type %d", t)
+	}
+}
+
+// validateBotCommandAccess accepts only the access levels a client can render.
+func validateBotCommandAccess(a GhostBotManifest_Access) error {
+	switch a {
+	case GhostBotManifest_PUBLIC, GhostBotManifest_ADMIN:
+		return nil
+	default:
+		return fmt.Errorf("unknown access %d", a)
 	}
 }
 

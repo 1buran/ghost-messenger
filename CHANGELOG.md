@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `GhostBotManifest.Access` marks admin-only bot commands with `PUBLIC` and
+  `ADMIN` levels; the manifest validator rejects unknown levels, and the web
+  client groups admin commands at the end of the bot menu under an
+  `ADMIN COMMANDS` heading, in red with a `shield-cog-corner` icon and a
+  red-tinted description.
+
 ## [v0.46.0] - 2026-12-27
 
 ### Backward Incompatible Changes

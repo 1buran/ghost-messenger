@@ -13,6 +13,7 @@ func TestBotMenu(t *testing.T) {
 	manifest := &protocol.GhostBotManifest{
 		Commands: []*protocol.GhostBotManifest_Command{
 			{Name: "/start", Desc: "start the bot", Type: protocol.GhostBot_START},
+			{Name: "/ban", Desc: "ban a user", Type: protocol.GhostBot_CUSTOM, Access: protocol.GhostBotManifest_ADMIN},
 			{Name: "/ping", Arg: "text", Desc: "ping", Type: protocol.GhostBot_CUSTOM},
 		},
 	}
@@ -23,7 +24,13 @@ func TestBotMenu(t *testing.T) {
 		`data-peer="peer-1"`,
 		`data-command="/start"`,
 		`data-command="/ping"`,
+		`data-command="/ban"`,
 		`data-arg="text"`,
+		`data-admin="true"`,
+		`ADMIN COMMANDS`,
+		`gi-shield-cog-corner`,
+		`text-red-400`,
+		`text-red-400/80`,
 		`x-show="peer.isBot && showCommands && botMenuMatched($el)"`,
 		`x-show="commandMatches($el.dataset.command)"`,
 		`:class="{ 'command-selected': commandSelected === $el.dataset.command }"`,
@@ -33,6 +40,27 @@ func TestBotMenu(t *testing.T) {
 		if !bytes.Contains(menu, []byte(want)) {
 			t.Errorf("❌ menu is missing %q:\n%s", want, menu)
 		}
+	}
+	if got := bytes.Count(menu, []byte(`data-admin="true"`)); got != 1 {
+		t.Fatalf("❌ admin commands marked %d times, want 1:\n%s", got, menu)
+	}
+
+	// Admin commands go last, after the regular ones and their separator.
+	startPos := bytes.Index(menu, []byte(`data-command="/start"`))
+	pingPos := bytes.Index(menu, []byte(`data-command="/ping"`))
+	sepPos := bytes.Index(menu, []byte(`ADMIN COMMANDS`))
+	banPos := bytes.Index(menu, []byte(`data-command="/ban"`))
+	if startPos < 0 || pingPos < 0 || sepPos < 0 || banPos < 0 ||
+		(startPos >= pingPos || pingPos >= sepPos || sepPos >= banPos) {
+		t.Fatalf("❌ admin command is not grouped at the end:\n%s", menu)
+	}
+
+	// The shield icon follows the command name and precedes its description.
+	banNamePos := bytes.Index(menu[banPos:], []byte(`>/ban<`))
+	iconPos := bytes.Index(menu[banPos:], []byte(`gi-shield-cog-corner`))
+	descPos := bytes.Index(menu[banPos:], []byte(`ban a user`))
+	if banNamePos < 0 || iconPos < 0 || descPos < 0 || (banNamePos >= iconPos || iconPos >= descPos) {
+		t.Fatalf("❌ shield icon is not between the command and its description:\n%s", menu)
 	}
 	if bytes.Contains(menu, []byte("hx-swap-oob")) {
 		t.Fatalf("❌ inline menu carries hx-swap-oob:\n%s", menu)
@@ -69,5 +97,8 @@ func TestBotMenu(t *testing.T) {
 	}
 	if bytes.Contains(start, []byte(`class="hidden"`)) || bytes.Contains(start, []byte("hx-swap-oob")) {
 		t.Fatalf("❌ start menu must be visible and inline:\n%s", start)
+	}
+	if bytes.Contains(start, []byte("ADMIN COMMANDS")) || bytes.Contains(empty, []byte("ADMIN COMMANDS")) {
+		t.Fatal("❌ a menu without admin commands carries the admin separator")
 	}
 }

@@ -41,6 +41,15 @@ message GhostBot {
 // GhostBotManifest is the bot command menu. It is sent by the bot; the client
 // renders it and sends the frame named by each command type.
 message GhostBotManifest {
+  // Access is the visibility level of a command in the manifest. A bot sends
+  // its admin commands to the bot admins only.
+  enum Access {
+    // PUBLIC commands are available to every user of the bot.
+    PUBLIC = 0;
+    // ADMIN commands are available to the bot admins only.
+    ADMIN = 1;
+  }
+
   message Command {
     // name is the command the client sends, including the leading slash.
     string name = 1;
@@ -51,6 +60,10 @@ message GhostBotManifest {
     // type tells the client which frame to send for this command. MANIFEST is
     // not a valid command type.
     GhostBot.Type type = 4;
+    // access marks an admin command for the menu. The bot omits admin commands
+    // from the manifest of a regular user, so a client renders this level as an
+    // admin accent and does not enforce access itself.
+    Access access = 5;
   }
 
   repeated Command commands = 1;

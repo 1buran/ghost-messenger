@@ -35,6 +35,12 @@ func TestBotMenuRendersStoredManifest(t *testing.T) {
 	spec, err := protocol.MarshalBotManifest(&protocol.GhostBotManifest{
 		Commands: []*protocol.GhostBotManifest_Command{
 			{Name: "/start", Desc: "start the bot", Type: protocol.GhostBot_START},
+			{
+				Name:   "/ban",
+				Desc:   "ban a user",
+				Type:   protocol.GhostBot_CUSTOM,
+				Access: protocol.GhostBotManifest_ADMIN,
+			},
 		},
 	})
 	if err != nil {
@@ -59,6 +65,12 @@ func TestBotMenuRendersStoredManifest(t *testing.T) {
 	body := rr.Body.String()
 	if !strings.Contains(body, `data-command="/start"`) {
 		t.Fatalf("❌ menu body = %s", body)
+	}
+	if !strings.Contains(body, `data-admin="true"`) || !strings.Contains(body, `gi-shield-cog-corner`) {
+		t.Fatalf("❌ admin command is not marked in the menu body = %s", body)
+	}
+	if !strings.Contains(body, `ADMIN COMMANDS`) {
+		t.Fatalf("❌ admin command separator is missing in the menu body = %s", body)
 	}
 	if strings.Contains(body, "hx-swap-oob") {
 		t.Fatalf("❌ inline menu carries hx-swap-oob: %s", body)
