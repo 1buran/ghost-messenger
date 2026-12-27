@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.48.0] - 2026-12-27
+
 ### Added
 
 - Bot HTML messages can carry a declarative line chart: a `.bot-chart`
