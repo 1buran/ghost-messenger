@@ -270,17 +270,6 @@ function markMessageFailed(id) {
   else failedMessages.add(id);
 }
 
-/** Keeps one DOM row per message id after a history update or live frame. */
-function dedupeChatRows() {
-  const seen = new Set();
-  for (const row of document.querySelectorAll("#chat-messages [data-msg-id]")) {
-    const id = row.dataset.msgId;
-    if (!id) continue;
-    if (seen.has(id)) row.remove();
-    else seen.add(id);
-  }
-}
-
 /** Applies failures that arrived before their message element did. */
 function applyPendingFailures() {
   if (failedMessages.size === 0) return;
@@ -413,27 +402,6 @@ function applyReactionDelete(data) {
   const byFrom = parseReactions(box);
   byFrom.delete(from);
   renderReactions(box, byFrom);
-}
-
-// How a chat image is sized against the width of the chat: one that fits is
-// shown at its intrinsic size, one that is only comparable to the chat takes
-// 75% of it, and one that is several times wider fills it. `w-fit` on the box
-// already covers the first and the last case; the middle one is what the CSS
-// cannot choose, so it is set here.
-const IMAGE_FULL_WIDTH_RATIO = 3;
-const IMAGE_COMPARABLE_WIDTH = 0.75;
-
-/** Sizes a chat image from its intrinsic width and the width of its column. */
-function fitChatImage(img) {
-  const box = img.closest(".msg-image-box");
-  const available = box?.parentElement?.clientWidth || 0;
-  if (!available || !img.naturalWidth) return;
-
-  const ratio = img.naturalWidth / available;
-  box.style.width =
-    ratio > 1 && ratio < IMAGE_FULL_WIDTH_RATIO
-      ? `${Math.round(available * IMAGE_COMPARABLE_WIDTH)}px`
-      : "";
 }
 
 document.addEventListener("alpine:init", () => {
@@ -2335,13 +2303,6 @@ document.addEventListener("alpine:init", () => {
       // scroll does not schedule Alpine updates on its own.
       const chat = chatElement();
 
-      // The width a picture is measured against changes with rotation, the
-      // scrollbar and the switch from a hidden section to a visible one: refit
-      // every image when the chat itself is resized. `load` handles the rest.
-      const fitImages = () => chat?.querySelectorAll(".msg-image").forEach(fitChatImage);
-      fitImages();
-      if (chat && window.ResizeObserver) new ResizeObserver(fitImages).observe(chat);
-
       let scrollFrame = 0;
       chat?.addEventListener(
         "scroll",
@@ -2477,19 +2438,6 @@ selfAliasInput?.closest("form")?.addEventListener("htmx:afterRequest", (e) => {
   if (e.detail.successful) syncSelfAlias();
 });
 
-// Chat images arrive with the history page and with SSE frames, and `load`
-// does not bubble: capture it so an image is sized as soon as its intrinsic
-// width is known.
-document.addEventListener(
-  "load",
-  (e) => {
-    if (e.target instanceof HTMLImageElement && e.target.classList.contains("msg-image")) {
-      fitChatImage(e.target);
-    }
-  },
-  true,
-);
-
 // A sync update uses the native hx-get element. The promise-free htmx request
 // settles after its optional OOB patches and append, so reset the scroll guard
 // here and scroll only if the reader was already at the bottom.
@@ -2541,7 +2489,6 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
     ghost?.historyLoaded?.();
     return;
   }
-  if (e.detail?.target?.id === "chat-messages") dedupeChatRows();
   if (!["roster-lists", "peer-list", "nearby-list"].includes(e.detail?.target?.id)) return;
 
   // A roster section was re-rendered: a peer may have been flagged as a bot
