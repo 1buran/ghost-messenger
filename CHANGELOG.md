@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.47.0] - 2026-12-27
+
 ### Added
 
 - `GhostBotManifest.Access` marks admin-only bot commands with `PUBLIC` and
