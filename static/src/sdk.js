@@ -12,6 +12,7 @@
   const W = 320;
   const H = 160;
   const PAD = { left: 30, right: 8, top: 8, bottom: 20 };
+  const AXIS_FONT = 7;
   const MAX = { attr: 16384, labels: 32, series: 4, text: 32, unit: 8, value: 1e6 };
   const CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -125,7 +126,7 @@
           y: y + 3,
           "text-anchor": "end",
           fill: "#94a3b8",
-          "font-size": 9,
+          "font-size": AXIS_FONT,
           "font-family": "monospace",
         },
         svg,
@@ -143,7 +144,7 @@
           y: H - 6,
           "text-anchor": "middle",
           fill: "#94a3b8",
-          "font-size": 9,
+          "font-size": AXIS_FONT,
           "font-family": "monospace",
         },
         svg,
@@ -229,8 +230,14 @@
         tip.appendChild(row);
       });
       tip.style.display = "block";
-      const cw = container.clientWidth;
-      const left = Math.min(Math.max(0, (x / W) * cw - tip.offsetWidth / 2), Math.max(0, cw - tip.offsetWidth));
+      const svgRect = svg.getBoundingClientRect();
+      const containerRect = container.getBoundingClientRect();
+      const cw = containerRect.width;
+      const plotLeft = svgRect.left - containerRect.left;
+      const left = Math.min(
+        Math.max(0, plotLeft + (x / W) * svgRect.width - tip.offsetWidth / 2),
+        Math.max(0, cw - tip.offsetWidth),
+      );
       tip.style.left = `${left}px`;
       tip.style.top = `${legend.offsetHeight + 2}px`;
     }

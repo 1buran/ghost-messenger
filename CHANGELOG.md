@@ -14,7 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interactive SVG chart with a legend, grid and tooltip on hover and tap. The
   renderer lives in the separate `sdk.js` bundle loaded with the page, validates
   the payload strictly and leaves the fallback text on invalid data; scripts and
-  canvases stay forbidden in message HTML.
+  canvases stay forbidden in message HTML. The plot keeps horizontal side
+  padding and compact axis labels that scale with the chat width, and the
+  tooltip stays aligned inside the padded container.
 
 ## [v0.47.0] - 2026-12-27
 

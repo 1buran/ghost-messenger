@@ -269,11 +269,13 @@
   @apply cursor-wait opacity-50;
 }
 
-/* Declarative bot charts rendered by the lazily loaded bot SDK (sdk.js). The
-   container is sized by the SVG viewBox and scales with the chat width. */
+/* Declarative bot charts rendered by the bot SDK (sdk.js). The container is
+   sized by the SVG viewBox and scales with the chat width; the side padding
+   keeps the plot inset from the message bubble edges. */
 .bot-chart {
   position: relative;
   margin: 0.4rem 0;
+  padding: 0 0.5rem;
 }
 
 .bot-chart svg {
