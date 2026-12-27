@@ -607,6 +607,16 @@ func (s Storage) SaveSyncedMessage(
 	return s.messages.SaveSynced(peer, id, data, status, direction)
 }
 
+// SaveDeletedMessage stores a deleted placeholder for a tombstoned message
+// that arrived after its DELETE.
+func (s Storage) SaveDeletedMessage(
+	peer types.GhostID,
+	id, data []byte,
+	direction msg.Direction,
+) error {
+	return s.messages.SaveDeleted(peer, id, data, direction)
+}
+
 // UnqueueMessage removes one message from the outgoing queue.
 func (s Storage) UnqueueMessage(id []byte) error { return s.messages.Unqueue(id) }
 
@@ -631,7 +641,7 @@ func (s Storage) UpdateMessageStatus(id []byte, update func(current msg.Status) 
 }
 
 // MarkMessageDeleted wipes the message payload and marks it deleted. It returns
-// messages.ErrNotSent when the peer cannot hold a copy.
+// messages.ErrNotSent when the message never left the outgoing queue.
 func (s Storage) MarkMessageDeleted(id, data []byte) error {
 	return s.messages.MarkDeleted(id, data)
 }

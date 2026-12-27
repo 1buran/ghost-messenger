@@ -22,6 +22,10 @@ type projectionFake struct {
 	messageErr    error
 	editErr       error
 	deleteErr     error
+	deleted       bool
+	deferred      []string
+	tombstoned    map[string]bool
+	savedDeleted  *deletedProjection
 	editControls  map[string]string
 }
 
@@ -31,9 +35,17 @@ type savedProjection struct {
 	direction Direction
 }
 
+type deletedProjection struct {
+	peer      types.GhostID
+	id        string
+	data      []byte
+	direction Direction
+}
+
 type fakeStateNotifier struct {
 	edits           []Message
 	deletes         []string
+	deleteOutgoing  []bool
 	reactions       []string
 	reactionDeletes []string
 	acks            []string
@@ -43,8 +55,9 @@ func (f *fakeStateNotifier) SyncedEdit(_ types.GhostID, message Message) {
 	f.edits = append(f.edits, message)
 }
 
-func (f *fakeStateNotifier) SyncedDelete(_ types.GhostID, messageID string, _ time.Time, _ bool) {
+func (f *fakeStateNotifier) SyncedDelete(_ types.GhostID, messageID string, _ time.Time, outgoing bool) {
 	f.deletes = append(f.deletes, messageID)
+	f.deleteOutgoing = append(f.deleteOutgoing, outgoing)
 }
 
 func (f *fakeStateNotifier) SyncedReaction(_ types.GhostID, messageID, from, code string) {
@@ -59,7 +72,10 @@ func (f *fakeStateNotifier) SyncedAck(messageID string) {
 	f.acks = append(f.acks, messageID)
 }
 
-func (f *projectionFake) SaveMessage(peer types.GhostID, _, data []byte, status Status, direction Direction) ([]byte, error) {
+func (f *projectionFake) SaveMessage(peer types.GhostID, id, data []byte, status Status, direction Direction) ([]byte, error) {
+	if f.tombstoned[string(id)] {
+		return nil, ErrDeleted
+	}
 	f.saved = savedProjection{peer: peer, status: status, direction: direction}
 	return []byte("cursor"), nil
 }
@@ -79,10 +95,8 @@ func (f *projectionFake) Message([]byte) (Message, error) {
 }
 
 func (f *projectionFake) MarkMessageDeleted(_, _ []byte) error {
-	if f.deleteErr != nil {
-		return f.deleteErr
-	}
-	return ErrNotFound
+	f.deleted = true
+	return f.deleteErr
 }
 
 func (f *projectionFake) MarkMessageEdited(_, _ []byte) error {
@@ -101,7 +115,28 @@ func (f *projectionFake) MarkMessageDelivered(id []byte, from types.GhostID) err
 func (f *projectionFake) MarkEditDelivered([]byte, types.GhostID) error { return nil }
 func (f *projectionFake) DeferMessageAck([]byte, types.GhostID) error   { return nil }
 func (f *projectionFake) ApplyDeferredMessageAcks([]byte) error         { return nil }
-func (f *projectionFake) DeferMessageDelete([]byte) error               { return nil }
+func (f *projectionFake) DeferMessageDelete(id []byte) error {
+	f.deferred = append(f.deferred, string(id))
+	if f.tombstoned == nil {
+		f.tombstoned = make(map[string]bool)
+	}
+	f.tombstoned[string(id)] = true
+	return nil
+}
+
+func (f *projectionFake) SaveDeletedMessage(
+	peer types.GhostID,
+	id, data []byte,
+	direction Direction,
+) error {
+	f.savedDeleted = &deletedProjection{
+		peer:      peer,
+		id:        string(id),
+		data:      data,
+		direction: direction,
+	}
+	return nil
+}
 func (f *projectionFake) EditVersion([]byte) (string, bool, error) {
 	return "", false, nil
 }
@@ -125,10 +160,13 @@ func (f *projectionFake) EditControlTarget(editID string) (string, error) {
 
 func (f *projectionFake) SaveSyncedMessage(
 	peer types.GhostID,
-	_, data []byte,
+	id, data []byte,
 	status Status,
 	direction Direction,
 ) ([]byte, error) {
+	if f.tombstoned[string(id)] {
+		return nil, ErrDeleted
+	}
 	f.saved = savedProjection{peer: peer, status: status, direction: direction}
 	return []byte("cursor"), nil
 }
@@ -266,7 +304,7 @@ func TestMsglogHandlerTreatsIncomingEditAsApplied(t *testing.T) {
 	}
 }
 
-func TestMsglogHandlerTreatsIncomingDeleteAsApplied(t *testing.T) {
+func TestMsglogHandlerAppliesDeleteOfIncomingMessage(t *testing.T) {
 	t.Parallel()
 
 	target := "00000000-0000-4000-8000-000000000001"
@@ -276,7 +314,7 @@ func TestMsglogHandlerTreatsIncomingDeleteAsApplied(t *testing.T) {
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	store := &projectionFake{raw: data, deleteErr: ErrNotSent}
+	store := &projectionFake{raw: data}
 	notifier := new(fakeStateNotifier)
 	handler, err := NewMsglogHandler(store, "account-a", notifier)
 	if err != nil {
@@ -287,8 +325,144 @@ func TestMsglogHandlerTreatsIncomingDeleteAsApplied(t *testing.T) {
 	if err := handler.Handle("account-b", deletion, nil); err != nil {
 		t.Fatalf("❌ Handle(delete) error = %v", err)
 	}
+	if !store.deleted {
+		t.Fatal("❌ the incoming message was not deleted")
+	}
 	if len(notifier.deletes) != 1 || notifier.deletes[0] != target {
 		t.Fatalf("❌ delete notifications = %v", notifier.deletes)
+	}
+	if len(notifier.deleteOutgoing) != 1 || notifier.deleteOutgoing[0] {
+		t.Fatalf("❌ outgoing flags = %v, want [false]", notifier.deleteOutgoing)
+	}
+}
+
+func TestMsglogHandlerAppliesPeerDeleteOfOwnMessage(t *testing.T) {
+	t.Parallel()
+
+	target := "00000000-0000-4000-8000-000000000001"
+	original := protocol.NewTextMessage("account-a", protocol.GhostMessage_TEXT, "secret")
+	original.Id = target
+	data, err := proto.Marshal(original)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &projectionFake{
+		raw:     data,
+		message: Message{Peer: "account-b", Direction: Outgoing, Status: Delivered, Data: data},
+	}
+	notifier := new(fakeStateNotifier)
+	handler, err := NewMsglogHandler(store, "account-a", notifier)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	deletion := protocol.NewTextMessage("account-b", protocol.GhostMessage_DELETE, target)
+	deletion.Id = "00000000-0000-4000-8000-000000000003"
+	if err := handler.Handle("account-b", deletion, nil); err != nil {
+		t.Fatalf("❌ Handle(delete) error = %v", err)
+	}
+	if !store.deleted {
+		t.Fatal("❌ the own message was not deleted at the peer request")
+	}
+	if len(notifier.deletes) != 1 || notifier.deletes[0] != target {
+		t.Fatalf("❌ delete notifications = %v", notifier.deletes)
+	}
+	if len(notifier.deleteOutgoing) != 1 || !notifier.deleteOutgoing[0] {
+		t.Fatalf("❌ outgoing flags = %v, want [true]", notifier.deleteOutgoing)
+	}
+}
+
+func TestMsglogHandlerIgnoresDeleteFromAnotherChat(t *testing.T) {
+	t.Parallel()
+
+	target := "00000000-0000-4000-8000-000000000001"
+	original := protocol.NewTextMessage("account-b", protocol.GhostMessage_TEXT, "before")
+	original.Id = target
+	data, err := proto.Marshal(original)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &projectionFake{
+		raw:     data,
+		message: Message{Peer: "account-c", Data: data},
+	}
+	notifier := new(fakeStateNotifier)
+	handler, err := NewMsglogHandler(store, "account-a", notifier)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	deletion := protocol.NewTextMessage("account-b", protocol.GhostMessage_DELETE, target)
+	deletion.Id = "00000000-0000-4000-8000-000000000003"
+	if err := handler.Handle("account-b", deletion, nil); err != nil {
+		t.Fatalf("❌ Handle(delete) error = %v", err)
+	}
+	if store.deleted || len(notifier.deletes) != 0 {
+		t.Fatal("❌ a message of another chat was deleted")
+	}
+}
+
+func TestMsglogHandlerDefersDeleteOfUnknownMessage(t *testing.T) {
+	t.Parallel()
+
+	target := "00000000-0000-4000-8000-000000000001"
+	store := &projectionFake{}
+	notifier := new(fakeStateNotifier)
+	handler, err := NewMsglogHandler(store, "account-a", notifier)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	deletion := protocol.NewTextMessage("account-b", protocol.GhostMessage_DELETE, target)
+	deletion.Id = "00000000-0000-4000-8000-000000000003"
+	if err := handler.Handle("account-b", deletion, nil); err != nil {
+		t.Fatalf("❌ Handle(delete) error = %v", err)
+	}
+	if len(store.deferred) != 1 || store.deferred[0] != target {
+		t.Fatalf("❌ deferred deletes = %v, want [%s]", store.deferred, target)
+	}
+	if len(notifier.deletes) != 0 {
+		t.Fatalf("❌ delete notifications = %v, want none", notifier.deletes)
+	}
+}
+
+func TestMsglogHandlerStoresDeletedPlaceholderForLateMessage(t *testing.T) {
+	t.Parallel()
+
+	target := "00000000-0000-4000-8000-000000000001"
+	original := protocol.NewTextMessage("account-b", protocol.GhostMessage_TEXT, "before")
+	original.Id = target
+	original.Timestamp = 123
+	payload, err := proto.Marshal(original)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	store := &projectionFake{}
+	notifier := new(fakeStateNotifier)
+	handler, err := NewMsglogHandler(store, "account-a", notifier)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	deletion := protocol.NewTextMessage("account-a", protocol.GhostMessage_DELETE, target)
+	deletion.Id = "00000000-0000-4000-8000-000000000003"
+	if err := handler.Handle("account-b", deletion, nil); err != nil {
+		t.Fatalf("❌ Handle(delete) error = %v", err)
+	}
+	if err := handler.Handle("account-b", original, payload); err != nil {
+		t.Fatalf("❌ Handle(late message) error = %v", err)
+	}
+	if store.savedDeleted == nil {
+		t.Fatal("❌ the tombstoned message was not stored as a deleted placeholder")
+	}
+	deleted := store.savedDeleted
+	if deleted.peer != "account-b" || deleted.id != target || deleted.direction != Incoming {
+		t.Fatalf("❌ deleted placeholder = %+v, want account-b/%s/Incoming", deleted, target)
+	}
+	wiped := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(deleted.data, wiped); err != nil {
+		t.Fatalf("❌ failed to decode deleted placeholder: %v", err)
+	}
+	if wiped.GetId() != target || wiped.GetSenderId() != "account-b" ||
+		wiped.GetTimestamp() != original.GetTimestamp() ||
+		wiped.GetText() != "" || len(wiped.GetBlob()) != 0 {
+		t.Fatalf("❌ wiped placeholder = %+v, want the original identity and empty content", wiped)
 	}
 }
 

@@ -283,10 +283,7 @@ func (f *fakeStore) MarkMessageDeleted(id, data []byte) error {
 		return messages.ErrNotFound
 	}
 	needsRemote := true
-	switch f.statuses[key] {
-	case messages.Received:
-		needsRemote = false
-	case messages.Queued:
+	if f.statuses[key] == messages.Queued {
 		needsRemote = f.attempted[key]
 	}
 	f.statuses[key] = messages.Deleted
@@ -1492,10 +1489,12 @@ func TestServiceQueuesDeleteForDeliveredMessage(t *testing.T) {
 	}
 }
 
-func TestServiceDeletesIncomingMessageLocally(t *testing.T) {
+func TestServiceQueuesDeleteForIncomingMessage(t *testing.T) {
 	t.Parallel()
 
 	svc, channel, _, notify, rec := newTestService()
+	log := &fakeLog{}
+	svc.create = log.Create
 	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "secret")
 	body, err := proto.Marshal(target)
 	if err != nil {
@@ -1509,8 +1508,25 @@ func TestServiceDeletesIncomingMessageLocally(t *testing.T) {
 	if err != nil {
 		t.Fatal("❌", err)
 	}
-	if id != "" || len(rec.records) != 0 || channel.msg != nil {
-		t.Fatal("❌ a locally removed incoming message reached the network")
+	if id == "" {
+		t.Fatal("❌ DeleteMessage returned no DELETE for an incoming message")
+	}
+	if len(rec.records) != 1 {
+		t.Fatalf("❌ saved %d messages, want the DELETE only", len(rec.records))
+	}
+	deletion := rec.records[0]
+	if deletion.msg.GetType() != protocol.GhostMessage_DELETE || deletion.msg.GetText() != target.GetId() {
+		t.Fatalf("❌ queued %v with text %q, want DELETE of %q",
+			deletion.msg.GetType(), deletion.msg.GetText(), target.GetId())
+	}
+	if deletion.status != messages.Queued || deletion.direction != messages.Outgoing || deletion.peer != "ghost-1" {
+		t.Fatalf("❌ queued %+v, want a queued outgoing DELETE for ghost-1", deletion)
+	}
+	if id != deletion.msg.GetId() {
+		t.Fatalf("❌ DeleteMessage returned %q, want %q", id, deletion.msg.GetId())
+	}
+	if channel.msg != nil {
+		t.Fatal("❌ the delete was sent synchronously, want the queue worker to do it")
 	}
 	if rec.statuses[target.GetId()] != messages.Deleted {
 		t.Fatalf("❌ status = %v, want Deleted", rec.statuses[target.GetId()])
@@ -1520,6 +1536,25 @@ func TestServiceDeletesIncomingMessageLocally(t *testing.T) {
 		notify.deletedAlias != "Alice" ||
 		notify.deletedOutgoing {
 		t.Fatalf("❌ NotifyDeleted(%+v), want the incoming row data", notify)
+	}
+	if log.event != nil {
+		t.Fatal("❌ the DELETE was logged before delivery")
+	}
+
+	if err := svc.Deliver([]byte(id)); err != nil {
+		t.Fatalf("❌ Deliver(delete) error = %v", err)
+	}
+	if log.created != 1 || log.event == nil {
+		t.Fatal("❌ the DELETE msglog entry was not created on delivery")
+	}
+	logged := new(protocol.GhostMessage)
+	if err := proto.Unmarshal(log.event.GetPayload(), logged); err != nil {
+		t.Fatalf("❌ failed to decode logged DELETE: %v", err)
+	}
+	if logged.GetType() != protocol.GhostMessage_DELETE ||
+		logged.GetSenderId() != "me" ||
+		logged.GetText() != target.GetId() {
+		t.Fatalf("❌ logged message = %+v, want a DELETE of %q", logged, target.GetId())
 	}
 }
 

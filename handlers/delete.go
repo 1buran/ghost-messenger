@@ -9,8 +9,8 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
-// Delete accepts a message the user wants to remove. The domain decides whether
-// the removal stays local or also queues a DELETE for the peer.
+// Delete accepts a message the user wants to remove. The domain queues a DELETE
+// for the peer unless the message never left the outgoing queue.
 func Delete(dispatcher *core.Dispatcher, contacts contactStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

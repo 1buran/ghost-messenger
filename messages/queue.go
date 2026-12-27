@@ -10,8 +10,8 @@ import (
 )
 
 // ErrSenderMismatch is returned when a control message names a sender that does
-// not match the stored message: an ACK from another peer, or a DELETE or EDIT
-// from someone other than the author.
+// not match the stored message: an ACK from another peer or an EDIT from
+// someone other than the author.
 var ErrSenderMismatch = errors.New("sender does not match the message peer")
 
 const (

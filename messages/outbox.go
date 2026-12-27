@@ -39,8 +39,8 @@ type OutgoingReaction struct {
 	Toggle bool
 }
 
-// OutgoingDelete asks the outbox to wipe a stored message. Own outgoing
-// messages also queue a DELETE for the peer when they may already be there.
+// OutgoingDelete asks the outbox to wipe a stored message. When the chat peer
+// may hold a copy, a DELETE is also queued for it.
 type OutgoingDelete struct {
 	To    types.GhostID
 	MsgID string

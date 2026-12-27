@@ -43,9 +43,9 @@ const (
 	// REACTION_DELETE carries the target message ID in text and removes the
 	// sender's reaction from it.
 	GhostMessage_REACTION_DELETE GhostMessage_Type = 15
-	// DELETE carries the target message ID in text and asks its recipient to
-	// remove the message. Only the author of the target may delete it remotely;
-	// a local-only removal never leaves the device.
+	// DELETE carries the target message ID in text and asks the chat peer and
+	// the account devices to remove the message. Either participant of a direct
+	// chat may delete any message in it; the deletion applies to both copies.
 	GhostMessage_DELETE GhostMessage_Type = 16
 	// EDIT carries the target message ID in text and the replacement payload
 	// in blob: a marshaled GhostMessage without the original identity. Only the

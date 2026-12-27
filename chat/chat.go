@@ -435,11 +435,11 @@ func (s Service) removeReaction(msgID string, to types.GhostID) (string, error) 
 	return msg.GetId(), nil
 }
 
-// DeleteMessage wipes a locally stored message. An outgoing message that may
-// already have reached the peer also queues a DELETE control message; a message
-// that never left the outgoing queue, and any incoming message removed locally,
-// is wiped without network traffic. The returned ID is the DELETE message ID, or
-// empty when nothing has to be sent.
+// DeleteMessage wipes a locally stored message and, when the chat peer may hold
+// a copy (an incoming message or an outgoing one that was attempted), queues a
+// DELETE control message for it. Only a message that never left the outgoing
+// queue is wiped without network traffic. The returned ID is the DELETE message
+// ID, or empty when nothing has to be sent.
 func (s Service) DeleteMessage(msgID string, to types.GhostID) (string, error) {
 	if s.store == nil {
 		return "", errors.New("message store is nil")
@@ -455,7 +455,7 @@ func (s Service) DeleteMessage(msgID string, to types.GhostID) (string, error) {
 		}
 	}
 
-	deletion, err := messages.Delete(s.store, msgID, nil)
+	deletion, err := messages.Delete(s.store, msgID)
 	switch {
 	case errors.Is(err, messages.ErrDeleted):
 		return "", nil

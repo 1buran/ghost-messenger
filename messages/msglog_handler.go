@@ -39,6 +39,7 @@ type projectionStore interface {
 	reactionStore
 	deliveryStore
 	syncedStore
+	SaveDeletedMessage(peer types.GhostID, id, data []byte, direction Direction) error
 	SaveEditControl(editID, target string) error
 	EditControlTarget(editID string) (string, error)
 	Reaction(msgID string, from types.GhostID) (string, bool, error)
@@ -122,7 +123,7 @@ func (h *MsglogHandler) HandleFor(
 	case protocol.GhostMessage_EDIT:
 		return h.handleEdit(chat, message, sender)
 	case protocol.GhostMessage_DELETE:
-		return h.handleDelete(chat, message, sender)
+		return h.handleDelete(chat, message)
 	case protocol.GhostMessage_REACTION:
 		return h.handleReaction(chat, message, sender)
 	case protocol.GhostMessage_REACTION_DELETE:
@@ -162,7 +163,18 @@ func (h *MsglogHandler) handleSave(
 	} else {
 		_, err = h.store.SaveMessage(chat, []byte(message.GetId()), payload, status, direction)
 	}
-	if err != nil && !errors.Is(err, ErrDuplicate) && !errors.Is(err, ErrDeleted) {
+	if errors.Is(err, ErrDeleted) {
+		wiped, merr := wipedMessage(message.GetId(), message.GetSenderId(), message.GetTimestamp())
+		if merr != nil {
+			return fmt.Errorf("failed to prepare deleted synced message: %w", merr)
+		}
+		serr := h.store.SaveDeletedMessage(chat, []byte(message.GetId()), wiped, direction)
+		if serr != nil && !errors.Is(serr, ErrDuplicate) {
+			return fmt.Errorf("failed to save deleted synced message: %w", serr)
+		}
+		err = nil
+	}
+	if err != nil && !errors.Is(err, ErrDuplicate) {
 		return fmt.Errorf("failed to save synced message: %w", err)
 	}
 	if err := h.store.ApplyDeferredMessageAcks([]byte(message.GetId())); err != nil {
@@ -206,13 +218,21 @@ func (h *MsglogHandler) handleEdit(chat types.GhostID, message *protocol.GhostMe
 	return nil
 }
 
-func (h *MsglogHandler) handleDelete(chat types.GhostID, message *protocol.GhostMessage, sender types.GhostID) error {
-	if !domain.IsUUID(message.GetText()) {
+func (h *MsglogHandler) handleDelete(chat types.GhostID, message *protocol.GhostMessage) error {
+	target := message.GetText()
+	if !domain.IsUUID(target) {
 		return errors.New("delete target is invalid")
 	}
-	deletion, err := Delete(h.store, message.GetText(), &sender)
+	stored, err := h.store.Message([]byte(target))
+	switch {
+	case err == nil && stored.Peer != chat:
+		return nil
+	case err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrDeleted):
+		return fmt.Errorf("failed to load delete target: %w", err)
+	}
+	deletion, err := Delete(h.store, target)
 	if errors.Is(err, ErrNotFound) {
-		if err := h.store.DeferMessageDelete([]byte(message.GetText())); err != nil {
+		if err := h.store.DeferMessageDelete([]byte(target)); err != nil {
 			return fmt.Errorf("failed to defer synced delete: %w", err)
 		}
 		return nil
@@ -223,7 +243,7 @@ func (h *MsglogHandler) handleDelete(chat types.GhostID, message *protocol.Ghost
 	if err != nil && !errors.Is(err, ErrNotSent) {
 		return fmt.Errorf("failed to apply synced delete: %w", err)
 	}
-	h.notifier.SyncedDelete(chat, deletion.MessageID, deletion.Timestamp, sender == h.local)
+	h.notifier.SyncedDelete(chat, deletion.MessageID, deletion.Timestamp, deletion.SenderID == h.local)
 	return nil
 }
 

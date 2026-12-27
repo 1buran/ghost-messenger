@@ -72,7 +72,7 @@ func TestMarkDeletedNeedsRemoteAfterAnAttempt(t *testing.T) {
 	}
 }
 
-func TestMarkDeletedIncomingDoesNotNeedRemote(t *testing.T) {
+func TestMarkDeletedIncomingNeedsRemote(t *testing.T) {
 	t.Parallel()
 
 	repo := newTestRepo(t)
@@ -81,9 +81,8 @@ func TestMarkDeletedIncomingDoesNotNeedRemote(t *testing.T) {
 		t.Fatal("❌", err)
 	}
 
-	err := repo.MarkDeleted(id, []byte("wiped"))
-	if !errors.Is(err, msg.ErrNotSent) {
-		t.Fatalf("❌ MarkDeleted error = %v, want ErrNotSent for an incoming message", err)
+	if err := repo.MarkDeleted(id, []byte("wiped")); err != nil {
+		t.Fatalf("❌ MarkDeleted error = %v, want nil for an incoming message", err)
 	}
 }
 
@@ -120,5 +119,32 @@ func TestDeleteTombstoneBlocksLaterSave(t *testing.T) {
 	}
 	if _, err := repo.Save("peer-a", id, []byte("late"), msg.WaitForAck, msg.Outgoing); !errors.Is(err, msg.ErrDeleted) {
 		t.Fatalf("❌ Save after delete = %v, want ErrDeleted", err)
+	}
+}
+
+func TestSaveDeletedStoresPlaceholderAfterTombstone(t *testing.T) {
+	t.Parallel()
+
+	repo := newTestRepo(t)
+	id := []byte("id-1")
+	if err := repo.DeferDelete(id); err != nil {
+		t.Fatal("❌", err)
+	}
+	wiped := []byte("wiped")
+	if err := repo.SaveDeleted("peer-a", id, wiped, msg.Incoming); err != nil {
+		t.Fatalf("❌ SaveDeleted error = %v", err)
+	}
+	if got := statusOf(t, repo, "id-1"); got != msg.Deleted {
+		t.Fatalf("❌ status = %v, want Deleted", got)
+	}
+	items, err := repo.Load("peer-a", nil, 10)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if len(items) != 1 || items[0].Status != msg.Deleted || !bytes.Equal(items[0].Data, wiped) {
+		t.Fatalf("❌ loaded after SaveDeleted = %+v, want one Deleted row with the wiped body", items)
+	}
+	if err := repo.SaveDeleted("peer-a", id, wiped, msg.Incoming); !errors.Is(err, msg.ErrDuplicate) {
+		t.Fatalf("❌ second SaveDeleted error = %v, want ErrDuplicate", err)
 	}
 }

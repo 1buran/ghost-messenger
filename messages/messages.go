@@ -18,8 +18,7 @@ var ErrNotFound = errors.New("message not found")
 var ErrDeleted = errors.New("message deleted")
 
 // ErrNotSent reports a successful local change that needs no matching remote
-// control message: the message never left the outgoing queue, or it is an
-// incoming message.
+// control message because the message never left the outgoing queue.
 var ErrNotSent = errors.New("message was not sent")
 
 // Direction is the direction of a stored message relative to the local user.
@@ -61,8 +60,8 @@ const (
 	Received Status = 5
 	// Sending means a worker claimed the message and is writing it.
 	Sending Status = 6
-	// Deleted means the message payload was wiped by its author or a local
-	// removal. It is terminal.
+	// Deleted means the message payload was wiped by a deletion request of
+	// either participant of the chat. It is terminal.
 	Deleted Status = 7
 	// Redacted means the payload was replaced by its author's edit. The message
 	// keeps its original ID, sender and timestamp; the new payload is rendered

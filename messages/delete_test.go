@@ -8,7 +8,6 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/1buran/ghost-messenger/protocol"
-	"github.com/1buran/ghost-messenger/types"
 )
 
 type deleteStore struct {
@@ -35,10 +34,7 @@ func (s *deleteStore) MarkMessageDeleted(id, data []byte) error {
 		return ErrDeleted
 	}
 	needsRemote := true
-	switch s.statuses[key] {
-	case Received:
-		needsRemote = false
-	case Queued:
+	if s.statuses[key] == Queued {
 		needsRemote = s.attempt[key]
 	}
 	s.statuses[key] = Deleted
@@ -64,18 +60,17 @@ func newDeleteStore(t *testing.T, id string, target *protocol.GhostMessage, stat
 	}
 }
 
-func TestDeleteWipesTheAuthorsMessage(t *testing.T) {
+func TestDeleteWipesIncomingMessage(t *testing.T) {
 	t.Parallel()
 
 	const id = "123e4567-e89b-12d3-a456-426614174001"
 	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "secret")
 	target.Id = id
 	store := newDeleteStore(t, id, target, Received, false)
-	author := types.GhostID("peer-1")
 
-	deletion, err := Delete(store, id, &author)
-	if !errors.Is(err, ErrNotSent) {
-		t.Fatalf("❌ Delete error = %v, want ErrNotSent for an incoming message", err)
+	deletion, err := Delete(store, id)
+	if err != nil {
+		t.Fatalf("❌ Delete error = %v, want nil for an incoming message", err)
 	}
 	if deletion.MessageID != id || deletion.SenderID != "peer-1" ||
 		!deletion.Timestamp.Equal(time.Unix(target.GetTimestamp(), 0)) {
@@ -94,37 +89,6 @@ func TestDeleteWipesTheAuthorsMessage(t *testing.T) {
 	}
 }
 
-func TestDeleteRejectsAnotherAuthor(t *testing.T) {
-	t.Parallel()
-
-	const id = "123e4567-e89b-12d3-a456-426614174001"
-	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "secret")
-	target.Id = id
-	store := newDeleteStore(t, id, target, Received, false)
-	author := types.GhostID("peer-2")
-
-	if _, err := Delete(store, id, &author); !errors.Is(err, ErrSenderMismatch) {
-		t.Fatalf("❌ Delete error = %v, want ErrSenderMismatch", err)
-	}
-	if len(store.marked) != 0 {
-		t.Fatal("❌ a message of another author was wiped")
-	}
-}
-
-func TestDeleteWithoutAuthorWipesAnyMessage(t *testing.T) {
-	t.Parallel()
-
-	const id = "123e4567-e89b-12d3-a456-426614174001"
-	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "secret")
-	target.Id = id
-	store := newDeleteStore(t, id, target, Received, false)
-
-	_, err := Delete(store, id, nil)
-	if !errors.Is(err, ErrNotSent) {
-		t.Fatalf("❌ Delete error = %v, want ErrNotSent", err)
-	}
-}
-
 func TestDeleteKeepsTheQueueFastPath(t *testing.T) {
 	t.Parallel()
 
@@ -133,7 +97,7 @@ func TestDeleteKeepsTheQueueFastPath(t *testing.T) {
 	target.Id = id
 	store := newDeleteStore(t, id, target, Queued, false)
 
-	_, err := Delete(store, id, nil)
+	_, err := Delete(store, id)
 	if !errors.Is(err, ErrNotSent) {
 		t.Fatalf("❌ Delete error = %v, want ErrNotSent for a never-sent message", err)
 	}
@@ -147,7 +111,7 @@ func TestDeleteNeedsRemoteAfterAnAttempt(t *testing.T) {
 	target.Id = id
 	store := newDeleteStore(t, id, target, Queued, true)
 
-	if _, err := Delete(store, id, nil); err != nil {
+	if _, err := Delete(store, id); err != nil {
 		t.Fatalf("❌ Delete error = %v, want nil for an attempted message", err)
 	}
 }
@@ -160,9 +124,8 @@ func TestDeleteIsIdempotent(t *testing.T) {
 	target.Id = id
 	store := newDeleteStore(t, id, target, Received, false)
 	store.statuses[id] = Deleted
-	author := types.GhostID("peer-1")
 
-	_, err := Delete(store, id, &author)
+	_, err := Delete(store, id)
 	if !errors.Is(err, ErrDeleted) {
 		t.Fatalf("❌ Delete error = %v, want ErrDeleted", err)
 	}
@@ -175,10 +138,9 @@ func TestDeleteAcceptsFileMessage(t *testing.T) {
 	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_FILE, "")
 	target.Id = id
 	store := newDeleteStore(t, id, target, Received, false)
-	author := types.GhostID("peer-1")
 
-	if _, err := Delete(store, id, &author); !errors.Is(err, ErrNotSent) {
-		t.Fatalf("❌ Delete FILE error = %v, want ErrNotSent", err)
+	if _, err := Delete(store, id); err != nil {
+		t.Fatalf("❌ Delete FILE error = %v, want nil", err)
 	}
 }
 
@@ -189,9 +151,8 @@ func TestDeleteRejectsControlMessages(t *testing.T) {
 	target := protocol.NewTextMessage("peer-1", protocol.GhostMessage_ACK, id)
 	target.Id = id
 	store := newDeleteStore(t, id, target, Received, false)
-	author := types.GhostID("peer-1")
 
-	if _, err := Delete(store, id, &author); err == nil {
+	if _, err := Delete(store, id); err == nil {
 		t.Fatal("❌ Delete accepted an ACK message")
 	}
 	if len(store.marked) != 0 {
@@ -203,7 +164,7 @@ func TestDeleteMissingMessage(t *testing.T) {
 	t.Parallel()
 
 	store := newDeleteStore(t, "other", protocol.NewTextMessage("peer-1", protocol.GhostMessage_TEXT, "x"), Received, false)
-	_, err := Delete(store, "123e4567-e89b-12d3-a456-426614174001", nil)
+	_, err := Delete(store, "123e4567-e89b-12d3-a456-426614174001")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("❌ Delete error = %v, want ErrNotFound", err)
 	}

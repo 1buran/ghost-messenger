@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- `messages.Delete` takes no author argument anymore: any participant of a
+  direct chat may delete any message of the conversation, while targets in
+  another chat are ignored.
+
+### Fixed
+
+- Deleting any message of a direct chat now removes it on both sides: an
+  incoming deletion queues the durable `DELETE` for the chat peer, every
+  deletion replicates through the msglog to the account devices, and a target
+  that has not arrived yet is tombstoned and materialized as a deleted
+  placeholder when it arrives, without its content.
+
 ## [v0.45.3] - 2026-12-27
 
 ### Changed

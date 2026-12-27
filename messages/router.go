@@ -84,6 +84,7 @@ type messageState interface {
 	RawMessage(id []byte) ([]byte, error)
 	Message(id []byte) (Message, error)
 	MarkMessageDeleted(id, data []byte) error
+	DeferMessageDelete(id []byte) error
 	MarkMessageEdited(id, data []byte) error
 	MarkMessageDelivered(id []byte, from types.GhostID) error
 	MarkEditDelivered(id []byte, from types.GhostID) error
@@ -240,8 +241,10 @@ func (r *Router) handleReactionDelete(msg *protocol.GhostMessage) core.Effect {
 	}
 }
 
-// handleDelete wipes a message at its author's request. A missing target is
-// ignored: the peer may delete before this node stored the original.
+// handleDelete wipes a message at the chat peer's request. Either participant
+// may delete any message of the conversation, so the deletion applies to both
+// copies. A target of another chat is ignored; a missing target is tombstoned
+// so a later copy cannot reappear.
 func (r *Router) handleDelete(msg *protocol.GhostMessage) core.Effect {
 	msgID := msg.GetText()
 	if !domain.IsUUID(msgID) {
@@ -249,19 +252,34 @@ func (r *Router) handleDelete(msg *protocol.GhostMessage) core.Effect {
 	}
 	from := msg.SenderID()
 	return func() core.Msg {
-		if r.files != nil && checkDelete(r.state, msgID, &from) == nil {
+		outgoing := false
+		target, err := r.state.Message([]byte(msgID))
+		switch {
+		case err == nil:
+			if target.Peer != from {
+				logger.Warn("ignored delete from another chat", "id", msgID, "peer", from)
+				return nil
+			}
+			outgoing = target.Direction == Outgoing
+		case errors.Is(err, ErrDeleted), errors.Is(err, ErrNotFound):
+			// A duplicate delete or a request ahead of the target.
+		default:
+			logger.Warn("failed to load deleted message", "id", msgID, "error", err)
+			return nil
+		}
+
+		if r.files != nil && checkDelete(r.state, msgID) == nil {
 			if err := r.files.Delete(msgID); err != nil {
 				logger.Warn("failed to delete local file", "id", msgID, "error", err)
 			}
 		}
-		deletion, err := Delete(r.state, msgID, &from)
+		deletion, err := Delete(r.state, msgID)
 		if err == nil || errors.Is(err, ErrNotSent) {
 			alias := r.roster.Alias(from)
 			if alias == "" {
 				alias = string(from)
 			}
-			// A peer deletes only its own message, so the row is incoming.
-			r.notify.NotifyDeleted(deletion.MessageID, from, alias, deletion.Timestamp, false)
+			r.notify.NotifyDeleted(deletion.MessageID, from, alias, deletion.Timestamp, outgoing)
 			return nil
 		}
 
@@ -269,9 +287,10 @@ func (r *Router) handleDelete(msg *protocol.GhostMessage) core.Effect {
 		case errors.Is(err, ErrDeleted):
 			// A duplicate DELETE is already applied.
 		case errors.Is(err, ErrNotFound):
+			if derr := r.state.DeferMessageDelete([]byte(msgID)); derr != nil {
+				logger.Warn("failed to defer message delete", "id", msgID, "error", derr)
+			}
 			logger.Debug("deleted message is not stored", "id", msgID, "peer", from)
-		case errors.Is(err, ErrSenderMismatch):
-			logger.Warn("ignored delete from a wrong peer", "id", msgID, "peer", from)
 		default:
 			logger.Warn("failed to delete message", "id", msgID, "error", err)
 		}

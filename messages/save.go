@@ -72,7 +72,7 @@ func (m *SaveModel) save(msg *protocol.GhostMessage, from types.GhostID, payload
 		}
 	}
 	_, err := m.store.SaveMessage(from, []byte(msg.GetId()), payload, Received, Incoming)
-	if err != nil && !errors.Is(err, ErrDuplicate) {
+	if err != nil && !errors.Is(err, ErrDuplicate) && !errors.Is(err, ErrDeleted) {
 		logger.Warn("failed to save incoming message", "peer", from, "error", err)
 	}
 }

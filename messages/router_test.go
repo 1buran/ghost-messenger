@@ -136,6 +136,7 @@ type fakeStore struct {
 
 	attempted map[string]bool
 	raw       map[string][]byte
+	deferred  []string
 }
 
 func (f *fakeStore) SaveMessage(peer types.GhostID, id, data []byte, status Status, direction Direction) ([]byte, error) {
@@ -226,10 +227,7 @@ func (f *fakeStore) MarkMessageDeleted(id, data []byte) error {
 		return ErrNotFound
 	}
 	needsRemote := true
-	switch f.statuses[key] {
-	case Received:
-		needsRemote = false
-	case Queued:
+	if f.statuses[key] == Queued {
 		needsRemote = f.attempted[key]
 	}
 	f.statuses[key] = Deleted
@@ -238,6 +236,11 @@ func (f *fakeStore) MarkMessageDeleted(id, data []byte) error {
 		return nil
 	}
 	return ErrNotSent
+}
+
+func (f *fakeStore) DeferMessageDelete(id []byte) error {
+	f.deferred = append(f.deferred, string(id))
+	return nil
 }
 
 func (f *fakeStore) MarkMessageDelivered(id []byte, from types.GhostID) error {
@@ -463,7 +466,7 @@ func TestRouterDispatchesReactionRemoval(t *testing.T) {
 	}
 }
 
-func TestRouterDeletesMessageFromItsAuthor(t *testing.T) {
+func TestRouterDeletesIncomingMessageAtPeerRequest(t *testing.T) {
 	t.Parallel()
 
 	roster := &fakeRoster{
@@ -549,7 +552,53 @@ func TestRouterDeletesLocalFileBeforeMessage(t *testing.T) {
 	}
 }
 
-func TestRouterRejectsDeleteFromAnotherAuthor(t *testing.T) {
+func TestRouterDeletesOwnMessageAtPeerRequest(t *testing.T) {
+	t.Parallel()
+
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "Alice"},
+		saved:   map[types.GhostID]bool{"peer-1": true},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	notifier := &fakeNotifier{}
+	store := &fakeStore{}
+	target := protocol.NewTextMessage("me", protocol.GhostMessage_TEXT, "secret")
+	data, err := proto.Marshal(target)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	if _, err := store.SaveMessage("peer-1", []byte(target.GetId()), data, Delivered, Outgoing); err != nil {
+		t.Fatal("❌", err)
+	}
+
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store, nil)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	eff := router.Update(incoming(&protocol.GhostMessage{
+		Type:     protocol.GhostMessage_DELETE,
+		Id:       testUUID,
+		Text:     target.GetId(),
+		SenderId: "peer-1",
+	}))
+	if eff == nil {
+		t.Fatal("❌ expected an effect")
+	}
+	drain(t, router, eff)
+
+	if got := store.statuses[target.GetId()]; got != Deleted {
+		t.Fatalf("❌ stored status = %v, want Deleted", got)
+	}
+	if notifier.deletedID != target.GetId() ||
+		notifier.deletedPeer != "peer-1" ||
+		notifier.deletedAlias != "Alice" ||
+		!notifier.deletedOutgoing ||
+		!notifier.deletedTime.Equal(time.Unix(target.GetTimestamp(), 0)) {
+		t.Fatalf("❌ NotifyDeleted(%+v), want the outgoing row data", notifier)
+	}
+}
+
+func TestRouterIgnoresDeleteFromAnotherChat(t *testing.T) {
 	t.Parallel()
 
 	roster := &fakeRoster{
@@ -595,14 +644,25 @@ func TestRouterRejectsDeleteFromAnotherAuthor(t *testing.T) {
 	}
 }
 
-func TestRouterIgnoresDeleteOfUnknownMessage(t *testing.T) {
+func TestRouterDefersDeleteOfUnknownMessage(t *testing.T) {
 	t.Parallel()
 
-	router, _, notifier := newTestRouter(t)
+	roster := &fakeRoster{
+		aliases: map[types.GhostID]string{"peer-1": "Alice"},
+		saved:   map[types.GhostID]bool{"peer-1": true},
+		specs:   make(map[types.GhostID][]byte),
+	}
+	notifier := &fakeNotifier{}
+	store := &fakeStore{}
+	router, err := NewRouter(roster, notifier, &fakeRmbot{}, &fakeMeeter{}, store, nil)
+	if err != nil {
+		t.Fatal("❌", err)
+	}
+	const target = "123e4567-e89b-12d3-a456-426614174099"
 	eff := router.Update(incoming(&protocol.GhostMessage{
 		Type:     protocol.GhostMessage_DELETE,
 		Id:       testUUID,
-		Text:     "123e4567-e89b-12d3-a456-426614174099",
+		Text:     target,
 		SenderId: "peer-1",
 	}))
 	if eff == nil {
@@ -612,6 +672,9 @@ func TestRouterIgnoresDeleteOfUnknownMessage(t *testing.T) {
 
 	if notifier.deletedID != "" {
 		t.Fatalf("❌ NotifyDeleted(%q), want no notification", notifier.deletedID)
+	}
+	if len(store.deferred) != 1 || store.deferred[0] != target {
+		t.Fatalf("❌ deferred deletes = %v, want [%s]", store.deferred, target)
 	}
 }
 
