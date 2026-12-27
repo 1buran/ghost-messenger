@@ -670,6 +670,14 @@ The SDK for bots and other clients is a separate module,
 bot packages, and the echo bot that used to sit in `ghost/cmd/bot`, live there
 and are released on their own.
 
+The [Weather demo bot](https://github.com/1buran/ghost-weather-bot) is a live
+example built on the SDK: HTML cards, quick-command buttons, interactive bot
+charts and daily digests. Add it in Ghost Messenger with its invite link:
+
+```text
+ghost://add/FJ-djwqQ_lk?key=CAESIPeXBA3bsVMPqz36L5HjY5fMD2IE_A-HFOSldOV3jhwr&name=Weather&node=12D3KooWSUrRrWqZv1gisg9KJG47y22zPvssHNWaE9uKPMKNivSN&v=2
+```
+
 ## The Android app
 
 The Android app and the private F-Droid repository it ships through are a
