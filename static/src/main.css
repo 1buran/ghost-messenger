@@ -878,6 +878,10 @@
       transition: opacity 0.3s ease;
     }
   }
+
+  & .msg-ts {
+    @apply opacity-60;
+  }
 }
 
 @keyframes logEnter {
