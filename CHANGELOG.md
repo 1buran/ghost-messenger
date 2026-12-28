@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Backward Incompatible Changes
+
+- `AndroidMessageListener` is renamed to `AppMessageListener`, and the matching
+  `sse.Bus` interface and setter are renamed to `AppMessageListener` and
+  `SetAppMessageListener`.
+- `StartNodeWithContext` takes an `AppMessageListener` and a
+  `DesktopAppController`; the plain web client passes nil for both.
+
+### Added
+
+- Desktop hosts can pass a `DesktopAppController` to `StartNodeWithContext`:
+  the page renders `window.GhostDesktop` and its quit button calls the
+  controller's `Quit` through `POST /host/quit`. The same
+  `AppMessageListener` hook announces incoming messages to Android and the
+  desktop host; the quit button is hidden when no host bridge is present.
+
 ## [v0.48.0] - 2026-12-27
 
 ### Added

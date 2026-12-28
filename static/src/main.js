@@ -610,13 +610,25 @@ document.addEventListener("alpine:init", () => {
     },
 
     /**
-     * Asks the Android app to confirm quitting: the same prompt the Back gesture
-     * ends with (Exit, Restart, Cancel), because the button is a shortcut to it,
-     * not a second way out. That dialog is native, the page cannot draw it, and in
-     * the browser there is nothing to quit — the button is disabled there.
+     * The desktop shell gets `window.GhostDesktop` rendered by the node; Android
+     * gets it through its native bridge. A browser has neither, so there is
+     * nothing to quit and the button is hidden there.
+     */
+    get canQuit() {
+      return this.isAndroid || typeof window.GhostDesktop !== "undefined";
+    },
+
+    /**
+     * Asks the shell to quit. Android goes through its native Exit/Restart
+     * prompt; the desktop shell quits straight through Wails. A browser has
+     * nothing to quit — the button is hidden there.
      */
     confirmExit() {
-      window.GhostAndroid?.confirmExit();
+      if (this.isAndroid) {
+        window.GhostAndroid.confirmExit();
+        return;
+      }
+      window.GhostDesktop?.quit();
     },
 
     /**

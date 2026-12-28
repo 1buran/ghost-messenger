@@ -26,13 +26,14 @@
     <i class="gi gi-settings w-5 h-5"></i>
   </button>
 
-  <!-- Asks to quit the Android app, with the same prompt the Back gesture ends on; a browser has nothing to quit -->
+  <!-- Asks the host to quit; a browser has nothing to quit -->
   <button
     id="nav-quit"
+    x-show="canQuit"
     @click="confirmExit()"
-    :disabled="!isAndroid"
-    :class="isAndroid ? 'opacity-40 hover:opacity-100 cursor-pointer' : 'opacity-20 cursor-not-allowed'"
-    :title="isAndroid ? 'Quit Ghost Messenger' : 'nothing to quit in the web client'"
+    :disabled="!canQuit"
+    :class="canQuit ? 'opacity-40 hover:opacity-100 cursor-pointer' : 'opacity-20 cursor-not-allowed'"
+    :title="canQuit ? 'Quit Ghost Messenger' : 'nothing to quit in the web client'"
     class="nav-btn hidden transition-all p-1 sm:block"
   >
     <i class="gi gi-power w-5 h-5"></i>
@@ -78,9 +79,10 @@
       </button>
       <button
         type="button"
+        x-show="canQuit"
         @click="navMenu = false; confirmExit()"
-        :disabled="!isAndroid"
-        :title="isAndroid ? 'Quit Ghost Messenger' : 'nothing to quit in the web client'"
+        :disabled="!canQuit"
+        :title="canQuit ? 'Quit Ghost Messenger' : 'nothing to quit in the web client'"
         class="flex w-full cursor-pointer items-center gap-2 border-t border-white/5 px-3 py-2 text-left uppercase tracking-[0.1em] text-ghost-neon transition-colors hover:bg-ghost-purple/30 disabled:cursor-not-allowed disabled:opacity-20"
         role="menuitem"
       >

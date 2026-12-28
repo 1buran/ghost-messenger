@@ -26,17 +26,18 @@ var SSEMEssageBus = make(chan SSEMessage, 100)
 type Bus struct {
 	dispatcher *core.Dispatcher
 
-	// androidMessageListener is the side channel incoming messages are
-	// announced on, apart from the UI frames. Only the Android app installs it,
-	// to raise notifications; the web client leaves it nil.
-	androidMessageListener AndroidMessageListener
+	// appMessageListener is the side channel incoming messages are announced
+	// on, apart from the UI frames. Native apps — Android and the Wails-based
+	// desktop shell — install it to raise notifications; a plain web client
+	// leaves it nil.
+	appMessageListener AppMessageListener
 }
 
-// AndroidMessageListener receives a plain-text preview of every incoming
-// message. It exists for the Android app, which shows the message in the
-// notification shade and has no UI frames of its own; the web client installs no
-// listener.
-type AndroidMessageListener interface {
+// AppMessageListener receives a plain-text preview of every incoming message
+// for a native app: the Android app shows it in the notification shade and the
+// Wails-based desktop app as an OS notification, apart from the UI frames; a
+// plain web client installs no listener.
+type AppMessageListener interface {
 	OnIncomingMessage(alias, text string, peer types.GhostID)
 }
 
@@ -46,11 +47,11 @@ func NewBus(dispatcher *core.Dispatcher) *Bus {
 	return &Bus{dispatcher: dispatcher}
 }
 
-// SetAndroidMessageListener installs the Android listener incoming messages are
+// SetAppMessageListener installs the app listener incoming messages are
 // announced to, or clears it with nil. It must be called before the dispatcher
 // starts, so the field needs no synchronization.
-func (b *Bus) SetAndroidMessageListener(listener AndroidMessageListener) {
-	b.androidMessageListener = listener
+func (b *Bus) SetAppMessageListener(listener AppMessageListener) {
+	b.appMessageListener = listener
 }
 
 type SSEMessageType string
@@ -205,15 +206,15 @@ func (b *Bus) NotifyFileReady(file htmlpart.File) {
 		Type: FileReadyMsg, Text: htmlpart.MessageFileReady(file)})
 }
 
-// NotifyIncomingMessage announces an incoming message to the Android listener
+// NotifyIncomingMessage announces an incoming message to the native listener
 // alone. Unlike the other notifications it is not a UI frame, so it goes
 // straight to the listener and never reaches the SSE bus: a notification shows a
 // single plain-text line, not the markup the UI renders.
 func (b *Bus) NotifyIncomingMessage(alias, text string, peer types.GhostID) {
-	if b.androidMessageListener == nil {
+	if b.appMessageListener == nil {
 		return
 	}
-	b.androidMessageListener.OnIncomingMessage(alias, previewText(text), peer)
+	b.appMessageListener.OnIncomingMessage(alias, previewText(text), peer)
 }
 
 func (b *Bus) NotifySendImage(msgID, bs64, title string, to types.GhostID, alias string) {

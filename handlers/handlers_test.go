@@ -695,7 +695,7 @@ func TestRootRendersRevokedScreen(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, nil, func() bool { return true })(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, nil, func() bool { return true }, false)(rr, req)
 
 	if rr.Code != http.StatusGone {
 		t.Fatalf("❌ status = %d, want %d", rr.Code, http.StatusGone)
@@ -716,7 +716,7 @@ func TestRootRendersLayout(t *testing.T) {
 
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	rr := httptest.NewRecorder()
-	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, nil, nil)(rr, req)
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, nil, nil, false)(rr, req)
 
 	if ct := rr.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
 		t.Fatalf("❌ Content-Type = %q, want text/html", ct)
@@ -750,6 +750,28 @@ func TestRootRendersLayout(t *testing.T) {
 	}
 }
 
+func TestRootRendersDesktopBridgeOnlyWhenCanQuit(t *testing.T) {
+	t.Parallel()
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	canQuit := httptest.NewRecorder()
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, nil, nil, true)(canQuit, req)
+	for _, want := range []string{"window.GhostDesktop", `id="ghost-desktop-quit"`, `hx-post="/host/quit"`, `hx-swap="none"`} {
+		if !strings.Contains(canQuit.Body.String(), want) {
+			t.Fatalf("❌ quit-enabled Root body does not contain %q", want)
+		}
+	}
+
+	plain := httptest.NewRecorder()
+	Root("me", fakeAliaser{"me": "Alice"}, fakePendingMeets{}, newFakeQuickReactions(), nil, nil, nil, false)(plain, req)
+	if strings.Contains(plain.Body.String(), "window.GhostDesktop") {
+		t.Fatal("❌ plain Root body rendered the desktop bridge")
+	}
+	if strings.Contains(plain.Body.String(), `id="ghost-desktop-quit"`) {
+		t.Fatal("❌ plain Root body rendered the desktop quit request")
+	}
+}
+
 // A request stored before a restart is rendered with the page: the SSE stream
 // carries changes, not the state, so it would otherwise never be shown again.
 func TestRootReplaysAPendingMeetRequest(t *testing.T) {
@@ -762,7 +784,7 @@ func TestRootReplaysAPendingMeetRequest(t *testing.T) {
 		alias: "Alice",
 		ok:    true,
 	}
-	Root("me", fakeAliaser{"me": "Me"}, meets, newFakeQuickReactions(), nil, nil, nil)(rr, req)
+	Root("me", fakeAliaser{"me": "Me"}, meets, newFakeQuickReactions(), nil, nil, nil, false)(rr, req)
 
 	for _, want := range []string{
 		"ghost-AbCdEf12345",

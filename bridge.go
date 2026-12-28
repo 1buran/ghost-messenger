@@ -81,25 +81,32 @@ func GetPeerID() string { return getPeerID() }
 // ConnectToPeer connects to the given multiaddr and returns a status message.
 func ConnectToPeer(addr string) string { return connectToPeer(addr) }
 
-// AndroidMessageListener receives a one-line preview of every incoming message,
-// for the Android app: it shows them in the notification shade. The node calls
-// it from the goroutines that handle messages, so an implementation has to be
-// safe to call from any thread and must return quickly.
-type AndroidMessageListener interface {
+// AppMessageListener receives a one-line preview of every incoming message for
+// a native app: the Android app shows it in the notification shade and a
+// Wails-based desktop app shows it as an OS notification. The node calls it
+// from the goroutines that handle messages, so an implementation has to be safe
+// to call from any thread and must return quickly.
+type AppMessageListener interface {
 	OnIncomingMessage(alias, text, peer string)
 }
 
-// androidMessageAdapter adapts the Android app's listener — the exported
-// AndroidMessageListener — to the sse.AndroidMessageListener contract and
-// narrows the internal GhostID to a plain string at the boundary. The listener
-// is fixed when the node starts, so it needs no synchronization; a node started
-// without one — the web client — announces nothing.
-type androidMessageAdapter struct {
-	listener AndroidMessageListener
+// DesktopAppController is the desktop shell's page-facing control surface. Quit
+// is called on its own goroutine when the page's quit button is pressed; the
+// desktop shell implements it by calling its native quit.
+type DesktopAppController interface {
+	Quit()
 }
 
-// OnIncomingMessage implements sse.AndroidMessageListener.
-func (a androidMessageAdapter) OnIncomingMessage(alias, text string, peer types.GhostID) {
+// messageAdapter adapts a native listener to the sse.AppMessageListener
+// contract and narrows the internal GhostID to a plain string at the boundary.
+// The listener is fixed when the node starts, so it needs no synchronization; a
+// node started without one announces nothing.
+type messageAdapter struct {
+	listener AppMessageListener
+}
+
+// OnIncomingMessage implements sse.AppMessageListener.
+func (a messageAdapter) OnIncomingMessage(alias, text string, peer types.GhostID) {
 	if a.listener == nil {
 		return
 	}
@@ -115,16 +122,17 @@ func init() {
 	fixTimezone()
 }
 
-func startListening(ctx context.Context, storagePath string, listener AndroidMessageListener) {
+func startListening(ctx context.Context, storagePath string, listener AppMessageListener, controller DesktopAppController) {
 	dispatcher := core.NewDispatcher()
 	dispatcher.RegisterConsumer(&sse.SSEMessage{})
 	debug := os.Getenv("GHOST_DEBUG_LOG") != "" || os.Getenv("GHOST_DEBUG") != ""
 	bus := sse.NewBus(dispatcher)
-	// Incoming messages are announced to the Android app here: the app has no UI
-	// frames of its own, and a notification must not depend on the WebView being
-	// alive. The web client starts the node without a listener.
+	// Incoming messages are announced to the native app here: Android and the
+	// Wails-based desktop shell both install an AppMessageListener, and a
+	// notification must not depend on the WebView being alive. A plain web client
+	// passes nil.
 	if listener != nil {
-		bus.SetAndroidMessageListener(androidMessageAdapter{listener: listener})
+		bus.SetAppMessageListener(messageAdapter{listener: listener})
 	}
 
 	// Every record goes to the console and, through this sink, to the UI log
@@ -633,7 +641,13 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences, onboarding, syncContacts, devices.Revoked))
+	mux.HandleFunc("/", handlers.Root(id, roster, meet, preferences, onboarding, syncContacts, devices.Revoked, controller != nil))
+	if controller != nil {
+		mux.HandleFunc("POST /host/quit", func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+			go controller.Quit()
+		})
+	}
 	mux.HandleFunc("POST /sync/contacts/status", handlers.SyncContactsStatus(syncContacts, contactNotifier))
 	if onboardingActive {
 		mux.HandleFunc("POST /onboarding/create", handlers.CreateAccount(onboarding))
@@ -690,16 +704,17 @@ func startListening(ctx context.Context, storagePath string, listener AndroidMes
 
 // StartNode starts the node with a background context and returns the WebView
 // port. Every accepted incoming message is announced to the listener, which may
-// be nil; it is the Android app that installs one.
-func StartNode(storagePath string, listener AndroidMessageListener) int {
-	return startNode(context.Background(), storagePath, listener)
+// be nil; the Android app installs one.
+func StartNode(storagePath string, listener AppMessageListener) int {
+	return startNode(context.Background(), storagePath, listener, nil)
 }
 
 // StartNodeWithContext starts the node with the given context and returns the
-// WebView port. It is the web client path, which has no listener to announce the
-// messages to.
-func StartNodeWithContext(ctx context.Context, storagePath string) int {
-	return startNode(ctx, storagePath, nil)
+// WebView port. A desktop shell passes an AppMessageListener for incoming
+// notifications and a DesktopAppController for page-driven app actions; a plain
+// web client passes nil for both.
+func StartNodeWithContext(ctx context.Context, storagePath string, listener AppMessageListener, controller DesktopAppController) int {
+	return startNode(ctx, storagePath, listener, controller)
 }
 
 // StopNode stops the node and releases its resources.
@@ -729,9 +744,9 @@ func StopNode() {
 //     StopNode, releasing the loopback port;
 //   - reset servicePort, stopNode, nodeHost, nodeStore and the getP2PPort,
 //     getPeerID, connectToPeer hooks, so nothing points at the old node.
-func startNode(ctx context.Context, storagePath string, listener AndroidMessageListener) int {
+func startNode(ctx context.Context, storagePath string, listener AppMessageListener, controller DesktopAppController) int {
 	ctx, cancel := context.WithCancel(ctx)
 	stopNode = cancel
-	once.Do(func() { startListening(ctx, storagePath, listener) })
+	once.Do(func() { startListening(ctx, storagePath, listener, controller) })
 	return servicePort
 }

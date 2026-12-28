@@ -33,7 +33,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	port := ghost.StartNodeWithContext(ctx, storagePath)
+	port := ghost.StartNodeWithContext(ctx, storagePath, nil, nil)
 	fmt.Printf("🚀 GHOST Web UI: http://127.0.0.1:%d\n", port)
 	fmt.Printf("🪣 Storage: %s\n", storagePath)
 

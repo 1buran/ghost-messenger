@@ -16,6 +16,7 @@
   >
     <!-- htmx only registers SSE event listeners declared by a swap trigger. -->
     <div id="revoked-listener" sse-swap="Revoked" hx-swap="none" hidden></div>
+    {{if .CanQuit}}<button id="ghost-desktop-quit" type="button" hx-post="/host/quit" hx-swap="none" hidden></button>{{end}}
     {{if .Restart}}{{template "onboarding-restart" .}}{{else}}{{if .Onboarding}}{{template "onboarding" .}}{{end}}{{end}}
     {{if .Syncing}}{{template "syncing" .}}{{end}}
 

@@ -48,9 +48,10 @@ type notifier interface {
 	// NotifyForwardFrom renders a forwarded message: the note is the attribution
 	// line, and inner is the content-only source message.
 	NotifyForwardFrom(msgID, from, note string, inner *protocol.GhostMessage, peer types.GhostID)
-	// NotifyIncomingMessage announces an incoming message to the Android app
-	// (the notification shade), apart from the UI frame that renders it: it
-	// carries the body as it arrived, not the markup.
+	// NotifyIncomingMessage announces an incoming message to the native app
+	// (Android's notification shade or the desktop's OS notifications), apart
+	// from the UI frame that renders it: it carries the body as it arrived, not
+	// the markup.
 	NotifyIncomingMessage(alias, text string, peer types.GhostID)
 	NotifyMeet(text string)
 	// NotifyMeetRequest asks the user to accept a MEET from an unknown peer.

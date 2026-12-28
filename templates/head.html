@@ -3,6 +3,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <link href="/static/dist/ghost.css" rel="stylesheet" />
 <link href="/static/dist/ghost-icons.css" rel="stylesheet" />
+{{if .CanQuit}}
+<script>
+  window.GhostDesktop = {
+    quit() {
+      document.getElementById("ghost-desktop-quit")?.click();
+    },
+  };
+</script>
+{{end}}
 <script src="/static/dist/sdk.js" defer></script>
 <script src="/static/dist/ghost.js" defer></script>
 {{end}}

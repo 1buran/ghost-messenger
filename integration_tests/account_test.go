@@ -179,7 +179,7 @@ func (a *account) start(t *testing.T) string {
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handlers.Root(a.id, roster, meet, prefs, a.onboarding, fakeSync{}, nil))
+	mux.HandleFunc("/", handlers.Root(a.id, roster, meet, prefs, a.onboarding, fakeSync{}, nil, false))
 	mux.HandleFunc("POST /onboarding/create", handlers.CreateAccount(a.onboarding))
 	mux.HandleFunc("/roster", handlers.Roster(rosterView))
 	mux.HandleFunc("/roster/contacts", handlers.Contacts(rosterView, dispatcher))

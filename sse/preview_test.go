@@ -50,19 +50,19 @@ func TestPreviewTextTruncatesAtALimit(t *testing.T) {
 	}
 }
 
-type fakeAndroidListener struct {
+type fakeAppListener struct {
 	alias string
 	text  string
 	peer  types.GhostID
 }
 
-func (f *fakeAndroidListener) OnIncomingMessage(alias, text string, peer types.GhostID) {
+func (f *fakeAppListener) OnIncomingMessage(alias, text string, peer types.GhostID) {
 	f.alias, f.text, f.peer = alias, text, peer
 }
 
-// TestBusNotifyIncomingMessageGoesToTheAndroidListenerOnly is serial: it asserts
+// TestBusNotifyIncomingMessageGoesToTheAppListenerOnly is serial: it asserts
 // against the shared package-level SSEMEssageBus.
-func TestBusNotifyIncomingMessageGoesToTheAndroidListenerOnly(t *testing.T) {
+func TestBusNotifyIncomingMessageGoesToTheAppListenerOnly(t *testing.T) {
 	for len(SSEMEssageBus) > 0 { // drop frames left by other tests
 		<-SSEMEssageBus
 	}
@@ -71,8 +71,8 @@ func TestBusNotifyIncomingMessageGoesToTheAndroidListenerOnly(t *testing.T) {
 	d.RegisterConsumer(&SSEMessage{})
 
 	bus := NewBus(d)
-	listener := &fakeAndroidListener{}
-	bus.SetAndroidMessageListener(listener)
+	listener := &fakeAppListener{}
+	bus.SetAppMessageListener(listener)
 
 	bus.NotifyIncomingMessage("Alice", "<b>hi</b>", "peer-1")
 

@@ -1110,8 +1110,13 @@ job. The contract is this short:
 
 - **`window.GhostAndroid.confirmExit()`** — the quit button in the header asks to
   leave through it. The Android app injects that object into its WebView
-  (`addJavascriptInterface`), the web client has none, and the button is drawn
-  disabled when the object is missing.
+  (`addJavascriptInterface`); a browser has neither that object nor a desktop
+  bridge, so the quit button is hidden there.
+- **`window.GhostDesktop.quit()`** — when the node is started with a
+  `DesktopAppController`, the page renders this bridge and the quit button asks
+  it to call the controller's `Quit`. The desktop shell passes Wails' own
+  `app.Quit`; a plain web client has no controller, so the object is absent and
+  the quit button is hidden.
 - **`window.GhostAndroid.share(title, text)`** — the Share button in the invite
   dialog asks the host to open the system chooser: a WebView has no Web Share
   API. A browser keeps `navigator.share`, and copies the link when it has none.

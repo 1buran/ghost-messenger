@@ -6,23 +6,23 @@ import (
 	"github.com/1buran/ghost-messenger/types"
 )
 
-type fakeAndroidListener struct {
+type fakeAppListener struct {
 	alias string
 	text  string
 	peer  string
 	calls int
 }
 
-func (f *fakeAndroidListener) OnIncomingMessage(alias, text, peer string) {
+func (f *fakeAppListener) OnIncomingMessage(alias, text, peer string) {
 	f.alias, f.text, f.peer = alias, text, peer
 	f.calls++
 }
 
-func TestAndroidMessageAdapterFansOutToTheListener(t *testing.T) {
+func TestMessageAdapterFansOutToTheListener(t *testing.T) {
 	t.Parallel()
 
-	listener := &fakeAndroidListener{}
-	adapter := androidMessageAdapter{listener: listener}
+	listener := &fakeAppListener{}
+	adapter := messageAdapter{listener: listener}
 
 	adapter.OnIncomingMessage("Alice", "hi", types.GhostID("peer-1"))
 
@@ -32,11 +32,11 @@ func TestAndroidMessageAdapterFansOutToTheListener(t *testing.T) {
 	}
 }
 
-// TestAndroidMessageAdapterWithoutAListenerDoesNotPanic covers the web client: it
-// starts the node with no listener, and the node announces messages nobody
+// TestMessageAdapterWithoutAListenerDoesNotPanic covers the plain web client:
+// it starts the node with no listener, and the node announces messages nobody
 // listens to.
-func TestAndroidMessageAdapterWithoutAListenerDoesNotPanic(t *testing.T) {
+func TestMessageAdapterWithoutAListenerDoesNotPanic(t *testing.T) {
 	t.Parallel()
 
-	androidMessageAdapter{}.OnIncomingMessage("Alice", "hi", types.GhostID("peer-1")) // must not panic
+	messageAdapter{}.OnIncomingMessage("Alice", "hi", types.GhostID("peer-1")) // must not panic
 }

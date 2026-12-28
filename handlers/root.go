@@ -46,6 +46,7 @@ func Root(
 	onboarding OnboardingSource,
 	syncContacts ContactsSyncer,
 	revoked func() bool,
+	canQuit bool,
 ) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if revoked != nil && revoked() {
@@ -70,6 +71,7 @@ func Root(
 			JoinLink       string
 			Syncing        bool
 			Restart        template.HTML
+			CanQuit        bool
 		}{
 			PeerID:         myPeerID,
 			Meet:           alias.Alias(myPeerID),
@@ -77,6 +79,7 @@ func Root(
 			QuickPalette:   domain.QuickPaletteGroups(),
 			ReactionGroups: domain.ReactionGroups,
 			Network:        networkView(network, false, ""),
+			CanQuit:        canQuit,
 		}
 
 		if onboarding != nil && onboarding.Active() {
