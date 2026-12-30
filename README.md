@@ -2,6 +2,7 @@
 
 [![CircleCI](https://dl.circleci.com/status-badge/img/gh/1buran/ghost-messenger/tree/main.svg?style=svg&circle-token=CCIPRJ_FSPgSxkkHkLhnnCEtxForZ_1e85a42fafd56984890c09f27dae2bbd5a914283)](https://dl.circleci.com/status-badge/redirect/gh/1buran/ghost-messenger/tree/main)
 [![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fgist.githubusercontent.com%2F1buran%2Fe9f9868f91c063a811182e7183b307a0%2Fraw%2Fcoverage.json)](https://app.circleci.com/pipelines/github/1buran/ghost-messenger?branch=main)
+[![Go Reference](https://pkg.go.dev/badge/github.com/1buran/ghost-messenger.svg)](https://pkg.go.dev/github.com/1buran/ghost-messenger)
 
 Ghost Messenger is a decentralized peer-to-peer messenger built on libp2p. It
 has no central servers, no sign-up service and no phone number or email: the
